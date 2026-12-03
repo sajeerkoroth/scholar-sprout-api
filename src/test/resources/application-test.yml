@@ -1,0 +1,10 @@
+# Test overrides. Tests use mock JWTs, so this issuer is never contacted.
+spring:
+  docker:
+    compose:
+      enabled: false
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://auth.example.test/realms/scholarsprout-test

@@ -1,0 +1,19 @@
+# Production on the VPS. Every secret and host-specific value comes from environment
+# variables in /opt/scholarsprout/.env (see the infra repo); none is stored in Git.
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+  docker:
+    compose:
+      enabled: false
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://auth.scholarstride.org/realms/scholarsprout
+
+scholarsprout:
+  security:
+    allowed-origins: ${SCHOLARSPROUT_WEB_ORIGIN}

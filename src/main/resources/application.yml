@@ -1,0 +1,38 @@
+# Settings shared by every environment. Environment-specific values live in
+# application-dev.yml (your Mac) and application-prod.yml (the VPS).
+spring:
+  application:
+    name: scholarsprout-api
+  threads:
+    virtual:
+      enabled: true
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate # the schema is owned by Flyway, never by Hibernate
+  flyway:
+    schemas: content,learner
+    create-schemas: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${SCHOLARSPROUT_ISSUER_URI}
+
+scholarsprout:
+  security:
+    audience: scholarsprout-api
+
+server:
+  shutdown: graceful
+  forward-headers-strategy: framework # runs behind Nginx on the VPS
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true

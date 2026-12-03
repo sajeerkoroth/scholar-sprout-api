@@ -1,0 +1,51 @@
+openapi: 3.1.0
+info:
+  title: ScholarSprout API
+  version: 0.1.0
+  description: |
+    Contract for every ScholarSprout client (web PWA now, native Android and iOS later).
+    This file is the source of truth: clients generate their code from a tagged version of it.
+    Additive changes stay in /api/v1; breaking changes go to /api/v2.
+servers:
+  - url: /api/v1
+security:
+  - keycloak: []
+paths:
+  /me:
+    get:
+      operationId: getMe
+      summary: The signed-in user, as the API sees them
+      tags: [identity]
+      responses:
+        "200":
+          description: The caller's identity and app roles
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          description: Missing, expired or wrong-audience token
+components:
+  securitySchemes:
+    keycloak:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from Keycloak (realm scholarsprout-dev in development, scholarsprout in production), audience scholarsprout-api.
+  schemas:
+    Me:
+      type: object
+      required: [sub, roles]
+      properties:
+        sub:
+          type: string
+          description: Keycloak subject id. Users are matched by this, never by email.
+        name:
+          type: [string, "null"]
+        username:
+          type: [string, "null"]
+        roles:
+          type: array
+          items:
+            type: string
+            enum: [STUDENT, PARENT, ADMIN, TEACHER, SCHOOL_ADMIN]

@@ -1,0 +1,23 @@
+# Development on your Mac.
+# Database and Mailpit: started automatically from compose.dev.yml by Spring Boot's Docker Compose support.
+# Login: the scholarsprout-dev realm on auth.scholarstride.org (never the production realm).
+spring:
+  docker:
+    compose:
+      file: compose.dev.yml
+      lifecycle-management: start-only # keep the database running between restarts
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://auth.scholarstride.org/realms/scholarsprout-dev
+
+scholarsprout:
+  security:
+    # The Angular dev server proxies /api, so CORS is only needed when calling the API directly.
+    allowed-origins:
+      - http://localhost:4200
+
+logging:
+  level:
+    org.springframework.security: INFO

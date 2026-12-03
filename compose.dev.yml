@@ -1,0 +1,25 @@
+# Local development stack. Started automatically by Spring Boot when you run the API
+# with the dev profile (./mvnw spring-boot:run). Reset everything: docker compose -f compose.dev.yml down -v
+# Login is NOT here: development uses the scholarsprout-dev realm on auth.scholarstride.org.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: scholarsprout
+      POSTGRES_USER: scholarsprout
+      POSTGRES_PASSWORD: scholarsprout-dev
+    ports:
+      - "5433:5432" # 5433 on the Mac, so it never clashes with another local PostgreSQL
+    volumes:
+      - scholarsprout-dev-db:/var/lib/postgresql/data
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025" # web inbox: http://localhost:8025
+      - "1025:1025" # SMTP
+    labels:
+      org.springframework.boot.ignore: "true" # not needed by the API yet (used from M1)
+
+volumes:
+  scholarsprout-dev-db:
