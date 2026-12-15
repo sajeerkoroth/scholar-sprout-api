@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./mvnw verify)",
+      "Bash(./mvnw -Dtest=*)",
+      "Bash(./mvnw -q *)",
+      "Bash(docker compose -f compose.dev.yml *)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Bash(ssh *)",
+      "Bash(scp *)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)"
+    ]
+  }
+}

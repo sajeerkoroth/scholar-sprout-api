@@ -4,14 +4,9 @@ Spring Boot 4.1 service on Java 25 for ScholarSprout, the gamified learning PWA.
 
 ## Run it on your Mac
 
-Requirements: JDK 25, Docker Desktop, Maven 3.9+ (only once, to create the wrapper).
+Requirements: JDK 25 and Docker (Docker Desktop or OrbStack). The Maven wrapper is committed, so no Maven install is needed.
 
 ```bash
-# once, after the first clone: add the Maven wrapper and commit it
-mvn -N wrapper:wrapper
-git add mvnw mvnw.cmd .mvn && git commit -m "Add Maven wrapper"
-
-# every day
 ./mvnw spring-boot:run      # dev profile: starts PostgreSQL + Mailpit from compose.dev.yml
 ./mvnw verify               # all tests (needs Docker for Testcontainers)
 ```
