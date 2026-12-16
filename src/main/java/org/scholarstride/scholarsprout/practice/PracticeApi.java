@@ -26,7 +26,7 @@ final class PracticeApi {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record ServedItem(int slot, String type, String skillCode, int difficulty, Stem stem, String speak,
-                      List<ServedOption> options, String unit) {
+                      List<ServedOption> options, String unit, String hint) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

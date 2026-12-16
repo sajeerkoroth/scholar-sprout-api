@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * An item with its answers, for grading on the server. Never serialised to a client: {@link #served(int)} gives
+ * An item with its answers, for grading on the server. Never serialised to a client: {@link #served(int, boolean)} gives
  * the answer-free view.
  *
  * @param choices      MCQ only, in display order; the option id is its index in the released or generated list
@@ -30,12 +30,12 @@ record PracticeItem(ItemRef ref, String type, String skillCode, int difficulty, 
         };
     }
 
-    /** What the child sees: no correct flags, answers or error tags. */
-    PracticeApi.ServedItem served(int slot) {
+    /** What the child sees: no correct flags, answers or error tags; the hint only when it opens shown. */
+    PracticeApi.ServedItem served(int slot, boolean showHint) {
         List<PracticeApi.ServedOption> options = "MCQ".equals(type)
             ? choices.stream().map(c -> new PracticeApi.ServedOption(c.id(), c.text())).toList()
             : null;
         return new PracticeApi.ServedItem(slot, type, skillCode, difficulty, new PracticeApi.Stem(stemText, media),
-            speak, options, null);
+            speak, options, null, showHint ? hint : null);
     }
 }

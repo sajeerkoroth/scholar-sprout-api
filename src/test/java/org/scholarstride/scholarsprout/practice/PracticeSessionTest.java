@@ -108,6 +108,7 @@ class PracticeSessionTest {
         importer.importPack("content-v0.2.0"); // a no-op after the first time
         jdbc.sql("DELETE FROM learner.attempt").update();
         jdbc.sql("DELETE FROM learner.practice_session").update();
+        jdbc.sql("DELETE FROM learner.skill_level").update();
         jdbc.sql("DELETE FROM learner.child_profile").update();
         jdbc.sql("""
             INSERT INTO learner.child_profile (id, child_sub, parent_sub, grade) VALUES
@@ -200,6 +201,26 @@ class PracticeSessionTest {
                 .andExpect(jsonPath("$.feedback.correctAnswer").isNotEmpty());
         }
         return types;
+    }
+
+    Map<String, Object> levelRow(String sub, String skill) {
+        return jdbc.sql("SELECT level, correct_streak, wrong_streak, hint_next FROM learner.skill_level "
+            + "WHERE child_sub = ? AND skill_code = ?").params(sub, skill).query().singleRow();
+    }
+
+    /** Answers the current item (serving one if needed) right or wrong; returns the served JSON. */
+    String play(String sub, String sessionId, boolean right) throws Exception {
+        String served = mvc.perform(get("/api/v1/sessions/" + sessionId + "/next").with(child(sub)))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        PracticeItem item = current(sessionId);
+        answer(sub, sessionId, UUID.randomUUID(), JsonPath.read(served, "$.slot"),
+            right ? rightResponse(item) : knownWrong(item).getKey())
+            .andExpect(status().isOk()).andExpect(jsonPath("$.correct").value(right));
+        return served;
+    }
+
+    static int difficulty(String served) {
+        return JsonPath.read(served, "$.difficulty");
     }
 
     // ---- tests --------------------------------------------------------------------------------------------
@@ -315,6 +336,7 @@ class PracticeSessionTest {
         assertThat(jdbc.sql("SELECT count(*) FROM learner.attempt").query(Long.class).single()).isEqualTo(1);
         assertThat(jdbc.sql("SELECT next_slot::text FROM learner.practice_session WHERE id = ?::uuid").param(id)
             .query(String.class).single()).isEqualTo(nextSlot);
+        assertThat(levelRow("child-g2", AI_AY)).containsEntry("level", 1).containsEntry("correct_streak", 1);
 
         // The same id for another slot is a conflict; a second answer to slot 0 under a new id too.
         next("child-g2", id);
@@ -379,7 +401,7 @@ class PracticeSessionTest {
         UUID session = UUID.randomUUID();
         List<String> stems = new ArrayList<>();
         for (int i = 0; i < 2; i++) {
-            ItemRef ref = items.refFor("child-g5", session, MUL, 5).orElseThrow();
+            ItemRef ref = items.refFor("child-g5", session, MUL, 5, 3, Set.of()).orElseThrow();
             stems.add(items.build(ref, MUL).stemText());
         }
         assertThat(stems.get(0)).isEqualTo(stems.get(1));
@@ -413,8 +435,77 @@ class PracticeSessionTest {
         answer("child-g2", id, UUID.randomUUID(), 1, rightResponse(current(id))).andExpect(status().isOk());
     }
 
+    @Test
+    void difficultyFollowsTheLevelAndTheLevelCarriesOverToTheNextSession() throws Exception {
+        String first = start("child-g5", MUL);
+        List<Integer> path = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            path.add(difficulty(play("child-g5", first, true)));
+        }
+        assertThat(path).containsExactly(1, 1, 2, 2, 3);
+        assertThat(levelRow("child-g5", MUL)).containsEntry("level", 3).containsEntry("correct_streak", 1);
+        mvc.perform(post("/api/v1/sessions/" + first + "/finish").with(child("child-g5"))).andExpect(status().isOk());
+
+        // A new session opens at the level reached, with the streak too.
+        String body = startAs("child-g5", MUL).andExpect(status().isCreated()).andReturn().getResponse()
+            .getContentAsString();
+        assertThat((Integer) JsonPath.read(body, "$.item.difficulty")).isEqualTo(3);
+        String second = JsonPath.read(body, "$.id");
+        play("child-g5", second, true);
+        assertThat(difficulty(play("child-g5", second, true))).isEqualTo(4);
+
+        // Another skill and another child keep their own level 1.
+        String other = start("child-g5", AI_AY);
+        assertThat(difficulty(next("child-g5", other))).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT count(*) FROM learner.skill_level WHERE child_sub = 'child-g2'").query(Long.class)
+            .single()).isZero();
+    }
+
+    @Test
+    void twoWrongInARowMoveDownAndTheNextItemOpensWithItsHint() throws Exception {
+        String id = start("child-g2", AI_AY);
+        play("child-g2", id, true);
+        play("child-g2", id, true); // level 2
+        String held = play("child-g2", id, false);
+        assertThat(difficulty(held)).isEqualTo(2);
+        String wrong2 = play("child-g2", id, false);
+        assertThat(difficulty(wrong2)).isEqualTo(2); // one wrong holds
+        assertThat(wrong2).doesNotContain("\"hint\"");
+        assertThat(levelRow("child-g2", AI_AY)).containsEntry("level", 1).containsEntry("hint_next", true);
+
+        String hinted = mvc.perform(get("/api/v1/sessions/" + id + "/next").with(child("child-g2")))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        PracticeItem item = current(id);
+        assertThat(difficulty(hinted)).isEqualTo(1);
+        assertThat((String) JsonPath.read(hinted, "$.hint")).isEqualTo(item.hint()).isNotBlank();
+        assertThat(levelRow("child-g2", AI_AY)).containsEntry("hint_next", false);
+        // Asking again still shows it.
+        assertThat(mvc.perform(get("/api/v1/sessions/" + id + "/next").with(child("child-g2")))
+            .andReturn().getResponse().getContentAsString()).isEqualTo(hinted);
+        int slot = JsonPath.read(hinted, "$.slot");
+        answer("child-g2", id, UUID.randomUUID(), slot, rightResponse(item))
+            .andExpect(jsonPath("$.correct").value(true))
+            .andExpect(jsonPath("$.hintUsed").value(true));
+        assertThat(jdbc.sql("SELECT hint_used FROM learner.attempt WHERE session_id = ?::uuid AND slot = ?")
+            .params(id, slot).query(Boolean.class).single()).isTrue();
+
+        // The item after that opens without its hint.
+        assertThat(next("child-g2", id)).doesNotContain("\"hint\"");
+    }
+
+    @Test
+    void twoWrongAtLevelOneStayAtOneAndStillShowTheHint() throws Exception {
+        String id = start("child-g5", MUL);
+        play("child-g5", id, false);
+        play("child-g5", id, false);
+        String hinted = mvc.perform(get("/api/v1/sessions/" + id + "/next").with(child("child-g5")))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(difficulty(hinted)).isEqualTo(1);
+        assertThat((String) JsonPath.read(hinted, "$.hint")).isNotBlank();
+    }
+
     static final Set<String> SERVED_KEYS = Set.of("slot", "type", "skillCode", "difficulty", "stem", "text", "media",
-        "url", "alt", "mime", "speak", "options", "id", "unit");
+        "url", "alt", "mime", "speak", "options", "id", "unit", "hint");
 
     /**
      * Every item type, both pilot skills: served JSON has only the contract's answer-free fields. The single exception
