@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.UUID;
 
@@ -36,6 +37,9 @@ class PracticeItems {
         WHERE i.skill_code = ? AND i.type = 'MCQ' AND i.body -> 'pools' @> '["PRACTICE"]'::jsonb
         ORDER BY i.id, i.version
         """;
+
+    /** Generators whose items are about hearing a word (dictation, spoken spelling prompts). */
+    static final Set<String> SPOKEN_WORD_GENERATORS = Set.of(AiAyWordGenerator.ID);
 
     private record StaticRow(UUID id, int version, int difficulty) {
     }
@@ -99,8 +103,10 @@ class PracticeItems {
             .orElseThrow(() -> new IllegalStateException("generator " + ref.generator() + " v"
                 + ref.generatorVersion() + " is not available for " + skill));
         GeneratedItem item = generator.generate(new GenRequest(ref.seed(), skill, ref.difficulty(), ref.params()));
-        String speak = item.stemAudio() != null && item.stemAudio().startsWith("tts:")
-            ? item.stemAudio().substring(4) : null;
+        // The one exception to "answers never reach the device" (DECISIONS, M3 practice): only items where hearing
+        // the word is the task carry the text the browser speaks. Until server-made audio exists.
+        String speak = SPOKEN_WORD_GENERATORS.contains(generator.id()) && item.stemAudio() != null
+            && item.stemAudio().startsWith("tts:") ? item.stemAudio().substring(4) : null;
         List<Choice> choices = List.of();
         String number = null;
         String word = null;
