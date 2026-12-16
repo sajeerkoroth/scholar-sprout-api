@@ -581,8 +581,9 @@ components:
       type: object
       description: |
         An item as the child sees it. Never carries answers, correct flags, accepted answers or error tags.
-        Exception until server-made audio exists (docs#13): `speak` holds the text the browser reads aloud,
-        which for a spelling or dictation item is the word itself.
+        Single exception, until server-made audio exists (DECISIONS, M3 practice): `speak`, set only on items
+        where hearing the word is the task (dictation, spoken spelling prompts), holds that word for the
+        browser's speech. No other field carries an answer, and other items have no `speak`.
       required: [slot, type, skillCode, difficulty, stem]
       properties:
         slot:
@@ -602,7 +603,9 @@ components:
           $ref: "#/components/schemas/ItemStem"
         speak:
           type: [string, "null"]
-          description: Text to read aloud with the browser's speech (DECISIONS, M3 practice)
+          description: |
+            Dictation and spoken spelling prompts only: the word for the browser's speech to read aloud.
+            The single field that may carry an answer (DECISIONS, M3 practice). Absent on every other item.
         options:
           type: array
           description: MCQ only, in display order

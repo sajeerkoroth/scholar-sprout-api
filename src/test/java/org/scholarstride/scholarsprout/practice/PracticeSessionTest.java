@@ -40,6 +40,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -410,5 +411,66 @@ class PracticeSessionTest {
         String served = next("child-g2", id);
         assertThat((Integer) JsonPath.read(served, "$.slot")).isEqualTo(1);
         answer("child-g2", id, UUID.randomUUID(), 1, rightResponse(current(id))).andExpect(status().isOk());
+    }
+
+    static final Set<String> SERVED_KEYS = Set.of("slot", "type", "skillCode", "difficulty", "stem", "text", "media",
+        "url", "alt", "mime", "speak", "options", "id", "unit");
+
+    /**
+     * Every item type, both pilot skills: served JSON has only the contract's answer-free fields. The single exception
+     * (DECISIONS, M3 practice) is {@code speak} on spoken-word items, which carries the word and nothing else does.
+     */
+    @Test
+    void onlySpokenWordItemsCarryTheWordAndNothingElseCarriesAnAnswer() throws Exception {
+        Set<String> seen = new HashSet<>();
+        for (var run : List.of(Map.entry("child-g5", MUL), Map.entry("child-g2", AI_AY))) {
+            String sub = run.getKey();
+            String id = start(sub, run.getValue());
+            for (int slot = 0; slot < 16; slot++) {
+                JsonNode served = json.readTree(next(sub, id));
+                PracticeItem item = current(id);
+                seen.add(run.getValue() + " " + item.type() + (item.ref().isStatic() ? " static" : ""));
+                List<String> keys = new ArrayList<>();
+                collectKeys(served, keys);
+                assertThat(keys).allMatch(SERVED_KEYS::contains);
+                if (AI_AY.equals(run.getValue())) {
+                    assertThat(served.path("speak").asString()).isEqualTo(item.ref().params().get("word"));
+                } else {
+                    assertThat(served.has("speak")).as("speak on a " + item.type() + " item").isFalse();
+                }
+                ((tools.jackson.databind.node.ObjectNode) served).remove("speak");
+                String rest = served.toString();
+                if ("DICTATION".equals(item.type())) {
+                    assertThat(rest).doesNotContain("\"" + item.word() + "\"");
+                }
+                if ("NUMBER".equals(item.type())) {
+                    List<String> strings = new ArrayList<>();
+                    collectStrings(served, strings);
+                    assertThat(strings).doesNotContain(item.numberAnswer());
+                }
+                answer(sub, id, UUID.randomUUID(), slot, rightResponse(item)).andExpect(status().isOk());
+            }
+        }
+        assertThat(seen).contains(MUL + " MCQ static", MUL + " MCQ", MUL + " NUMBER", AI_AY + " MCQ",
+            AI_AY + " DICTATION");
+    }
+
+    static void collectKeys(JsonNode node, List<String> keys) {
+        if (node.isObject()) {
+            for (String name : node.propertyNames()) {
+                keys.add(name);
+                collectKeys(node.get(name), keys);
+            }
+        } else if (node.isArray()) {
+            node.forEach(n -> collectKeys(n, keys));
+        }
+    }
+
+    static void collectStrings(JsonNode node, List<String> out) {
+        if (node.isString()) {
+            out.add(node.asString());
+        } else {
+            node.forEach(n -> collectStrings(n, out));
+        }
     }
 }
