@@ -154,6 +154,83 @@ paths:
           description: Missing, expired or wrong-audience token
         "403":
           description: Caller is not an ADMIN
+  /media/{sha256}:
+    get:
+      operationId: getMedia
+      summary: An image used by items, addressed by the sha256 of its bytes
+      description: |
+        Public (an <img> cannot send a token) and immutable: the address is the checksum, so the bytes never
+        change and clients may cache them for a year. Served with a sandboxing Content-Security-Policy.
+      tags: [content]
+      security: []
+      parameters:
+        - name: sha256
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9a-f]{64}$"
+      responses:
+        "200":
+          description: The image bytes
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: No image with this checksum
+  /admin/items:
+    get:
+      operationId: listItems
+      summary: Static items in the active content pack, for preview (ADMIN only)
+      tags: [content]
+      responses:
+        "200":
+          description: Items, ordered by skill then id
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ItemSummary"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not an ADMIN
+  /admin/items/{itemId}:
+    get:
+      operationId: getItemPreview
+      summary: One static item of the active content pack, as a child would see it plus its answers (ADMIN only)
+      tags: [content]
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The item, with its image resolved to a URL and alt text
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ItemPreview"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not an ADMIN
+        "404":
+          description: No such item in the active pack
 components:
   securitySchemes:
     keycloak:
@@ -209,6 +286,9 @@ components:
           type: integer
         wordlists:
           type: integer
+        media:
+          type: integer
+          description: Images the pack's media release provides
     ChildLink:
       type: object
       required: [parentSub, grade]
@@ -260,3 +340,67 @@ components:
         gradeTo:
           type: [integer, "null"]
           description: Last grade, when the skill spans several
+    ItemSummary:
+      type: object
+      required: [id, version, skillCode, type, difficulty, hasMedia]
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+        skillCode:
+          type: string
+        type:
+          type: string
+          enum: [MCQ, NUMBER, FILL_BLANK, DICTATION]
+        difficulty:
+          type: integer
+        hasMedia:
+          type: boolean
+    ItemPreview:
+      type: object
+      required: [id, version, skillCode, type, difficulty, stem, body, hint, explanation]
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+        skillCode:
+          type: string
+        type:
+          type: string
+          enum: [MCQ, NUMBER, FILL_BLANK, DICTATION]
+        difficulty:
+          type: integer
+        stem:
+          $ref: "#/components/schemas/ItemStem"
+        body:
+          type: object
+          additionalProperties: true
+          description: The type-specific body exactly as released (options, answers, error tags)
+        hint:
+          type: string
+        explanation:
+          type: string
+    ItemStem:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+        media:
+          $ref: "#/components/schemas/MediaRef"
+    MediaRef:
+      type: object
+      required: [url, alt, mime]
+      properties:
+        url:
+          type: string
+          description: Relative URL of the image, /api/v1/media/{sha256}
+        alt:
+          type: string
+          description: Alt text from the media repo
+        mime:
+          type: string

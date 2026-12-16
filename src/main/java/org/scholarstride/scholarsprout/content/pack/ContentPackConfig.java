@@ -9,12 +9,21 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
-/** Picks the pack source from {@code scholarsprout.content.source}. */
+/** Picks the content and media pack sources from {@code scholarsprout.content.source}. */
 @Configuration
 class ContentPackConfig {
 
     @Bean
     PackSource packSource(ContentProperties props) {
+        return source(props, props.localDir(), props.githubRepo(), "content.json");
+    }
+
+    @Bean
+    MediaPackSource mediaPackSource(ContentProperties props) {
+        return source(props, props.mediaLocalDir(), props.mediaGithubRepo(), "media.json")::fetch;
+    }
+
+    private static PackSource source(ContentProperties props, String localDir, String repo, String dataFile) {
         if ("github".equals(props.source())) {
             if (props.githubToken() == null || props.githubToken().isBlank()) {
                 // Start anyway: only imports need the token, and they say clearly what is missing.
@@ -34,10 +43,10 @@ class ContentPackConfig {
                 .requestFactory(new JdkClientHttpRequestFactory(
                     HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build()))
                 .build();
-            return new GitHubReleasePackSource(github, storage, props.githubRepo());
+            return new GitHubReleasePackSource(github, storage, repo, dataFile);
         }
         if ("local".equals(props.source())) {
-            return new LocalDirectoryPackSource(Path.of(props.localDir()).toAbsolutePath());
+            return new LocalDirectoryPackSource(Path.of(localDir).toAbsolutePath(), dataFile);
         }
         throw new IllegalStateException("scholarsprout.content.source must be local or github, was " + props.source());
     }

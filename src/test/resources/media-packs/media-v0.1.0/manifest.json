@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "version": "0.1.0",
+  "tag": "media-v0.1.0",
+  "commit": "4009bfad892ba11370615ab3305703b893b69f4a",
+  "dataFile": "media.json",
+  "dataSha256": "0a1bca0a530f0815fd1e29d7706a10fd74caedd17c134a150c6e55d65c25c331",
+  "dataBytes": 2348,
+  "media": [
+    {
+      "id": "mul-array-6x7",
+      "sha256": "fd90a44a4ee0f863776ce2cf356e387973976ecdd7965f2aed61729f723c54db",
+      "mime": "image/svg+xml",
+      "bytes": 1658,
+      "alt": "Green dots arranged in a grid: 6 rows, with 7 dots in each row.",
+      "source": "original, drawn for ScholarSprout",
+      "licence": "All rights reserved, ScholarSprout"
+    }
+  ]
+}

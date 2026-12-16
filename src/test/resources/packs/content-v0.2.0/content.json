@@ -1,0 +1,2210 @@
+{
+  "format": 1,
+  "version": "0.2.0",
+  "skills": [
+    {
+      "code": "E.ENR.CREATIVE",
+      "title": "Creative-writing challenges (poem, comic strip text)",
+      "grade": 3,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.WRITE.STORY",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.ENR.READINGCORNER",
+      "title": "Extra StoryWeaver passages one level above the child's current level",
+      "grade": 1,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.READ.LITERAL",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.ENR.SPELLINGBEE",
+      "title": "Daily spelling bee from the child's own word atoms, hardest first",
+      "grade": 1,
+      "gradeTo": 5,
+      "prerequisites": []
+    },
+    {
+      "code": "E.ENR.WORDGAMES",
+      "title": "Anagrams, word ladders, mini crosswords",
+      "grade": 2,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.SPELL.CVC",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.ENR.WORDOFTHEDAY",
+      "title": "A new word a day, used in a sentence",
+      "grade": 2,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.VOC.CONTEXT",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "E.GRAM.ADJECTIVES",
+      "title": "Describing words; comparison with -er and -est",
+      "grade": 3,
+      "gradeTo": 4,
+      "prerequisites": [
+        {
+          "code": "E.GRAM.NOUNS",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.GRAM.ADVERBS",
+      "title": "Adverbs of manner, time and place",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.GRAM.VERBS",
+          "strength": "S"
+        },
+        {
+          "code": "E.GRAM.ADJECTIVES",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "E.GRAM.AGREEMENT",
+      "title": "Subject–verb agreement",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.GRAM.TENSES",
+          "strength": "S"
+        },
+        {
+          "code": "E.GRAM.PLURALS",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.GRAM.ARTICLES",
+      "title": "a, an, the",
+      "grade": 2,
+      "gradeTo": 3,
+      "prerequisites": [
+        {
+          "code": "E.GRAM.NOUNS",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.GRAM.CONJUNCTIONS",
+      "title": "and, but, because, so, or",
+      "grade": 3,
+      "gradeTo": 4,
+      "prerequisites": [
+        {
+          "code": "E.GRAM.SENTENCE",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.GRAM.CONTINUOUS",
+      "title": "Present and past continuous",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.GRAM.TENSES",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.GRAM.NOUNS",
+      "title": "Naming words; common and proper nouns",
+      "grade": 2,
+      "gradeTo": 3,
+      "prerequisites": [
+        {
+          "code": "E.GRAM.SENTENCE",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.GRAM.PLURALS",
+      "title": "Plurals: -s, -es, irregular (child → children)",
+      "grade": 2,
+      "gradeTo": 3,
+      "prerequisites": [
+        {
+          "code": "E.GRAM.NOUNS",
+          "strength": "S"
+        },
+        {
+          "code": "E.SPELL.SUFFIX",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "E.GRAM.PREPOSITIONS",
+      "title": "in, on, under, behind, between",
+      "grade": 2,
+      "gradeTo": 3,
+      "prerequisites": [
+        {
+          "code": "E.GRAM.SENTENCE",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.GRAM.PRONOUNS",
+      "title": "he, she, it, they, we",
+      "grade": 2,
+      "gradeTo": 3,
+      "prerequisites": [
+        {
+          "code": "E.GRAM.NOUNS",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.GRAM.PUNCTUATION",
+      "title": "Commas, question marks, apostrophes, quotation marks",
+      "grade": 3,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.GRAM.SENTENCE",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.GRAM.QUESTIONS",
+      "title": "Forming wh- questions",
+      "grade": 2,
+      "gradeTo": 3,
+      "prerequisites": [
+        {
+          "code": "E.GRAM.VERBS",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.GRAM.SENTENCE",
+      "title": "Complete sentence: capital letter, full stop",
+      "grade": 1,
+      "gradeTo": 2,
+      "prerequisites": [
+        {
+          "code": "E.PHON.SIGHT",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.GRAM.TENSES",
+      "title": "Simple present, past and future; irregular past",
+      "grade": 3,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.GRAM.VERBS",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.GRAM.VERBS",
+      "title": "Action words; is, am, are",
+      "grade": 2,
+      "prerequisites": [
+        {
+          "code": "E.GRAM.SENTENCE",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.PHON.BLENDS",
+      "title": "Consonant blends (bl, st, tr, nd)",
+      "grade": 1,
+      "gradeTo": 2,
+      "prerequisites": [
+        {
+          "code": "E.PHON.CVC",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.PHON.CVC",
+      "title": "Blend consonant-vowel-consonant words (cat, sun)",
+      "grade": 1,
+      "prerequisites": [
+        {
+          "code": "E.PHON.LETTERS",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.PHON.DIGRAPHS",
+      "title": "Digraphs sh, ch, th, wh, ph, ck",
+      "grade": 1,
+      "gradeTo": 2,
+      "prerequisites": [
+        {
+          "code": "E.PHON.CVC",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.PHON.LETTERS",
+      "title": "Letter names and sounds, a–z (upper and lower case)",
+      "grade": 1,
+      "prerequisites": []
+    },
+    {
+      "code": "E.PHON.MAGICE",
+      "title": "Silent e (cap → cape)",
+      "grade": 2,
+      "prerequisites": [
+        {
+          "code": "E.PHON.CVC",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.PHON.RCONTROL",
+      "title": "ar, or, er, ir, ur",
+      "grade": 2,
+      "prerequisites": [
+        {
+          "code": "E.PHON.CVC",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.PHON.SIGHT",
+      "title": "High-frequency sight words (Dolch lists)",
+      "grade": 1,
+      "gradeTo": 3,
+      "prerequisites": [
+        {
+          "code": "E.PHON.LETTERS",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.PHON.SYLLABLES",
+      "title": "Split 2–3 syllable words",
+      "grade": 2,
+      "gradeTo": 3,
+      "prerequisites": [
+        {
+          "code": "E.PHON.VOWELTEAMS",
+          "strength": "W"
+        },
+        {
+          "code": "E.PHON.BLENDS",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.PHON.VOWELTEAMS",
+      "title": "Vowel teams ai/ay, ee/ea, oa/ow, oo",
+      "grade": 2,
+      "prerequisites": [
+        {
+          "code": "E.PHON.DIGRAPHS",
+          "strength": "S"
+        },
+        {
+          "code": "E.PHON.MAGICE",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "E.READ.FACTUAL",
+      "title": "Non-fiction: headings, facts and opinions",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.READ.LITERAL",
+          "strength": "S"
+        },
+        {
+          "code": "E.VOC.CONTEXT",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "E.READ.INFERENCE",
+      "title": "Why and how; characters' feelings",
+      "grade": 3,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.READ.LITERAL",
+          "strength": "S"
+        },
+        {
+          "code": "E.VOC.CONTEXT",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "E.READ.LITERAL",
+      "title": "Literal recall: who, what, where, when",
+      "grade": 2,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.READ.SENTENCE",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.READ.MAINIDEA",
+      "title": "Main idea; choose the best title",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.READ.INFERENCE",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.READ.PICTURE",
+      "title": "Match a sentence to a picture",
+      "grade": 1,
+      "prerequisites": [
+        {
+          "code": "E.PHON.CVC",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.READ.POEM",
+      "title": "Rhyme, rhythm and meaning in short poems",
+      "grade": 1,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.READ.SENTENCE",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.READ.SENTENCE",
+      "title": "Read and understand simple sentences",
+      "grade": 1,
+      "gradeTo": 2,
+      "prerequisites": [
+        {
+          "code": "E.PHON.SIGHT",
+          "strength": "S"
+        },
+        {
+          "code": "E.PHON.CVC",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.READ.SEQUENCE",
+      "title": "Put story events in order",
+      "grade": 2,
+      "gradeTo": 4,
+      "prerequisites": [
+        {
+          "code": "E.READ.LITERAL",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.READ.WORDPROB",
+      "title": "Read a maths word problem and pick the operation",
+      "grade": 2,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.READ.LITERAL",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.SPELL.AI_AY",
+      "title": "ai in the middle (rain), ay at the end (play)",
+      "grade": 2,
+      "prerequisites": [
+        {
+          "code": "E.PHON.VOWELTEAMS",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.SPELL.CK_K",
+      "title": "ck after a short vowel (duck); k elsewhere (milk, book)",
+      "grade": 2,
+      "prerequisites": [
+        {
+          "code": "E.PHON.DIGRAPHS",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.SPELL.CVC",
+      "title": "Spell CVC words",
+      "grade": 1,
+      "prerequisites": [
+        {
+          "code": "E.PHON.CVC",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.SPELL.DOUBLE",
+      "title": "Double consonants (butterfly, rabbit; ff, ll, ss after a short vowel)",
+      "grade": 2,
+      "gradeTo": 3,
+      "prerequisites": [
+        {
+          "code": "E.PHON.SYLLABLES",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.SPELL.HOMOPHONES",
+      "title": "there/their/they're, to/too/two",
+      "grade": 3,
+      "gradeTo": 4,
+      "prerequisites": [
+        {
+          "code": "E.SPELL.TRICKY",
+          "strength": "S"
+        },
+        {
+          "code": "E.GRAM.SENTENCE",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "E.SPELL.PREFIX",
+      "title": "Prefixes un-, re-, dis-, pre-",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.SPELL.SUFFIX",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "E.SPELL.SILENT",
+      "title": "Silent letters (knife, write, lamb)",
+      "grade": 3,
+      "gradeTo": 4,
+      "prerequisites": [
+        {
+          "code": "E.PHON.SYLLABLES",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.SPELL.SOFT_C",
+      "title": "Soft c: ce, ci, cy (office, city, ice)",
+      "grade": 2,
+      "gradeTo": 3,
+      "prerequisites": [
+        {
+          "code": "E.PHON.DIGRAPHS",
+          "strength": "W"
+        },
+        {
+          "code": "E.PHON.MAGICE",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "E.SPELL.SUFFIX",
+      "title": "Adding -s/-es, -ed, -ing, with doubling and dropping e",
+      "grade": 2,
+      "gradeTo": 4,
+      "prerequisites": [
+        {
+          "code": "E.SPELL.DOUBLE",
+          "strength": "S"
+        },
+        {
+          "code": "E.PHON.MAGICE",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.SPELL.TRICKY",
+      "title": "Grade-level exception words (said, was, because)",
+      "grade": 1,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.PHON.SIGHT",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.SPELL.Y_END",
+      "title": "Final y as /ai/ (fly, sky) and /ee/ (happy)",
+      "grade": 2,
+      "prerequisites": [
+        {
+          "code": "E.PHON.VOWELTEAMS",
+          "strength": "W"
+        },
+        {
+          "code": "E.PHON.SYLLABLES",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "E.VOC.ALPHA",
+      "title": "Alphabetical order; using a dictionary",
+      "grade": 2,
+      "gradeTo": 4,
+      "prerequisites": [
+        {
+          "code": "E.PHON.LETTERS",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.VOC.CATEGORIES",
+      "title": "Group words (animals, colours, food, family)",
+      "grade": 1,
+      "prerequisites": [
+        {
+          "code": "E.PHON.SIGHT",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "E.VOC.CONTEXT",
+      "title": "Work out a word's meaning from context",
+      "grade": 3,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.READ.LITERAL",
+          "strength": "S"
+        },
+        {
+          "code": "E.VOC.SYNONYMS",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "E.VOC.OPPOSITES",
+      "title": "Opposites (antonyms)",
+      "grade": 1,
+      "gradeTo": 2,
+      "prerequisites": [
+        {
+          "code": "E.VOC.CATEGORIES",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "E.VOC.PHRASES",
+      "title": "Common phrases and simple idioms",
+      "grade": 5,
+      "prerequisites": [
+        {
+          "code": "E.VOC.CONTEXT",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.VOC.SYNONYMS",
+      "title": "Words with similar meaning",
+      "grade": 3,
+      "prerequisites": [
+        {
+          "code": "E.VOC.OPPOSITES",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.VOC.WORDPARTS",
+      "title": "Meaning of prefixes and suffixes (un-happy, help-ful)",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.SPELL.PREFIX",
+          "strength": "W"
+        },
+        {
+          "code": "E.SPELL.SUFFIX",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.WRITE.COMBINE",
+      "title": "Join two sentences with a conjunction",
+      "grade": 3,
+      "gradeTo": 4,
+      "prerequisites": [
+        {
+          "code": "E.GRAM.CONJUNCTIONS",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.WRITE.COMPLETE",
+      "title": "Complete a sentence; describe a picture in one sentence",
+      "grade": 2,
+      "gradeTo": 3,
+      "prerequisites": [
+        {
+          "code": "E.GRAM.SENTENCE",
+          "strength": "S"
+        },
+        {
+          "code": "E.GRAM.VERBS",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "E.WRITE.FORMATS",
+      "title": "Informal letter, notice, message: layout and parts",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.GRAM.PUNCTUATION",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.WRITE.PARAGRAPH",
+      "title": "Order sentences into a paragraph; pick the topic sentence",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.READ.MAINIDEA",
+          "strength": "W"
+        },
+        {
+          "code": "E.WRITE.COMBINE",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.WRITE.STORY",
+      "title": "Short story from picture prompts",
+      "grade": 3,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "E.WRITE.COMBINE",
+          "strength": "S"
+        },
+        {
+          "code": "E.GRAM.TENSES",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "E.WRITE.WORDORDER",
+      "title": "Arrange jumbled words into a sentence",
+      "grade": 1,
+      "gradeTo": 2,
+      "prerequisites": [
+        {
+          "code": "E.GRAM.SENTENCE",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.ADD.2D",
+      "title": "Add 2-digit numbers, no carrying",
+      "grade": 2,
+      "prerequisites": [
+        {
+          "code": "M.NUM.PV100",
+          "strength": "S"
+        },
+        {
+          "code": "M.ADD.FACTS20",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.ADD.2D.CARRY",
+      "title": "Add 2-digit numbers with carrying",
+      "grade": 2,
+      "prerequisites": [
+        {
+          "code": "M.ADD.2D",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.ADD.3D",
+      "title": "Add 3-digit numbers with carrying",
+      "grade": 3,
+      "prerequisites": [
+        {
+          "code": "M.ADD.2D.CARRY",
+          "strength": "S"
+        },
+        {
+          "code": "M.NUM.PV1000",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.ADD.BIG",
+      "title": "Add 4–5 digit numbers",
+      "grade": 4,
+      "prerequisites": [
+        {
+          "code": "M.ADD.3D",
+          "strength": "S"
+        },
+        {
+          "code": "M.NUM.PV10K",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.ADD.FACTS10",
+      "title": "Add within 10",
+      "grade": 1,
+      "prerequisites": [
+        {
+          "code": "M.NUM.MAKE10",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.ADD.FACTS20",
+      "title": "Add within 20, bridging 10",
+      "grade": 1,
+      "gradeTo": 2,
+      "prerequisites": [
+        {
+          "code": "M.ADD.FACTS10",
+          "strength": "S"
+        },
+        {
+          "code": "M.NUM.MAKE10",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.ADD.MENTAL",
+      "title": "Mental strategies: add/subtract 10s, doubles, near doubles",
+      "grade": 2,
+      "gradeTo": 3,
+      "prerequisites": [
+        {
+          "code": "M.ADD.FACTS20",
+          "strength": "S"
+        },
+        {
+          "code": "M.NUM.PV100",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.ADD.REPEATED",
+      "title": "Repeated addition",
+      "grade": 1,
+      "prerequisites": [],
+      "retired": true,
+      "replacedBy": "M.NUM.SKIP",
+      "note": "M0 seed code; not in the design skill map, covered by M.NUM.SKIP and M.MUL.CONCEPT"
+    },
+    {
+      "code": "M.ADDSUB.MISSING",
+      "title": "Missing addend; check subtraction by adding",
+      "grade": 2,
+      "gradeTo": 3,
+      "prerequisites": [
+        {
+          "code": "M.ADD.FACTS20",
+          "strength": "S"
+        },
+        {
+          "code": "M.SUB.FACTS20",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.ADDSUB.WORD1",
+      "title": "One-step word problems",
+      "grade": 2,
+      "gradeTo": 3,
+      "prerequisites": [
+        {
+          "code": "M.ADD.2D.CARRY",
+          "strength": "S"
+        },
+        {
+          "code": "M.SUB.2D.BORROW",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.ADDSUB.WORD2",
+      "title": "Two-step word problems",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "M.ADDSUB.WORD1",
+          "strength": "S"
+        },
+        {
+          "code": "M.ADD.BIG",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.ALG.GROW",
+      "title": "Number patterns (growing and shrinking)",
+      "grade": 2,
+      "gradeTo": 4,
+      "prerequisites": [
+        {
+          "code": "M.NUM.SKIP",
+          "strength": "S"
+        },
+        {
+          "code": "M.ADD.FACTS20",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.ALG.MISSING",
+      "title": "Missing numbers in number sentences",
+      "grade": 2,
+      "gradeTo": 4,
+      "prerequisites": [
+        {
+          "code": "M.ADDSUB.MISSING",
+          "strength": "S"
+        },
+        {
+          "code": "M.DIV.FACTS",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.ALG.REPEAT",
+      "title": "Repeating patterns of shapes and colours",
+      "grade": 1,
+      "prerequisites": [
+        {
+          "code": "M.GEO.SHAPES2D",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.DATA.BAR",
+      "title": "Read and make bar graphs",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "M.DATA.PICTO",
+          "strength": "S"
+        },
+        {
+          "code": "M.NUM.SKIP",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.DATA.INTERPRET",
+      "title": "Answer questions from data: totals, differences, most and least",
+      "grade": 5,
+      "prerequisites": [
+        {
+          "code": "M.DATA.BAR",
+          "strength": "S"
+        },
+        {
+          "code": "M.ADD.3D",
+          "strength": "W"
+        },
+        {
+          "code": "M.SUB.3D",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.DATA.PICTO",
+      "title": "Read and make pictographs",
+      "grade": 2,
+      "gradeTo": 3,
+      "prerequisites": [
+        {
+          "code": "M.DATA.SORT",
+          "strength": "S"
+        },
+        {
+          "code": "M.NUM.SKIP",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.DATA.SORT",
+      "title": "Sort objects; tally marks",
+      "grade": 1,
+      "gradeTo": 2,
+      "prerequisites": [
+        {
+          "code": "M.NUM.COUNT20",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.DEC.ADDSUB",
+      "title": "Add and subtract decimals",
+      "grade": 5,
+      "prerequisites": [
+        {
+          "code": "M.DEC.TENTHS",
+          "strength": "S"
+        },
+        {
+          "code": "M.ADD.3D",
+          "strength": "S"
+        },
+        {
+          "code": "M.SUB.3D",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.DEC.COMPARE",
+      "title": "Compare and order decimals",
+      "grade": 5,
+      "prerequisites": [
+        {
+          "code": "M.DEC.TENTHS",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.DEC.TENTHS",
+      "title": "Tenths and hundredths; link to fractions",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "M.FRAC.UNIT",
+          "strength": "S"
+        },
+        {
+          "code": "M.NUM.PV1000",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.DIV.2D",
+      "title": "Division by a 2-digit divisor",
+      "grade": 5,
+      "prerequisites": [
+        {
+          "code": "M.DIV.LONG",
+          "strength": "S"
+        },
+        {
+          "code": "M.MUL.2D1D",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.DIV.CONCEPT",
+      "title": "Sharing and grouping equally",
+      "grade": 2,
+      "prerequisites": [
+        {
+          "code": "M.MUL.CONCEPT",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.DIV.FACTS",
+      "title": "Division facts as inverse of tables",
+      "grade": 3,
+      "gradeTo": 4,
+      "prerequisites": [
+        {
+          "code": "M.MUL.FACTS.6-9",
+          "strength": "S"
+        },
+        {
+          "code": "M.DIV.CONCEPT",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.DIV.LONG",
+      "title": "Long division by a 1-digit divisor",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "M.DIV.REMAINDER",
+          "strength": "S"
+        },
+        {
+          "code": "M.MUL.FACTS.6-9",
+          "strength": "S"
+        },
+        {
+          "code": "M.SUB.3D",
+          "strength": "S"
+        },
+        {
+          "code": "M.NUM.PV1000",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.DIV.REMAINDER",
+      "title": "Division with remainder",
+      "grade": 4,
+      "prerequisites": [
+        {
+          "code": "M.DIV.FACTS",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.ENR.ESTIMATE",
+      "title": "Estimation challenges (\"closest without counting\")",
+      "grade": 3,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "M.NUM.ROUND",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.ENR.LOGIC",
+      "title": "Logic puzzles: magic squares, number grids, KenKen-style",
+      "grade": 2,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "M.ADD.FACTS20",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.ENR.MENTAL",
+      "title": "Mental-maths sprints (60 seconds, mixed facts)",
+      "grade": 1,
+      "gradeTo": 5,
+      "prerequisites": []
+    },
+    {
+      "code": "M.ENR.OLYMPIAD",
+      "title": "Challenge sets in Olympiad style",
+      "grade": 2,
+      "gradeTo": 5,
+      "prerequisites": []
+    },
+    {
+      "code": "M.ENR.PRIMES",
+      "title": "Primes and composites; prime factor trees",
+      "grade": 5,
+      "prerequisites": [
+        {
+          "code": "M.NUM.FACTORS",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.ENR.TABLES11-20",
+      "title": "Tables of 11 to 20",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "M.MUL.FACTS.6-9",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.ENR.WORDMULTI",
+      "title": "Multi-step word problems",
+      "grade": 3,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "M.ADDSUB.WORD2",
+          "strength": "S"
+        },
+        {
+          "code": "M.MULDIV.WORD",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.FRAC.ADDLIKE",
+      "title": "Add and subtract like fractions",
+      "grade": 5,
+      "prerequisites": [
+        {
+          "code": "M.FRAC.EQUIV",
+          "strength": "W"
+        },
+        {
+          "code": "M.ADD.FACTS20",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.FRAC.COMPARE",
+      "title": "Compare and order fractions",
+      "grade": 5,
+      "prerequisites": [
+        {
+          "code": "M.FRAC.EQUIV",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.FRAC.EQUIV",
+      "title": "Equivalent fractions",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "M.FRAC.UNIT",
+          "strength": "S"
+        },
+        {
+          "code": "M.MUL.FACTS.6-9",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.FRAC.HALF",
+      "title": "Halves and quarters of shapes and groups",
+      "grade": 1,
+      "gradeTo": 2,
+      "prerequisites": [
+        {
+          "code": "M.DIV.CONCEPT",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.FRAC.OFQTY",
+      "title": "Fraction of a quantity (1/3 of 12)",
+      "grade": 4,
+      "prerequisites": [
+        {
+          "code": "M.FRAC.UNIT",
+          "strength": "S"
+        },
+        {
+          "code": "M.DIV.FACTS",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.FRAC.UNIT",
+      "title": "Unit fractions; part of a whole",
+      "grade": 3,
+      "prerequisites": [
+        {
+          "code": "M.FRAC.HALF",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.GEO.ANGLEMEASURE",
+      "title": "Measure angles in degrees",
+      "grade": 5,
+      "prerequisites": [
+        {
+          "code": "M.GEO.ANGLES",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.GEO.ANGLES",
+      "title": "Right, acute and obtuse angles",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "M.GEO.LINES",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.GEO.CIRCLE",
+      "title": "Circle: centre, radius, diameter",
+      "grade": 4,
+      "prerequisites": [
+        {
+          "code": "M.GEO.LINES",
+          "strength": "S"
+        },
+        {
+          "code": "M.MEAS.LEN",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.GEO.COMPOSE",
+      "title": "Combine and split shapes (tangrams, tiles)",
+      "grade": 2,
+      "gradeTo": 3,
+      "prerequisites": [
+        {
+          "code": "M.GEO.SHAPES2D",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.GEO.LINES",
+      "title": "Straight, curved, horizontal, vertical lines",
+      "grade": 2,
+      "prerequisites": [
+        {
+          "code": "M.GEO.SHAPES2D",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.GEO.MAPS",
+      "title": "Maps, directions and simple scale",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "M.GEO.POSITION",
+          "strength": "S"
+        },
+        {
+          "code": "M.MEAS.LEN",
+          "strength": "W"
+        },
+        {
+          "code": "M.MUL.2D1D",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.GEO.NETS",
+      "title": "Nets of cubes and cuboids",
+      "grade": 5,
+      "prerequisites": [
+        {
+          "code": "M.GEO.SHAPES3D",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.GEO.POSITION",
+      "title": "Position words: inside, outside, left, right, above, below",
+      "grade": 1,
+      "prerequisites": []
+    },
+    {
+      "code": "M.GEO.SHAPES2D",
+      "title": "Recognise and name 2D shapes",
+      "grade": 1,
+      "prerequisites": []
+    },
+    {
+      "code": "M.GEO.SHAPES3D",
+      "title": "3D shapes; faces, edges, corners",
+      "grade": 2,
+      "prerequisites": [
+        {
+          "code": "M.GEO.SHAPES2D",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.GEO.SYMMETRY",
+      "title": "Line symmetry",
+      "grade": 3,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "M.GEO.SHAPES2D",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.MEAS.AREA",
+      "title": "Area by counting squares, then length × breadth",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "M.MUL.FACTS.6-9",
+          "strength": "S"
+        },
+        {
+          "code": "M.MEAS.PERIM",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.MEAS.CAPACITY",
+      "title": "Capacity in ml and l",
+      "grade": 3,
+      "prerequisites": [
+        {
+          "code": "M.MEAS.COMPARE",
+          "strength": "S"
+        },
+        {
+          "code": "M.NUM.PV1000",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.MEAS.COMPARE",
+      "title": "Longer, shorter, heavier, lighter (non-standard units)",
+      "grade": 1,
+      "prerequisites": [
+        {
+          "code": "M.NUM.COMPARE20",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.MEAS.CONVERT",
+      "title": "Convert units (m↔cm, km↔m, kg↔g, l↔ml)",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "M.MEAS.LEN",
+          "strength": "S"
+        },
+        {
+          "code": "M.MUL.BY10-100",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.MEAS.LEN",
+      "title": "Measure length in cm and m with a ruler",
+      "grade": 2,
+      "gradeTo": 3,
+      "prerequisites": [
+        {
+          "code": "M.MEAS.COMPARE",
+          "strength": "S"
+        },
+        {
+          "code": "M.NUM.PV100",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.MEAS.PERIM",
+      "title": "Perimeter",
+      "grade": 4,
+      "prerequisites": [
+        {
+          "code": "M.MEAS.LEN",
+          "strength": "S"
+        },
+        {
+          "code": "M.ADD.3D",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.MEAS.VOLUME",
+      "title": "Volume by counting cubes",
+      "grade": 5,
+      "prerequisites": [
+        {
+          "code": "M.MEAS.AREA",
+          "strength": "S"
+        },
+        {
+          "code": "M.MUL.2D1D",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.MEAS.WEIGHT",
+      "title": "Weight in g and kg",
+      "grade": 3,
+      "prerequisites": [
+        {
+          "code": "M.MEAS.COMPARE",
+          "strength": "S"
+        },
+        {
+          "code": "M.NUM.PV1000",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.MONEY.BILLS",
+      "title": "Totals, bills and change",
+      "grade": 2,
+      "gradeTo": 4,
+      "prerequisites": [
+        {
+          "code": "M.MONEY.COUNT",
+          "strength": "S"
+        },
+        {
+          "code": "M.ADD.2D.CARRY",
+          "strength": "S"
+        },
+        {
+          "code": "M.SUB.2D.BORROW",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.MONEY.COUNT",
+      "title": "Recognise and count coins and notes",
+      "grade": 1,
+      "gradeTo": 2,
+      "prerequisites": [
+        {
+          "code": "M.NUM.COUNT20",
+          "strength": "S"
+        },
+        {
+          "code": "M.NUM.SKIP",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.MONEY.DEC",
+      "title": "Money as decimals (rupees and paise)",
+      "grade": 5,
+      "prerequisites": [
+        {
+          "code": "M.MONEY.BILLS",
+          "strength": "S"
+        },
+        {
+          "code": "M.DEC.TENTHS",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.MUL.2D1D",
+      "title": "2- and 3-digit × 1-digit",
+      "grade": 4,
+      "prerequisites": [
+        {
+          "code": "M.MUL.FACTS.6-9",
+          "strength": "S"
+        },
+        {
+          "code": "M.ADD.3D",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.MUL.2D2D",
+      "title": "2-digit × 2-digit, 3-digit × 2-digit",
+      "grade": 5,
+      "prerequisites": [
+        {
+          "code": "M.MUL.2D1D",
+          "strength": "S"
+        },
+        {
+          "code": "M.MUL.BY10-100",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.MUL.BY10-100",
+      "title": "Multiply by 10, 100 and 1000",
+      "grade": 4,
+      "prerequisites": [
+        {
+          "code": "M.NUM.PV10K",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.MUL.CONCEPT",
+      "title": "Equal groups, arrays, repeated addition",
+      "grade": 2,
+      "prerequisites": [
+        {
+          "code": "M.NUM.SKIP",
+          "strength": "S"
+        },
+        {
+          "code": "M.ADD.FACTS20",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.MUL.FACTS.2-5",
+      "title": "Times tables 2, 3, 4, 5 and 10",
+      "grade": 3,
+      "prerequisites": [],
+      "retired": true,
+      "replacedBy": "M.MUL.FACTS.2-5-10",
+      "note": "M0 seed code; the design skill map splits it into M.MUL.FACTS.2-5-10 and M.MUL.FACTS.3-4"
+    },
+    {
+      "code": "M.MUL.FACTS.2-5-10",
+      "title": "Tables of 2, 5 and 10",
+      "grade": 3,
+      "prerequisites": [
+        {
+          "code": "M.MUL.CONCEPT",
+          "strength": "S"
+        },
+        {
+          "code": "M.NUM.SKIP",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.MUL.FACTS.3-4",
+      "title": "Tables of 3 and 4",
+      "grade": 3,
+      "prerequisites": [
+        {
+          "code": "M.MUL.FACTS.2-5-10",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.MUL.FACTS.6-9",
+      "title": "Tables of 6, 7, 8 and 9",
+      "grade": 3,
+      "gradeTo": 4,
+      "prerequisites": [
+        {
+          "code": "M.MUL.FACTS.3-4",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.MULDIV.WORD",
+      "title": "Multiplication and division word problems",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "M.MUL.2D1D",
+          "strength": "S"
+        },
+        {
+          "code": "M.DIV.REMAINDER",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.NUM.COMPARE100",
+      "title": "Compare, order; before, after, between to 100",
+      "grade": 2,
+      "prerequisites": [
+        {
+          "code": "M.NUM.PV100",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.NUM.COMPARE20",
+      "title": "More, less, same; order to 20",
+      "grade": 1,
+      "prerequisites": [
+        {
+          "code": "M.NUM.COUNT20",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.NUM.COUNT20",
+      "title": "Count, read and write 0–20",
+      "grade": 1,
+      "prerequisites": []
+    },
+    {
+      "code": "M.NUM.DIVRULES",
+      "title": "Divisibility by 2, 3, 5 and 10",
+      "grade": 5,
+      "prerequisites": [
+        {
+          "code": "M.NUM.FACTORS",
+          "strength": "S"
+        },
+        {
+          "code": "M.NUM.EVENODD",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.NUM.ESTIMATE",
+      "title": "Estimate sums, differences and products",
+      "grade": 5,
+      "prerequisites": [
+        {
+          "code": "M.NUM.ROUND",
+          "strength": "S"
+        },
+        {
+          "code": "M.ADD.3D",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.NUM.EVENODD",
+      "title": "Odd and even numbers",
+      "grade": 2,
+      "prerequisites": [
+        {
+          "code": "M.NUM.SKIP",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.NUM.EXPAND",
+      "title": "Expanded form and number names to 1000",
+      "grade": 3,
+      "prerequisites": [
+        {
+          "code": "M.NUM.PV1000",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.NUM.FACTORS",
+      "title": "Factors and multiples",
+      "grade": 5,
+      "prerequisites": [
+        {
+          "code": "M.MUL.FACTS.6-9",
+          "strength": "S"
+        },
+        {
+          "code": "M.DIV.FACTS",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.NUM.LARGE",
+      "title": "Lakhs; Indian and international commas",
+      "grade": 5,
+      "prerequisites": [
+        {
+          "code": "M.NUM.PV10K",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.NUM.MAKE10",
+      "title": "Number bonds to 10",
+      "grade": 1,
+      "prerequisites": [
+        {
+          "code": "M.NUM.COUNT20",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.NUM.PV100",
+      "title": "Tens and ones; numbers to 100",
+      "grade": 2,
+      "prerequisites": [
+        {
+          "code": "M.NUM.COUNT20",
+          "strength": "S"
+        },
+        {
+          "code": "M.NUM.SKIP",
+          "strength": "W"
+        }
+      ]
+    },
+    {
+      "code": "M.NUM.PV1000",
+      "title": "Hundreds, tens, ones; numbers to 1000",
+      "grade": 3,
+      "prerequisites": [
+        {
+          "code": "M.NUM.PV100",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.NUM.PV10K",
+      "title": "Numbers to 99,999; place value",
+      "grade": 4,
+      "prerequisites": [
+        {
+          "code": "M.NUM.PV1000",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.NUM.ROUND",
+      "title": "Round to the nearest 10 and 100",
+      "grade": 3,
+      "gradeTo": 4,
+      "prerequisites": [
+        {
+          "code": "M.NUM.PV1000",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.NUM.SKIP",
+      "title": "Skip counting by 2, 5 and 10",
+      "grade": 1,
+      "gradeTo": 2,
+      "prerequisites": [
+        {
+          "code": "M.NUM.COUNT20",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.SUB.2D",
+      "title": "Subtract 2-digit numbers, no borrowing",
+      "grade": 2,
+      "prerequisites": [
+        {
+          "code": "M.NUM.PV100",
+          "strength": "S"
+        },
+        {
+          "code": "M.SUB.FACTS20",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.SUB.2D.BORROW",
+      "title": "Subtract 2-digit numbers with borrowing",
+      "grade": 2,
+      "gradeTo": 3,
+      "prerequisites": [
+        {
+          "code": "M.SUB.2D",
+          "strength": "S"
+        },
+        {
+          "code": "M.NUM.PV100",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.SUB.3D",
+      "title": "Subtract 3-digit numbers, including across zeros",
+      "grade": 3,
+      "prerequisites": [
+        {
+          "code": "M.SUB.2D.BORROW",
+          "strength": "S"
+        },
+        {
+          "code": "M.NUM.PV1000",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.SUB.BIG",
+      "title": "Subtract 4–5 digit numbers",
+      "grade": 4,
+      "prerequisites": [
+        {
+          "code": "M.SUB.3D",
+          "strength": "S"
+        },
+        {
+          "code": "M.NUM.PV10K",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.SUB.FACTS10",
+      "title": "Subtract within 10",
+      "grade": 1,
+      "prerequisites": [
+        {
+          "code": "M.ADD.FACTS10",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.SUB.FACTS20",
+      "title": "Subtract within 20",
+      "grade": 2,
+      "prerequisites": [
+        {
+          "code": "M.SUB.FACTS10",
+          "strength": "S"
+        },
+        {
+          "code": "M.ADD.FACTS20",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.TIME.5MIN",
+      "title": "Quarter past, quarter to, 5-minute intervals",
+      "grade": 3,
+      "prerequisites": [
+        {
+          "code": "M.TIME.HOUR",
+          "strength": "S"
+        },
+        {
+          "code": "M.NUM.SKIP",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.TIME.CALENDAR",
+      "title": "Days, weeks, months, seasons; reading a calendar",
+      "grade": 1,
+      "gradeTo": 3,
+      "prerequisites": [
+        {
+          "code": "M.NUM.COUNT20",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.TIME.ELAPSED",
+      "title": "Durations; am/pm and 24-hour time",
+      "grade": 4,
+      "gradeTo": 5,
+      "prerequisites": [
+        {
+          "code": "M.TIME.5MIN",
+          "strength": "S"
+        },
+        {
+          "code": "M.SUB.2D.BORROW",
+          "strength": "S"
+        }
+      ]
+    },
+    {
+      "code": "M.TIME.HOUR",
+      "title": "Clock: o'clock and half past",
+      "grade": 2,
+      "prerequisites": [
+        {
+          "code": "M.NUM.COUNT20",
+          "strength": "S"
+        }
+      ]
+    }
+  ],
+  "errorTags": [
+    {
+      "tag": "NEIGHBOUR_FACT",
+      "meaning": "Answer of a neighbouring fact (7×8 answered 7×7 or 7×9)"
+    },
+    {
+      "tag": "ADD_NOT_MULTIPLY",
+      "meaning": "Added the factors instead of multiplying (7×8 answered 15)"
+    },
+    {
+      "tag": "SWAPPED_DIGITS",
+      "meaning": "Digits of the right answer reversed (56 answered 65)"
+    },
+    {
+      "tag": "OFF_BY_ONE_GROUP",
+      "meaning": "One group too many or too few (6×7 answered 36 or 48)"
+    },
+    {
+      "tag": "AI_AY_SWAP",
+      "meaning": "Used ay inside the word or ai at the end (rayn, plai)"
+    },
+    {
+      "tag": "LONG_A_A_E",
+      "meaning": "Wrote a-e instead of ai/ay (rane, pla)"
+    },
+    {
+      "tag": "VOWEL_DROPPED",
+      "meaning": "Left out a vowel of the digraph (ran for rain)"
+    },
+    {
+      "tag": "CK_K_SWAP",
+      "meaning": "Used k after a short vowel or ck elsewhere (duk, milck)"
+    },
+    {
+      "tag": "UNCLASSIFIED",
+      "meaning": "Wrong answer with no known mistake pattern"
+    }
+  ],
+  "items": [
+    {
+      "id": "e9f60192-d90f-4171-9c3f-050de59afb7c",
+      "version": 1,
+      "kind": "ITEM",
+      "type": "MCQ",
+      "skill": "M.MUL.FACTS.6-9",
+      "difficulty": 1,
+      "pools": [
+        "PRACTICE"
+      ],
+      "stem": {
+        "text": "How many dots are there?",
+        "media": {
+          "id": "mul-array-6x7",
+          "sha256": "fd90a44a4ee0f863776ce2cf356e387973976ecdd7965f2aed61729f723c54db"
+        }
+      },
+      "body": {
+        "shuffle": true,
+        "options": [
+          {
+            "text": "42",
+            "correct": true
+          },
+          {
+            "text": "48",
+            "correct": false,
+            "errorTag": "OFF_BY_ONE_GROUP"
+          },
+          {
+            "text": "13",
+            "correct": false,
+            "errorTag": "ADD_NOT_MULTIPLY"
+          },
+          {
+            "text": "24",
+            "correct": false,
+            "errorTag": "SWAPPED_DIGITS"
+          }
+        ]
+      },
+      "hint": "Count the dots in one row. How many rows are there? Multiply the two numbers.",
+      "explanation": "There are 6 rows with 7 dots in each row, and 6 × 7 = 42.",
+      "source": "original",
+      "licence": "CC-BY-4.0",
+      "review": {
+        "by": "claude (pilot autonomy, docs#7)",
+        "at": "2026-12-16",
+        "checklist": true
+      }
+    }
+  ],
+  "wordlists": {
+    "ai_ay": {
+      "skill": "E.SPELL.AI_AY",
+      "rule": "ai in the middle of a word, ay at the end",
+      "words": [
+        "rain",
+        "train",
+        "wait",
+        "paint",
+        "tail",
+        "mail",
+        "nail",
+        "snail",
+        "sail",
+        "chain",
+        "brain",
+        "pain",
+        "main",
+        "rail",
+        "trail",
+        "aim",
+        "paid",
+        "plain",
+        "grain",
+        "faint",
+        "play",
+        "day",
+        "say",
+        "way",
+        "may",
+        "stay",
+        "tray",
+        "clay",
+        "hay",
+        "pay",
+        "ray",
+        "spray",
+        "away",
+        "today",
+        "sway",
+        "stray",
+        "bay",
+        "lay",
+        "jay",
+        "pray"
+      ]
+    }
+  }
+}

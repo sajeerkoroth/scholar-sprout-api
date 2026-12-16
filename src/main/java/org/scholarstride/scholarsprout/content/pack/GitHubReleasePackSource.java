@@ -22,12 +22,19 @@ public final class GitHubReleasePackSource implements PackSource {
     private final RestClient storage;
     private final String owner;
     private final String name;
+    private final String dataFile;
 
     /**
      * @param github  client for the GitHub API, already carrying the token; must not follow redirects
      * @param storage client without credentials, for the redirected asset download
      */
     public GitHubReleasePackSource(RestClient github, RestClient storage, String repo) {
+        this(github, storage, repo, "content.json");
+    }
+
+    /** @param dataFile the release asset next to manifest.json: content.json or media.json */
+    public GitHubReleasePackSource(RestClient github, RestClient storage, String repo, String dataFile) {
+        this.dataFile = dataFile;
         this.github = github;
         this.storage = storage;
         String[] parts = repo.split("/", 2);
@@ -60,7 +67,7 @@ public final class GitHubReleasePackSource implements PackSource {
             return Optional.empty();
         }
         Optional<Asset> manifest = release.assets().stream().filter(a -> "manifest.json".equals(a.name())).findFirst();
-        Optional<Asset> content = release.assets().stream().filter(a -> "content.json".equals(a.name())).findFirst();
+        Optional<Asset> content = release.assets().stream().filter(a -> dataFile.equals(a.name())).findFirst();
         if (manifest.isEmpty() || content.isEmpty()) {
             return Optional.empty();
         }
