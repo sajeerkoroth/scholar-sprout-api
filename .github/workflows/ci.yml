@@ -26,6 +26,10 @@ jobs:
 
       # Unit tests and Testcontainers integration tests (Docker is available on GitHub runners).
       - name: Build and test
+        env:
+          # Pull Testcontainers images (postgres, ryuk) through Google's Docker Hub mirror:
+          # anonymous Docker Hub pulls from GitHub runners get rate-limited (401/timeouts, docs#7).
+          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/
         run: |
           if [ -x ./mvnw ]; then ./mvnw -B -ntp verify; else mvn -B -ntp verify; fi
 
