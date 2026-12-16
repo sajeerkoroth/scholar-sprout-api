@@ -1,6 +1,7 @@
 package org.scholarstride.scholarsprout.practice;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -22,8 +23,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Picks the item for a session slot and rebuilds an item from its {@link ItemRef}.
- * M3 minimal selection (docs#13): the skill's static practice items of the active pack first (once each), then
- * generated items whose difficulty steps up every 3 slots. Adaptive difficulty is docs#14.
+ * Items follow the child's working level for the skill ({@link SkillLevels}, docs#14); a static item is served at
+ * most once per session.
  * Static items are served only for types the grader handles; the active packs hold MCQ only.
  */
 @Component
@@ -58,17 +59,29 @@ class PracticeItems {
         return generators.forSkill(skill).isPresent() || !staticItems(skill).isEmpty();
     }
 
-    /** The item for a new slot, or empty when the skill has nothing more to serve. */
-    Optional<ItemRef> refFor(String childSub, UUID sessionId, String skill, int slot) {
+    /**
+     * The item for a new slot at the child's working level (docs#14), or empty when the skill has nothing more to
+     * serve. An unserved static item at the level comes first, then a generated item at the level. A skill without
+     * a generator falls back to the unserved static item nearest the level.
+     *
+     * @param servedStatic static items this session has already served, as "id/version"
+     */
+    Optional<ItemRef> refFor(String childSub, UUID sessionId, String skill, int slot, int level,
+                             Set<String> servedStatic) {
         long seed = seed(childSub, sessionId, slot);
-        List<StaticRow> statics = staticItems(skill);
-        if (slot < statics.size()) {
-            StaticRow row = statics.get(slot);
-            return Optional.of(ItemRef.ofStatic(row.id(), row.version(), seed, row.difficulty()));
+        List<StaticRow> unserved = staticItems(skill).stream()
+            .filter(r -> !servedStatic.contains(r.id() + "/" + r.version())).toList();
+        Optional<StaticRow> atLevel = unserved.stream().filter(r -> r.difficulty() == level).findFirst();
+        if (atLevel.isPresent()) {
+            return Optional.of(ItemRef.ofStatic(atLevel.get().id(), atLevel.get().version(), seed, level));
         }
-        int difficulty = Math.min(5, 1 + (slot - statics.size()) / 3);
-        return generators.forSkill(skill)
-            .map(g -> ItemRef.ofGenerated(g.id(), g.version(), seed, pinnedParams(g, seed, skill, difficulty), difficulty));
+        Optional<ItemRef> generated = generators.forSkill(skill)
+            .map(g -> ItemRef.ofGenerated(g.id(), g.version(), seed, pinnedParams(g, seed, skill, level), level));
+        if (generated.isPresent()) {
+            return generated;
+        }
+        return unserved.stream().min(Comparator.comparingInt(r -> Math.abs(r.difficulty() - level)))
+            .map(r -> ItemRef.ofStatic(r.id(), r.version(), seed, r.difficulty()));
     }
 
     /**

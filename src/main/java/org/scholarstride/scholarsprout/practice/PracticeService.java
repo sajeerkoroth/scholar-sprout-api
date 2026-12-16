@@ -3,6 +3,7 @@ package org.scholarstride.scholarsprout.practice;
 import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.scholarstride.scholarsprout.practice.PracticeApi.AttemptRequest;
@@ -24,7 +25,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Practice sessions (docs#13). A child reaches only their own sessions: every lookup is by session id and the
  * caller's sub, so another child's session is a 404. Each call locks the session row, so answers to one session
- * are graded one at a time. Points stay 0 until docs#15.
+ * are graded one at a time. Items follow the child's working level for the skill ({@link SkillLevels}, docs#14).
+ * Points stay 0 until docs#15.
  */
 @Service
 class PracticeService {
@@ -53,11 +55,13 @@ class PracticeService {
     private final JdbcClient jdbc;
     private final JsonMapper json;
     private final PracticeItems items;
+    private final SkillLevels levels;
 
-    PracticeService(JdbcClient jdbc, JsonMapper json, PracticeItems items) {
+    PracticeService(JdbcClient jdbc, JsonMapper json, PracticeItems items, SkillLevels levels) {
         this.jdbc = jdbc;
         this.json = json;
         this.items = items;
+        this.levels = levels;
     }
 
     @Transactional
@@ -134,6 +138,7 @@ class PracticeService {
                 req.response(), grade.correct(), grade.errorTag(), row.currentHintUsed(), row.currentServedAt(),
                 row.currentServedAt(), points)
             .update();
+        levels.record(childSub, row.skillCode(), grade.correct());
         jdbc.sql("""
                 UPDATE learner.practice_session SET current_slot = NULL, current_item = NULL,
                   current_served_at = NULL, current_hint_used = FALSE WHERE id = ?
@@ -164,24 +169,39 @@ class PracticeService {
 
     /** The current unanswered item, or a new one; empty when the skill has nothing more to serve. */
     private Optional<ServedItem> serve(SessionRow row) {
+        boolean skippedWithHint = false;
         if (row.currentItem() != null) {
             Optional<PracticeItem> current = rebuildCurrent(row);
             if (current.isPresent()) {
-                return Optional.of(current.get().served(row.currentSlot()));
+                // Asking again shows the hint if it opened shown or the child asked for it.
+                return Optional.of(current.get().served(row.currentSlot(), row.currentHintUsed()));
             }
-            // The current item can no longer be rebuilt (content or generator changed): its slot is skipped.
+            // The current item can no longer be rebuilt (content or generator changed): its slot is skipped, and
+            // a hint it opened with (or the child asked for) carries to the item replacing it.
+            skippedWithHint = row.currentHintUsed();
         }
         int slot = row.nextSlot();
-        Optional<ItemRef> ref = items.refFor(row.childSub(), row.id(), row.skillCode(), slot);
+        SkillLevels.Serving level = levels.forNextItem(row.childSub(), row.skillCode());
+        Set<String> servedStatic = Set.copyOf(jdbc.sql("""
+                SELECT item_id::text || '/' || item_version FROM learner.attempt
+                WHERE session_id = ? AND item_kind = 'STATIC'
+                """).param(row.id()).query(String.class).list());
+        Optional<ItemRef> ref = items.refFor(row.childSub(), row.id(), row.skillCode(), slot, level.level(),
+            servedStatic);
         if (ref.isEmpty()) {
             return Optional.empty();
         }
         PracticeItem item = items.build(ref.get(), row.skillCode());
+        // An item that opens with its hint shown counts as hint used, like asking for it. No hint text, no hint.
+        boolean showHint = (level.showHint() || skippedWithHint) && !item.hint().isBlank();
         jdbc.sql("""
                 UPDATE learner.practice_session SET current_slot = ?, current_item = ?::jsonb,
-                  current_served_at = now(), current_hint_used = FALSE, next_slot = ? WHERE id = ?
-                """).params(slot, json.writeValueAsString(ref.get()), slot + 1, row.id()).update();
-        return Optional.of(item.served(slot));
+                  current_served_at = now(), current_hint_used = ?, next_slot = ? WHERE id = ?
+                """).params(slot, json.writeValueAsString(ref.get()), showHint, slot + 1, row.id()).update();
+        if (level.showHint()) {
+            levels.hintShown(row.childSub(), row.skillCode());
+        }
+        return Optional.of(item.served(slot, showHint));
     }
 
     /** The current item, or empty when the content or generator it came from has changed so it cannot be rebuilt. */

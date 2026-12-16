@@ -236,9 +236,13 @@ paths:
       operationId: startSession
       summary: Start a practice session on one skill (STUDENT only)
       description: |
-        M3 minimal selection (docs#13): one skill the child may see (grade at or below theirs) that has a
-        generator or static items in the active content pack. Adaptive difficulty (docs#14) and the Daily Mix
-        (docs#16) come later. The response carries the first item.
+        One skill the child may see (grade at or below theirs) that has a generator or static items in the
+        active content pack. The response carries the first item. The Daily Mix (docs#16) comes later.
+        Adaptive difficulty (docs#14): each item is served at the child's working level for the skill (1–5,
+        level 1 for a new skill), which carries over from session to session. Two correct answers in a row
+        move the level up one; one wrong answer holds it; two wrong answers in a row move it down one and the
+        next item opens with its hint shown. An unserved static item of the session at the level is preferred,
+        otherwise a generated item at the level.
       tags: [practice]
       requestBody:
         required: true
@@ -614,6 +618,11 @@ components:
         unit:
           type: [string, "null"]
           description: NUMBER only, when the answer has a unit
+        hint:
+          type: [string, "null"]
+          description: |
+            Present only when the item opens with its hint shown, after two wrong answers in a row (docs#14).
+            Its attempt is then recorded as hint used. Absent otherwise; the child can still ask for the hint.
     ServedOption:
       type: object
       required: [id, text]
