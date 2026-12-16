@@ -1,0 +1,216 @@
+package org.scholarstride.scholarsprout.practice;
+
+import java.time.OffsetDateTime;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.scholarstride.scholarsprout.practice.PracticeApi.AttemptRequest;
+import org.scholarstride.scholarsprout.practice.PracticeApi.AttemptResult;
+import org.scholarstride.scholarsprout.practice.PracticeApi.Feedback;
+import org.scholarstride.scholarsprout.practice.PracticeApi.Hint;
+import org.scholarstride.scholarsprout.practice.PracticeApi.PracticeSession;
+import org.scholarstride.scholarsprout.practice.PracticeApi.ServedItem;
+import org.scholarstride.scholarsprout.practice.PracticeApi.SessionSummary;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Practice sessions (docs#13). A child reaches only their own sessions: every lookup is by session id and the
+ * caller's sub, so another child's session is a 404. Each call locks the session row, so answers to one session
+ * are graded one at a time. Points stay 0 until docs#15.
+ */
+@Service
+class PracticeService {
+
+    static final String ACTIVE = "ACTIVE";
+    static final String FINISHED = "FINISHED";
+
+    /** A row of learner.practice_session. */
+    record SessionRow(UUID id, String childSub, String skillCode, String status, OffsetDateTime startedAt,
+                      OffsetDateTime finishedAt, int nextSlot, Integer currentSlot, String currentItem,
+                      OffsetDateTime currentServedAt, boolean currentHintUsed) {
+    }
+
+    /** The stored part of an attempt needed to answer a retry. */
+    record AttemptRow(UUID id, UUID sessionId, int slot, String skillCode, String itemKind, UUID itemId,
+                      Integer itemVersion, String generatorId, Integer generatorVersion, Long generatorSeed,
+                      String generatorParams, int difficulty, boolean correct, String errorTag, boolean hintUsed,
+                      int pointsAwarded) {
+    }
+
+    private static final String SESSION_COLUMNS = """
+        id, child_sub, skill_code, status, started_at, finished_at, next_slot, current_slot,
+        current_item::text AS current_item, current_served_at, current_hint_used
+        """;
+
+    private final JdbcClient jdbc;
+    private final JsonMapper json;
+    private final PracticeItems items;
+
+    PracticeService(JdbcClient jdbc, JsonMapper json, PracticeItems items) {
+        this.jdbc = jdbc;
+        this.json = json;
+        this.items = items;
+    }
+
+    @Transactional
+    public PracticeSession start(String childSub, String skillCode) {
+        Integer grade = jdbc.sql("SELECT grade FROM learner.child_profile WHERE child_sub = ?").param(childSub)
+            .query(Integer.class).optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No child profile yet"));
+        boolean visible = jdbc.sql("SELECT count(*) FROM content.skill WHERE code = ? AND NOT retired AND grade <= ?")
+            .params(skillCode, grade).query(Long.class).single() > 0;
+        if (!visible || !items.playable(skillCode)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No playable skill " + skillCode + " for this child");
+        }
+        UUID id = UUID.randomUUID();
+        jdbc.sql("INSERT INTO learner.practice_session (id, child_sub, skill_code) VALUES (?, ?, ?)")
+            .params(id, childSub, skillCode).update();
+        SessionRow row = lock(childSub, id);
+        ServedItem first = serve(row).orElse(null);
+        return new PracticeSession(id, skillCode, row.status(), row.startedAt(), first);
+    }
+
+    @Transactional
+    public Optional<ServedItem> next(String childSub, UUID sessionId) {
+        return serve(active(childSub, sessionId));
+    }
+
+    @Transactional
+    public Hint hint(String childSub, UUID sessionId) {
+        SessionRow row = active(childSub, sessionId);
+        if (row.currentItem() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "No item to give a hint for");
+        }
+        jdbc.sql("UPDATE learner.practice_session SET current_hint_used = TRUE WHERE id = ?").param(sessionId).update();
+        PracticeItem item = items.build(ref(row.currentItem()), row.skillCode());
+        return new Hint(row.currentSlot(), item.hint());
+    }
+
+    @Transactional
+    public AttemptResult attempt(String childSub, UUID sessionId, AttemptRequest req) {
+        SessionRow row = lock(childSub, sessionId);
+        Optional<AttemptRow> earlier = jdbc.sql("""
+                SELECT id, session_id, slot, skill_code, item_kind, item_id, item_version, generator_id,
+                  generator_version, generator_seed, generator_params::text AS generator_params, difficulty,
+                  correct, error_tag, hint_used, points_awarded
+                FROM learner.attempt WHERE id = ?
+                """).param(req.attemptId()).query(AttemptRow.class).optional();
+        if (earlier.isPresent()) {
+            AttemptRow a = earlier.get();
+            if (!a.sessionId().equals(sessionId) || a.slot() != req.slot()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This attemptId was used for another answer");
+            }
+            PracticeItem item = items.build(ref(a), a.skillCode());
+            return result(a.id(), a.slot(), a.correct(), a.errorTag(), a.hintUsed(), a.pointsAwarded(), item);
+        }
+        if (!ACTIVE.equals(row.status())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The session is finished");
+        }
+        if (row.currentItem() == null || row.currentSlot() != req.slot().intValue()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Slot " + req.slot() + " is not the current item");
+        }
+        ItemRef ref = ref(row.currentItem());
+        PracticeItem item = items.build(ref, row.skillCode());
+        Grader.Grade grade = Grader.grade(item, req.response());
+        int points = 0; // docs#15 computes points
+        jdbc.sql("""
+                INSERT INTO learner.attempt (id, session_id, child_sub, slot, skill_code, item_kind, item_id,
+                  item_version, generator_id, generator_version, generator_seed, generator_params, item_type,
+                  difficulty, response, correct, error_tag, hint_used, served_at, duration_ms, points_awarded)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?,
+                  GREATEST(0, (EXTRACT(EPOCH FROM (now() - ?::timestamptz)) * 1000)::bigint), ?)
+                """)
+            .params(req.attemptId(), sessionId, childSub, row.currentSlot(), row.skillCode(), ref.kind(), ref.id(),
+                ref.version(), ref.generator(), ref.generatorVersion(), ref.isStatic() ? null : ref.seed(),
+                ref.isStatic() ? null : json.writeValueAsString(ref.params()), item.type(), ref.difficulty(),
+                req.response(), grade.correct(), grade.errorTag(), row.currentHintUsed(), row.currentServedAt(),
+                row.currentServedAt(), points)
+            .update();
+        jdbc.sql("""
+                UPDATE learner.practice_session SET current_slot = NULL, current_item = NULL,
+                  current_served_at = NULL, current_hint_used = FALSE WHERE id = ?
+                """).param(sessionId).update();
+        return result(req.attemptId(), row.currentSlot(), grade.correct(), grade.errorTag(), row.currentHintUsed(),
+            points, item);
+    }
+
+    @Transactional
+    public SessionSummary finish(String childSub, UUID sessionId) {
+        SessionRow row = lock(childSub, sessionId);
+        if (ACTIVE.equals(row.status())) {
+            jdbc.sql("""
+                    UPDATE learner.practice_session SET status = 'FINISHED', finished_at = now(), current_slot = NULL,
+                      current_item = NULL, current_served_at = NULL, current_hint_used = FALSE WHERE id = ?
+                    """).param(sessionId).update();
+            row = lock(childSub, sessionId);
+        }
+        Map<String, Object> totals = jdbc.sql("""
+                SELECT count(*) AS attempts, count(*) FILTER (WHERE correct) AS correct,
+                  coalesce(sum(points_awarded), 0) AS points
+                FROM learner.attempt WHERE session_id = ?
+                """).param(sessionId).query().singleRow();
+        return new SessionSummary(row.id(), row.skillCode(), row.status(), row.startedAt(), row.finishedAt(),
+            ((Number) totals.get("attempts")).intValue(), ((Number) totals.get("correct")).intValue(),
+            ((Number) totals.get("points")).intValue());
+    }
+
+    /** The current unanswered item, or a new one; empty when the skill has nothing more to serve. */
+    private Optional<ServedItem> serve(SessionRow row) {
+        if (row.currentItem() != null) {
+            return Optional.of(items.build(ref(row.currentItem()), row.skillCode()).served(row.currentSlot()));
+        }
+        int slot = row.nextSlot();
+        Optional<ItemRef> ref = items.refFor(row.childSub(), row.id(), row.skillCode(), slot);
+        if (ref.isEmpty()) {
+            return Optional.empty();
+        }
+        PracticeItem item = items.build(ref.get(), row.skillCode());
+        jdbc.sql("""
+                UPDATE learner.practice_session SET current_slot = ?, current_item = ?::jsonb,
+                  current_served_at = now(), current_hint_used = FALSE, next_slot = ? WHERE id = ?
+                """).params(slot, json.writeValueAsString(ref.get()), slot + 1, row.id()).update();
+        return Optional.of(item.served(slot));
+    }
+
+    private SessionRow active(String childSub, UUID sessionId) {
+        SessionRow row = lock(childSub, sessionId);
+        if (!ACTIVE.equals(row.status())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The session is finished");
+        }
+        return row;
+    }
+
+    private SessionRow lock(String childSub, UUID sessionId) {
+        return jdbc.sql("SELECT " + SESSION_COLUMNS + " FROM learner.practice_session WHERE id = ? AND child_sub = ? FOR UPDATE")
+            .params(sessionId, childSub).query(SessionRow.class).optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such session"));
+    }
+
+    private ItemRef ref(String currentItem) {
+        return json.readValue(currentItem, ItemRef.class);
+    }
+
+    private ItemRef ref(AttemptRow a) {
+        if (ItemRef.STATIC.equals(a.itemKind())) {
+            // The display order is not needed to rebuild feedback, only the answers.
+            return ItemRef.ofStatic(a.itemId(), a.itemVersion(), 0L, a.difficulty());
+        }
+        Map<String, String> params = a.generatorParams() == null ? Map.of()
+            : json.readValue(a.generatorParams(), new TypeReference<Map<String, String>>() { });
+        return ItemRef.ofGenerated(a.generatorId(), a.generatorVersion(), a.generatorSeed(), params, a.difficulty());
+    }
+
+    private static AttemptResult result(UUID attemptId, int slot, boolean correct, String errorTag, boolean hintUsed,
+                                        int points, PracticeItem item) {
+        return new AttemptResult(attemptId, slot, correct, errorTag, hintUsed, points,
+            new Feedback(item.hint(), item.explanation(), item.correctAnswer()));
+    }
+}

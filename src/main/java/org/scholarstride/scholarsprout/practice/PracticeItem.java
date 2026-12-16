@@ -1,0 +1,41 @@
+package org.scholarstride.scholarsprout.practice;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * An item with its answers, for grading on the server. Never serialised to a client: {@link #served(int)} gives
+ * the answer-free view.
+ *
+ * @param choices      MCQ only, in display order; the option id is its index in the released or generated list
+ * @param numberAnswer NUMBER only
+ * @param word         DICTATION only
+ * @param errorTags    NUMBER and DICTATION: known wrong answers (normalised) and their error tags
+ */
+record PracticeItem(ItemRef ref, String type, String skillCode, int difficulty, String stemText,
+                    PracticeApi.MediaRef media, String speak, List<Choice> choices, String numberAnswer,
+                    String word, boolean caseSensitive, Map<String, String> errorTags, String hint,
+                    String explanation) {
+
+    record Choice(String id, String text, boolean correct, String errorTag) {
+    }
+
+    /** The right answer as text, for feedback after the child has answered. */
+    String correctAnswer() {
+        return switch (type) {
+            case "MCQ" -> choices.stream().filter(Choice::correct).map(Choice::text).findFirst().orElseThrow();
+            case "NUMBER" -> numberAnswer;
+            case "DICTATION" -> word;
+            default -> throw new IllegalStateException("unsupported item type " + type);
+        };
+    }
+
+    /** What the child sees: no correct flags, answers or error tags. */
+    PracticeApi.ServedItem served(int slot) {
+        List<PracticeApi.ServedOption> options = "MCQ".equals(type)
+            ? choices.stream().map(c -> new PracticeApi.ServedOption(c.id(), c.text())).toList()
+            : null;
+        return new PracticeApi.ServedItem(slot, type, skillCode, difficulty, new PracticeApi.Stem(stemText, media),
+            speak, options, null);
+    }
+}
