@@ -45,6 +45,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/v1/media/*").permitAll()
                 .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/v1/me/skills").hasRole("STUDENT")
+                .requestMatchers("/api/v1/sessions", "/api/v1/sessions/**").hasRole("STUDENT")
                 .requestMatchers("/api/v1/children", "/api/v1/children/**").hasRole("PARENT")
                 .requestMatchers("/api/**").authenticated()
                 .anyRequest().denyAll())

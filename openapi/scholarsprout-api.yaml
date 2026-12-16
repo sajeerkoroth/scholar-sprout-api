@@ -231,7 +231,153 @@ paths:
           description: Caller is not an ADMIN
         "404":
           description: No such item in the active pack
+  /sessions:
+    post:
+      operationId: startSession
+      summary: Start a practice session on one skill (STUDENT only)
+      description: |
+        M3 minimal selection (docs#13): one skill the child may see (grade at or below theirs) that has a
+        generator or static items in the active content pack. Adaptive difficulty (docs#14) and the Daily Mix
+        (docs#16) come later. The response carries the first item.
+      tags: [practice]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionStart"
+      responses:
+        "201":
+          description: The new session and its first item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticeSession"
+        "400":
+          description: Missing skill code
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile, or the skill is unknown, retired, above the child's grade or has no playable items
+  /sessions/{sessionId}/next:
+    get:
+      operationId: getNextItem
+      summary: The item to answer now (STUDENT only, own sessions only)
+      description: |
+        Returns the current item while it is unanswered (asking again does not restart its timer), otherwise
+        serves a new one. If the current item can no longer be built (its content or generator changed), its
+        slot is skipped and a new item is served. Items never carry answers, correct flags or error tags.
+      tags: [practice]
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: The item to answer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServedItem"
+        "204":
+          description: No more items for this session (a skill with static items only has run out)
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No such session for this child
+        "409":
+          description: The session is finished
+  /sessions/{sessionId}/attempts:
+    post:
+      operationId: submitAttempt
+      summary: Answer the current item (STUDENT only, own sessions only)
+      description: |
+        The server grades the raw response, assigns the error tag and times the answer from its own clock
+        (served to received). One answer per item. Idempotent on attemptId: sending the same attemptId again
+        returns the stored result and changes nothing.
+        pointsAwarded is always 0 until points are built (docs#15).
+      tags: [practice]
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AttemptRequest"
+      responses:
+        "200":
+          description: The graded attempt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AttemptResult"
+        "400":
+          description: Missing fields, or an MCQ response that is not one of the served option ids
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No such session for this child
+        "409":
+          description: |
+            The session is finished, the slot is not the current unanswered item, the attemptId was
+            already used for a different session or slot, or the item is no longer available (its content
+            changed; ask for the next item)
+  /sessions/{sessionId}/hint:
+    post:
+      operationId: getHint
+      summary: The hint for the current item; its attempt is then recorded as hint used (STUDENT only, own sessions only)
+      tags: [practice]
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: The hint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Hint"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No such session for this child
+        "409":
+          description: The session is finished, has no unanswered item, or the item is no longer available
+  /sessions/{sessionId}/finish:
+    post:
+      operationId: finishSession
+      summary: End the session (STUDENT only, own sessions only); finishing again returns the same summary
+      tags: [practice]
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: The finished session's summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionSummary"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No such session for this child
 components:
+  parameters:
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
   securitySchemes:
     keycloak:
       type: http
@@ -404,3 +550,154 @@ components:
           description: Alt text from the media repo
         mime:
           type: string
+    SessionStart:
+      type: object
+      required: [skillCode]
+      properties:
+        skillCode:
+          type: string
+          example: M.MUL.FACTS.6-9
+    PracticeSession:
+      type: object
+      required: [id, skillCode, status, startedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        skillCode:
+          type: string
+        status:
+          type: string
+          enum: [ACTIVE, FINISHED]
+        startedAt:
+          type: string
+          format: date-time
+        item:
+          description: The first item; absent only when the skill has nothing left to serve
+          oneOf:
+            - $ref: "#/components/schemas/ServedItem"
+            - type: "null"
+    ServedItem:
+      type: object
+      description: |
+        An item as the child sees it. Never carries answers, correct flags, accepted answers or error tags.
+        Exception until server-made audio exists (docs#13): `speak` holds the text the browser reads aloud,
+        which for a spelling or dictation item is the word itself.
+      required: [slot, type, skillCode, difficulty, stem]
+      properties:
+        slot:
+          type: integer
+          minimum: 0
+          description: Position in the session; the attempt names it so a late answer cannot hit the next item
+        type:
+          type: string
+          enum: [MCQ, NUMBER, DICTATION]
+        skillCode:
+          type: string
+        difficulty:
+          type: integer
+          minimum: 1
+          maximum: 5
+        stem:
+          $ref: "#/components/schemas/ItemStem"
+        speak:
+          type: [string, "null"]
+          description: Text to read aloud with the browser's speech (DECISIONS, M3 practice)
+        options:
+          type: array
+          description: MCQ only, in display order
+          items:
+            $ref: "#/components/schemas/ServedOption"
+        unit:
+          type: [string, "null"]
+          description: NUMBER only, when the answer has a unit
+    ServedOption:
+      type: object
+      required: [id, text]
+      properties:
+        id:
+          type: string
+          description: Send this as the attempt's response
+        text:
+          type: string
+    AttemptRequest:
+      type: object
+      required: [attemptId, slot, response]
+      properties:
+        attemptId:
+          type: string
+          format: uuid
+          description: Made by the client once per answer; a retry sends the same id (offline batches reuse it, M7)
+        slot:
+          type: integer
+          minimum: 0
+        response:
+          type: string
+          maxLength: 200
+          description: The raw answer as given; an option id for MCQ. The server normalises it.
+    AttemptResult:
+      type: object
+      required: [attemptId, slot, correct, hintUsed, pointsAwarded, feedback]
+      properties:
+        attemptId:
+          type: string
+          format: uuid
+        slot:
+          type: integer
+        correct:
+          type: boolean
+        errorTag:
+          type: [string, "null"]
+          description: The mistake the server matched on a wrong answer (UNCLASSIFIED when none); null when correct
+        hintUsed:
+          type: boolean
+        pointsAwarded:
+          type: integer
+          description: Always 0 until points are built (docs#15)
+        feedback:
+          $ref: "#/components/schemas/Feedback"
+    Feedback:
+      type: object
+      required: [hint, explanation]
+      properties:
+        hint:
+          type: string
+        explanation:
+          type: string
+          description: Shown after the answer; explains the right answer
+        correctAnswer:
+          type: string
+          description: The right answer as text, shown only after the child has answered
+    Hint:
+      type: object
+      required: [slot, hint]
+      properties:
+        slot:
+          type: integer
+        hint:
+          type: string
+    SessionSummary:
+      type: object
+      required: [id, skillCode, status, startedAt, attempts, correct, pointsAwarded]
+      properties:
+        id:
+          type: string
+          format: uuid
+        skillCode:
+          type: string
+        status:
+          type: string
+          enum: [ACTIVE, FINISHED]
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: [string, "null"]
+          format: date-time
+        attempts:
+          type: integer
+        correct:
+          type: integer
+        pointsAwarded:
+          type: integer
+          description: Always 0 until points are built (docs#15)
