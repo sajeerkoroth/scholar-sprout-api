@@ -59,6 +59,101 @@ paths:
           description: This tag was imported before with different content
         "422":
           description: The pack is corrupt (checksum or format), nothing was changed
+  /me/skills:
+    get:
+      operationId: getMySkills
+      summary: The skills the signed-in child may practise (STUDENT only)
+      description: Every active skill whose first grade is at or below the child's grade (DECISIONS, 2026-12-16).
+      tags: [family]
+      responses:
+        "200":
+          description: The child's grade and skill catalog
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SkillCatalog"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile for this student yet
+  /children:
+    get:
+      operationId: listMyChildren
+      summary: The signed-in parent's children (PARENT only)
+      tags: [family]
+      responses:
+        "200":
+          description: The parent's children, youngest grade first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ChildSummary"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a PARENT
+  /children/{childId}/skills:
+    get:
+      operationId: getChildSkills
+      summary: One of the parent's children's skill catalog (PARENT only, own children only)
+      tags: [family]
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The child's grade and skill catalog
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SkillCatalog"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a PARENT
+        "404":
+          description: No such child for this parent
+  /admin/children/{childSub}:
+    put:
+      operationId: linkChild
+      summary: Create or update a child profile, linking a student account to a parent with a grade (ADMIN only)
+      description: |
+        Minimal family setup until M1 parent self-registration: links an existing Keycloak STUDENT (by sub)
+        to a PARENT (by sub) and sets the child's grade. Stores no names.
+      tags: [family]
+      parameters:
+        - name: childSub
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChildLink"
+      responses:
+        "200":
+          description: The child profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChildSummary"
+        "400":
+          description: Grade outside 0-12 or missing parent
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not an ADMIN
 components:
   securitySchemes:
     keycloak:
@@ -114,3 +209,54 @@ components:
           type: integer
         wordlists:
           type: integer
+    ChildLink:
+      type: object
+      required: [parentSub, grade]
+      properties:
+        parentSub:
+          type: string
+          description: Keycloak subject id of the parent
+        grade:
+          type: integer
+          minimum: 0
+          maximum: 12
+          description: School grade, 0 = KG
+    ChildSummary:
+      type: object
+      required: [id, grade]
+      properties:
+        id:
+          type: string
+          format: uuid
+        grade:
+          type: integer
+          minimum: 0
+          maximum: 12
+    SkillCatalog:
+      type: object
+      required: [grade, skills]
+      properties:
+        grade:
+          type: integer
+          description: The child's grade the catalog was built for
+        skills:
+          type: array
+          items:
+            $ref: "#/components/schemas/SkillSummary"
+    SkillSummary:
+      type: object
+      required: [code, title, subject, grade]
+      properties:
+        code:
+          type: string
+        title:
+          type: string
+        subject:
+          type: string
+          enum: [MATHS, ENGLISH, SCIENCE]
+        grade:
+          type: integer
+          description: First grade the skill is taught
+        gradeTo:
+          type: [integer, "null"]
+          description: Last grade, when the skill spans several
