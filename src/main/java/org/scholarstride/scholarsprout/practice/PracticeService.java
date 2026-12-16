@@ -13,6 +13,7 @@ import org.scholarstride.scholarsprout.practice.PracticeApi.Hint;
 import org.scholarstride.scholarsprout.practice.PracticeApi.PracticeSession;
 import org.scholarstride.scholarsprout.practice.PracticeApi.ServedItem;
 import org.scholarstride.scholarsprout.practice.PracticeApi.SessionSummary;
+import org.scholarstride.scholarsprout.points.Points;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -26,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
  * Practice sessions (docs#13). A child reaches only their own sessions: every lookup is by session id and the
  * caller's sub, so another child's session is a 404. Each call locks the session row, so answers to one session
  * are graded one at a time. Items follow the child's working level for the skill ({@link SkillLevels}, docs#14).
- * Points stay 0 until docs#15.
+ * Points come from {@link Points} (docs#15), decided once per answer and stored with it.
  */
 @Service
 class PracticeService {
@@ -56,12 +57,14 @@ class PracticeService {
     private final JsonMapper json;
     private final PracticeItems items;
     private final SkillLevels levels;
+    private final Points points;
 
-    PracticeService(JdbcClient jdbc, JsonMapper json, PracticeItems items, SkillLevels levels) {
+    PracticeService(JdbcClient jdbc, JsonMapper json, PracticeItems items, SkillLevels levels, Points points) {
         this.jdbc = jdbc;
         this.json = json;
         this.items = items;
         this.levels = levels;
+        this.points = points;
     }
 
     @Transactional
@@ -124,27 +127,31 @@ class PracticeService {
         ItemRef ref = ref(row.currentItem());
         PracticeItem item = rebuildCurrent(row).orElseThrow(PracticeService::gone);
         Grader.Grade grade = Grader.grade(item, req.response());
-        int points = 0; // docs#15 computes points
+        // Time on item from the database clock only: now() is fixed for the transaction, so it is also answered_at.
+        long durationMs = jdbc.sql("SELECT GREATEST(0, (EXTRACT(EPOCH FROM (now() - ?::timestamptz)) * 1000)::bigint)")
+            .param(row.currentServedAt()).query(Long.class).single();
+        Points.Award award = points.forAnswer(childSub, row.skillCode(), grade.correct(), row.currentHintUsed(),
+            durationMs);
         jdbc.sql("""
                 INSERT INTO learner.attempt (id, session_id, child_sub, slot, skill_code, item_kind, item_id,
                   item_version, generator_id, generator_version, generator_seed, generator_params, item_type,
                   difficulty, response, correct, error_tag, hint_used, served_at, duration_ms, points_awarded)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?,
-                  GREATEST(0, (EXTRACT(EPOCH FROM (now() - ?::timestamptz)) * 1000)::bigint), ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)
             .params(req.attemptId(), sessionId, childSub, row.currentSlot(), row.skillCode(), ref.kind(), ref.id(),
                 ref.version(), ref.generator(), ref.generatorVersion(), ref.isStatic() ? null : ref.seed(),
                 ref.isStatic() ? null : json.writeValueAsString(ref.params()), item.type(), ref.difficulty(),
                 req.response(), grade.correct(), grade.errorTag(), row.currentHintUsed(), row.currentServedAt(),
-                row.currentServedAt(), points)
+                durationMs, award.points())
             .update();
+        points.record(childSub, sessionId, req.attemptId(), award);
         levels.record(childSub, row.skillCode(), grade.correct());
         jdbc.sql("""
                 UPDATE learner.practice_session SET current_slot = NULL, current_item = NULL,
                   current_served_at = NULL, current_hint_used = FALSE WHERE id = ?
                 """).param(sessionId).update();
         return result(req.attemptId(), row.currentSlot(), grade.correct(), grade.errorTag(), row.currentHintUsed(),
-            points, item);
+            award.points(), item);
     }
 
     @Transactional

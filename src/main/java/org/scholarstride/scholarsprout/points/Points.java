@@ -1,0 +1,139 @@
+package org.scholarstride.scholarsprout.points;
+
+import java.time.Clock;
+import java.time.DayOfWeek;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.TemporalAdjusters;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Points v1 (docs#15), from the design doc's points table and guardrails. The only place that knows the rules.
+ * <ul>
+ *   <li>Correct without the hint: 3. Correct after the hint (asked for, or shown when the item opened): 1. Wrong: 0.</li>
+ *   <li>An answer under 2 seconds (server-timed) earns 0.</li>
+ *   <li>After 3 wrong answers in a row on a skill (hinted ones count), that skill's answers earn 0 until the child
+ *       uses the hint on one; that answer earns as usual. Kept per child and skill in learner.points_guard, across
+ *       sessions, so starting a new session does not reset it.</li>
+ *   <li>At most 200 a day on the Asia/Qatar calendar day; an award that would pass it is cut to what is left.</li>
+ * </ul>
+ * Awards go to the append-only learner.points_ledger; totals are always summed from it.
+ */
+@Service
+public class Points {
+
+    public static final ZoneId ZONE = ZoneId.of("Asia/Qatar");
+    public static final DayOfWeek WEEK_START = DayOfWeek.SUNDAY;
+    public static final int DAILY_CAP = 200;
+    public static final int WEEKLY_CAP = 1000;
+    static final int FIRST_TRY = 3;
+    static final int AFTER_HINT = 1;
+    static final long MIN_ANSWER_MS = 2000;
+    static final int WRONG_IN_A_ROW_LOCK = 3;
+
+    public enum Reason { ITEM_FIRST_TRY, ITEM_AFTER_HINT, DAILY_MIX_COMPLETE }
+
+    /** A decided award for one answer; {@code points} may be 0, and then nothing is written. */
+    public record Award(Reason reason, int points) {
+        static final Award NONE = new Award(null, 0);
+    }
+
+    /** Today's and this week's sums for a child. */
+    public record Totals(int today, int thisWeek) {
+    }
+
+    private final JdbcClient jdbc;
+    private final Clock clock;
+
+    Points(JdbcClient jdbc, Clock clock) {
+        this.jdbc = jdbc;
+        this.clock = clock;
+    }
+
+    /**
+     * The award for a graded answer, decided before the attempt is stored (so the attempt history does not
+     * include it yet). Locks the child's profile row, so two answers of one child pass the cap one at a time.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Award forAnswer(String childSub, String skillCode, boolean correct, boolean hintUsed, long durationMs) {
+        boolean locked = guard(childSub, skillCode, correct, hintUsed);
+        if (!correct || durationMs < MIN_ANSWER_MS || locked) {
+            return Award.NONE;
+        }
+        return hintUsed ? new Award(Reason.ITEM_AFTER_HINT, capped(childSub, AFTER_HINT))
+            : new Award(Reason.ITEM_FIRST_TRY, capped(childSub, FIRST_TRY));
+    }
+
+    /** Writes a decided award for a stored attempt. An award of 0 writes nothing. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void record(String childSub, UUID sessionId, UUID attemptId, Award award) {
+        if (award.points() <= 0) {
+            return;
+        }
+        jdbc.sql("""
+                INSERT INTO learner.points_ledger (id, child_sub, attempt_id, session_id, reason, points, awarded_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """)
+            .params(UUID.randomUUID(), childSub, attemptId, sessionId, award.reason().name(), award.points(),
+                java.sql.Timestamp.from(clock.instant()))
+            .update();
+    }
+
+    /** Today's and this week's points on Asia/Qatar time, summed from the ledger. */
+    @Transactional(readOnly = true)
+    public Totals totals(String childSub) {
+        LocalDate today = LocalDate.now(clock.withZone(ZONE));
+        LocalDate weekStart = today.with(TemporalAdjusters.previousOrSame(WEEK_START));
+        return new Totals(sum(childSub, today, today.plusDays(1)), sum(childSub, weekStart, today.plusDays(1)));
+    }
+
+    /** {@code raw} cut to what is left of today's cap (never below 0). */
+    private int capped(String childSub, int raw) {
+        jdbc.sql("SELECT 1 FROM learner.child_profile WHERE child_sub = ? FOR UPDATE").param(childSub).query().listOfRows();
+        LocalDate today = LocalDate.now(clock.withZone(ZONE));
+        int left = DAILY_CAP - sum(childSub, today, today.plusDays(1));
+        return Math.max(0, Math.min(raw, left));
+    }
+
+    /**
+     * Moves the 3-wrong guardrail on by one answer and returns whether this answer is locked out of points.
+     * A lock starts after the 3rd wrong answer in a row; the first later answer with the hint used lifts it (and
+     * earns as usual), and the run starts again from that answer.
+     */
+    private boolean guard(String childSub, String skillCode, boolean correct, boolean hintUsed) {
+        jdbc.sql("""
+                INSERT INTO learner.points_guard (child_sub, skill_code) VALUES (?, ?)
+                ON CONFLICT (child_sub, skill_code) DO NOTHING
+                """).params(childSub, skillCode).update();
+        record Guard(int wrongRun, boolean locked) {
+        }
+        Guard g = jdbc.sql("""
+                SELECT wrong_run, locked FROM learner.points_guard WHERE child_sub = ? AND skill_code = ? FOR UPDATE
+                """).params(childSub, skillCode).query(Guard.class).single();
+        boolean lockedOut = g.locked() && !hintUsed;
+        int run = g.locked() && hintUsed ? 0 : g.wrongRun();
+        run = correct ? 0 : run + 1;
+        boolean lockAfter = lockedOut || run >= WRONG_IN_A_ROW_LOCK;
+        jdbc.sql("""
+                UPDATE learner.points_guard SET wrong_run = ?, locked = ?, updated_at = now()
+                WHERE child_sub = ? AND skill_code = ?
+                """).params(run, lockAfter, childSub, skillCode).update();
+        return lockedOut;
+    }
+
+    private int sum(String childSub, LocalDate from, LocalDate to) {
+        Instant start = from.atStartOfDay(ZONE).toInstant();
+        Instant end = to.atStartOfDay(ZONE).toInstant();
+        return jdbc.sql("""
+                SELECT coalesce(sum(points), 0) FROM learner.points_ledger
+                WHERE child_sub = ? AND awarded_at >= ? AND awarded_at < ?
+                """).params(childSub, java.sql.Timestamp.from(start), java.sql.Timestamp.from(end))
+            .query(Integer.class).single();
+    }
+}

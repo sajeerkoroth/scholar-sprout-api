@@ -106,6 +106,8 @@ class PracticeSessionTest {
     void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         importer.importPack("content-v0.2.0"); // a no-op after the first time
+        jdbc.sql("DELETE FROM learner.points_ledger").update();
+        jdbc.sql("DELETE FROM learner.points_guard").update();
         jdbc.sql("DELETE FROM learner.attempt").update();
         jdbc.sql("DELETE FROM learner.practice_session").update();
         jdbc.sql("DELETE FROM learner.skill_level").update();

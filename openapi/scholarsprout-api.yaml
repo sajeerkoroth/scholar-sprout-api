@@ -25,6 +25,26 @@ paths:
                 $ref: "#/components/schemas/Me"
         "401":
           description: Missing, expired or wrong-audience token
+  /me/points:
+    get:
+      operationId: getMyPoints
+      summary: The signed-in child's points today and this week (STUDENT only)
+      description: |
+        Summed from the server's points ledger; clients never send points. Days and weeks are on Asia/Qatar
+        time, from the server clock; the week starts on Sunday. today never exceeds dailyCap. thisWeek is
+        not cut at weeklyCap in M3: the weekly cap only limits what is paid (M5).
+      tags: [practice]
+      responses:
+        "200":
+          description: The child's points (zero before any are earned)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Points"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
   /admin/content-packs/{tag}/import:
     post:
       operationId: importContentPack
@@ -301,7 +321,11 @@ paths:
         The server grades the raw response, assigns the error tag and times the answer from its own clock
         (served to received). One answer per item. Idempotent on attemptId: sending the same attemptId again
         returns the stored result and changes nothing.
-        pointsAwarded is always 0 until points are built (docs#15).
+        pointsAwarded is computed by the server (docs#15): 3 for a correct answer without the hint, 1 for a
+        correct answer after the hint (asked for, or shown when the item opened), 0 when wrong. It is 0 for an
+        answer under 2 seconds (server-timed), and 0 while the child's 3-wrong-in-a-row lock on this skill is
+        on (it lifts on the first item where the hint is used). An award that would pass the daily cap (200 on
+        the Asia/Qatar day) is cut to what is left. A retried attemptId returns the stored award, never a new one.
       tags: [practice]
       parameters:
         - $ref: "#/components/parameters/SessionId"
@@ -462,6 +486,24 @@ components:
           type: integer
           minimum: 0
           maximum: 12
+    Points:
+      type: object
+      required: [today, thisWeek, dailyCap, weeklyCap]
+      properties:
+        today:
+          type: integer
+          minimum: 0
+          description: Points earned on the current Asia/Qatar day
+        thisWeek:
+          type: integer
+          minimum: 0
+          description: Points earned since Sunday 00:00 Asia/Qatar, today included
+        dailyCap:
+          type: integer
+          description: Most points a day can earn (200)
+        weeklyCap:
+          type: integer
+          description: Points that fill the weekly reward bar (1000); money and payout come in M5
     SkillCatalog:
       type: object
       required: [grade, skills]
@@ -665,7 +707,8 @@ components:
           type: boolean
         pointsAwarded:
           type: integer
-          description: Always 0 until points are built (docs#15)
+          minimum: 0
+          description: Points this answer earned, after every guardrail and the daily cap (see submitAttempt)
         feedback:
           $ref: "#/components/schemas/Feedback"
     Feedback:
@@ -712,4 +755,5 @@ components:
           type: integer
         pointsAwarded:
           type: integer
-          description: Always 0 until points are built (docs#15)
+          minimum: 0
+          description: Sum of the points the session's answers earned
