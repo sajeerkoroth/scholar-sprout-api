@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.SplittableRandom;
 import java.util.UUID;
 
+import org.scholarstride.scholarsprout.content.generator.AiAyWordGenerator;
 import org.scholarstride.scholarsprout.content.generator.GenRequest;
 import org.scholarstride.scholarsprout.content.generator.GeneratedItem;
 import org.scholarstride.scholarsprout.content.generator.GeneratorRegistry;
@@ -63,7 +64,25 @@ class PracticeItems {
         }
         int difficulty = Math.min(5, 1 + (slot - statics.size()) / 3);
         return generators.forSkill(skill)
-            .map(g -> ItemRef.ofGenerated(g.id(), g.version(), seed, Map.of(), difficulty));
+            .map(g -> ItemRef.ofGenerated(g.id(), g.version(), seed, pinnedParams(g, seed, skill, difficulty), difficulty));
+    }
+
+    /**
+     * Word generators draw their word from the active pack's word list, which an import replaces. Pinning the word
+     * in params keeps the item rebuilt for grading the same as the one served.
+     */
+    private static Map<String, String> pinnedParams(ItemGenerator g, long seed, String skill, int difficulty) {
+        if (!AiAyWordGenerator.ID.equals(g.id())) {
+            return Map.of();
+        }
+        GeneratedItem item = g.generate(new GenRequest(seed, skill, difficulty));
+        String word = switch (item.body()) {
+            case GeneratedItem.Dictation d -> d.word();
+            case GeneratedItem.Mcq m -> m.options().stream().filter(GeneratedItem.Option::correct).findFirst()
+                .orElseThrow().text();
+            case GeneratedItem.NumberAnswer n -> throw new IllegalStateException("word generator made a number item");
+        };
+        return Map.of("word", word);
     }
 
     PracticeItem build(ItemRef ref, String skill) {

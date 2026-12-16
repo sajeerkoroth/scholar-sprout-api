@@ -89,8 +89,8 @@ class PracticeService {
         if (row.currentItem() == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "No item to give a hint for");
         }
+        PracticeItem item = rebuildCurrent(row).orElseThrow(PracticeService::gone);
         jdbc.sql("UPDATE learner.practice_session SET current_hint_used = TRUE WHERE id = ?").param(sessionId).update();
-        PracticeItem item = items.build(ref(row.currentItem()), row.skillCode());
         return new Hint(row.currentSlot(), item.hint());
     }
 
@@ -118,7 +118,7 @@ class PracticeService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Slot " + req.slot() + " is not the current item");
         }
         ItemRef ref = ref(row.currentItem());
-        PracticeItem item = items.build(ref, row.skillCode());
+        PracticeItem item = rebuildCurrent(row).orElseThrow(PracticeService::gone);
         Grader.Grade grade = Grader.grade(item, req.response());
         int points = 0; // docs#15 computes points
         jdbc.sql("""
@@ -165,7 +165,11 @@ class PracticeService {
     /** The current unanswered item, or a new one; empty when the skill has nothing more to serve. */
     private Optional<ServedItem> serve(SessionRow row) {
         if (row.currentItem() != null) {
-            return Optional.of(items.build(ref(row.currentItem()), row.skillCode()).served(row.currentSlot()));
+            Optional<PracticeItem> current = rebuildCurrent(row);
+            if (current.isPresent()) {
+                return Optional.of(current.get().served(row.currentSlot()));
+            }
+            // The current item can no longer be rebuilt (content or generator changed): its slot is skipped.
         }
         int slot = row.nextSlot();
         Optional<ItemRef> ref = items.refFor(row.childSub(), row.id(), row.skillCode(), slot);
@@ -178,6 +182,19 @@ class PracticeService {
                   current_served_at = now(), current_hint_used = FALSE, next_slot = ? WHERE id = ?
                 """).params(slot, json.writeValueAsString(ref.get()), slot + 1, row.id()).update();
         return Optional.of(item.served(slot));
+    }
+
+    /** The current item, or empty when the content or generator it came from has changed so it cannot be rebuilt. */
+    private Optional<PracticeItem> rebuildCurrent(SessionRow row) {
+        try {
+            return Optional.of(items.build(ref(row.currentItem()), row.skillCode()));
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            return Optional.empty();
+        }
+    }
+
+    private static ResponseStatusException gone() {
+        return new ResponseStatusException(HttpStatus.CONFLICT, "This item is no longer available; ask for the next one");
     }
 
     private SessionRow active(String childSub, UUID sessionId) {

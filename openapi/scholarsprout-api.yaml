@@ -267,7 +267,8 @@ paths:
       summary: The item to answer now (STUDENT only, own sessions only)
       description: |
         Returns the current item while it is unanswered (asking again does not restart its timer), otherwise
-        serves a new one. Items never carry answers, correct flags or error tags.
+        serves a new one. If the current item can no longer be built (its content or generator changed), its
+        slot is skipped and a new item is served. Items never carry answers, correct flags or error tags.
       tags: [practice]
       parameters:
         - $ref: "#/components/parameters/SessionId"
@@ -323,8 +324,9 @@ paths:
           description: No such session for this child
         "409":
           description: |
-            The session is finished, the slot is not the current unanswered item, or the attemptId was
-            already used for a different session or slot
+            The session is finished, the slot is not the current unanswered item, the attemptId was
+            already used for a different session or slot, or the item is no longer available (its content
+            changed; ask for the next item)
   /sessions/{sessionId}/hint:
     post:
       operationId: getHint
@@ -346,7 +348,7 @@ paths:
         "404":
           description: No such session for this child
         "409":
-          description: The session is finished or has no unanswered item
+          description: The session is finished, has no unanswered item, or the item is no longer available
   /sessions/{sessionId}/finish:
     post:
       operationId: finishSession

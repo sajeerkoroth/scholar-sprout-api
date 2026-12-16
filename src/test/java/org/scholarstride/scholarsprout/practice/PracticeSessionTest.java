@@ -384,4 +384,31 @@ class PracticeSessionTest {
         assertThat(stems.get(0)).isEqualTo(stems.get(1));
         assertThat(PracticeItems.seed("child-g5", session, 5)).isNotEqualTo(PracticeItems.seed("child-g2", session, 5));
     }
+
+    @Test
+    void spellingItemsPinTheirWordSoAWordListChangeCannotSwapIt() throws Exception {
+        String id = start("child-g2", AI_AY);
+        next("child-g2", id);
+        PracticeItem item = current(id);
+        String word = item.ref().params().get("word");
+        assertThat(word).isNotBlank();
+        assertThat(item.choices().stream().filter(PracticeItem.Choice::correct).findFirst().orElseThrow().text())
+            .isEqualTo(word);
+    }
+
+    @Test
+    void anItemThatCanNoLongerBeBuiltIsSkippedNotStuck() throws Exception {
+        String id = start("child-g2", AI_AY);
+        next("child-g2", id);
+        // As if the generator had moved to a new version since the item was served.
+        jdbc.sql("""
+            UPDATE learner.practice_session SET current_item = jsonb_set(current_item, '{generatorVersion}', '99')
+            WHERE id = ?::uuid
+            """).param(id).update();
+        answer("child-g2", id, UUID.randomUUID(), 0, "0").andExpect(status().isConflict());
+        mvc.perform(post("/api/v1/sessions/" + id + "/hint").with(child("child-g2"))).andExpect(status().isConflict());
+        String served = next("child-g2", id);
+        assertThat((Integer) JsonPath.read(served, "$.slot")).isEqualTo(1);
+        answer("child-g2", id, UUID.randomUUID(), 1, rightResponse(current(id))).andExpect(status().isOk());
+    }
 }
