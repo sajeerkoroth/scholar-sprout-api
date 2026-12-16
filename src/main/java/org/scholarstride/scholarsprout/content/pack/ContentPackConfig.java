@@ -1,6 +1,7 @@
 package org.scholarstride.scholarsprout.content.pack;
 
 import java.net.http.HttpClient;
+import java.nio.file.Path;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -36,7 +37,7 @@ class ContentPackConfig {
             return new GitHubReleasePackSource(github, storage, props.githubRepo());
         }
         if ("local".equals(props.source())) {
-            return new LocalDirectoryPackSource(props.localDir().toAbsolutePath());
+            return new LocalDirectoryPackSource(Path.of(props.localDir()).toAbsolutePath());
         }
         throw new IllegalStateException("scholarsprout.content.source must be local or github, was " + props.source());
     }
