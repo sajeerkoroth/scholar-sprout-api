@@ -1,6 +1,8 @@
 package org.scholarstride.scholarsprout.practice;
 
 import java.time.OffsetDateTime;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -10,6 +12,7 @@ import org.scholarstride.scholarsprout.practice.PracticeApi.AttemptRequest;
 import org.scholarstride.scholarsprout.practice.PracticeApi.AttemptResult;
 import org.scholarstride.scholarsprout.practice.PracticeApi.Feedback;
 import org.scholarstride.scholarsprout.practice.PracticeApi.Hint;
+import org.scholarstride.scholarsprout.practice.PracticeApi.Kind;
 import org.scholarstride.scholarsprout.practice.PracticeApi.PracticeSession;
 import org.scholarstride.scholarsprout.practice.PracticeApi.ServedItem;
 import org.scholarstride.scholarsprout.practice.PracticeApi.SessionSummary;
@@ -28,6 +31,9 @@ import tools.jackson.databind.json.JsonMapper;
  * caller's sub, so another child's session is a 404. Each call locks the session row, so answers to one session
  * are graded one at a time. Items follow the child's working level for the skill ({@link SkillLevels}, docs#14).
  * Points come from {@link Points} (docs#15), decided once per answer and stored with it.
+ * A Daily Mix (docs#16) takes turns between its skills and is complete once {@code item_count} items are answered;
+ * the answer that completes it writes the Daily Mix bonus. Each item's skill is kept with it (current_skill_code),
+ * so levels, guardrails and grading follow the item's own skill.
  */
 @Service
 class PracticeService {
@@ -36,9 +42,19 @@ class PracticeService {
     static final String FINISHED = "FINISHED";
 
     /** A row of learner.practice_session. */
-    record SessionRow(UUID id, String childSub, String skillCode, String status, OffsetDateTime startedAt,
-                      OffsetDateTime finishedAt, int nextSlot, Integer currentSlot, String currentItem,
+    record SessionRow(UUID id, String childSub, String kind, String skillCode, String mixSkills, Integer itemCount,
+                      String status, OffsetDateTime startedAt, OffsetDateTime finishedAt, int nextSlot,
+                      Integer currentSlot, String currentItem, String currentSkillCode,
                       OffsetDateTime currentServedAt, boolean currentHintUsed) {
+
+        boolean isMix() {
+            return Kind.DAILY_MIX.name().equals(kind);
+        }
+
+        /** The Mix's skills in serving order; the one skill of a SKILL session. */
+        List<String> skills() {
+            return isMix() ? Arrays.asList(mixSkills.split(",")) : List.of(skillCode);
+        }
     }
 
     /** The stored part of an attempt needed to answer a retry. */
@@ -49,8 +65,9 @@ class PracticeService {
     }
 
     private static final String SESSION_COLUMNS = """
-        id, child_sub, skill_code, status, started_at, finished_at, next_slot, current_slot,
-        current_item::text AS current_item, current_served_at, current_hint_used
+        id, child_sub, kind, skill_code, array_to_string(mix_skills, ',') AS mix_skills, item_count, status,
+        started_at, finished_at, next_slot, current_slot, current_item::text AS current_item, current_skill_code,
+        current_served_at, current_hint_used
         """;
 
     private final JdbcClient jdbc;
@@ -58,20 +75,21 @@ class PracticeService {
     private final PracticeItems items;
     private final SkillLevels levels;
     private final Points points;
+    private final DailyMix mix;
 
-    PracticeService(JdbcClient jdbc, JsonMapper json, PracticeItems items, SkillLevels levels, Points points) {
+    PracticeService(JdbcClient jdbc, JsonMapper json, PracticeItems items, SkillLevels levels, Points points,
+                    DailyMix mix) {
         this.jdbc = jdbc;
         this.json = json;
         this.items = items;
         this.levels = levels;
         this.points = points;
+        this.mix = mix;
     }
 
     @Transactional
     public PracticeSession start(String childSub, String skillCode) {
-        Integer grade = jdbc.sql("SELECT grade FROM learner.child_profile WHERE child_sub = ?").param(childSub)
-            .query(Integer.class).optional()
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No child profile yet"));
+        int grade = grade(childSub);
         boolean visible = jdbc.sql("SELECT count(*) FROM content.skill WHERE code = ? AND NOT retired AND grade <= ?")
             .params(skillCode, grade).query(Long.class).single() > 0;
         if (!visible || !items.playable(skillCode)) {
@@ -82,7 +100,29 @@ class PracticeService {
             .params(id, childSub, skillCode).update();
         SessionRow row = lock(childSub, id);
         ServedItem first = serve(row).orElse(null);
-        return new PracticeSession(id, skillCode, row.status(), row.startedAt(), first);
+        return new PracticeSession(id, Kind.SKILL, skillCode, null, null, row.status(), row.startedAt(), first);
+    }
+
+    /** Starts a Daily Mix (docs#16) on the child's focus skills, or every playable skill up to their grade. */
+    @Transactional
+    public PracticeSession startMix(String childSub) {
+        DailyMix.Plan plan = mix.plan(childSub, grade(childSub))
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No playable skill for this child"));
+        UUID id = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO learner.practice_session (id, child_sub, kind, mix_skills, item_count)
+                VALUES (?, ?, 'DAILY_MIX', string_to_array(?, ','), ?)
+                """).params(id, childSub, String.join(",", plan.skills()), plan.itemCount()).update();
+        SessionRow row = lock(childSub, id);
+        ServedItem first = serve(row).orElse(null);
+        return new PracticeSession(id, Kind.DAILY_MIX, null, plan.skills(), plan.itemCount(), row.status(),
+            row.startedAt(), first);
+    }
+
+    private int grade(String childSub) {
+        return jdbc.sql("SELECT grade FROM learner.child_profile WHERE child_sub = ?").param(childSub)
+            .query(Integer.class).optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No child profile yet"));
     }
 
     @Transactional
@@ -130,26 +170,31 @@ class PracticeService {
         // Time on item from the database clock only: now() is fixed for the transaction, so it is also answered_at.
         long durationMs = jdbc.sql("SELECT GREATEST(0, (EXTRACT(EPOCH FROM (now() - ?::timestamptz)) * 1000)::bigint)")
             .param(row.currentServedAt()).query(Long.class).single();
-        Points.Award award = points.forAnswer(childSub, row.skillCode(), grade.correct(), row.currentHintUsed(),
-            durationMs);
+        String skill = row.currentSkillCode();
+        Points.Award award = points.forAnswer(childSub, skill, grade.correct(), row.currentHintUsed(), durationMs);
         jdbc.sql("""
                 INSERT INTO learner.attempt (id, session_id, child_sub, slot, skill_code, item_kind, item_id,
                   item_version, generator_id, generator_version, generator_seed, generator_params, item_type,
                   difficulty, response, correct, error_tag, hint_used, served_at, duration_ms, points_awarded)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)
-            .params(req.attemptId(), sessionId, childSub, row.currentSlot(), row.skillCode(), ref.kind(), ref.id(),
+            .params(req.attemptId(), sessionId, childSub, row.currentSlot(), skill, ref.kind(), ref.id(),
                 ref.version(), ref.generator(), ref.generatorVersion(), ref.isStatic() ? null : ref.seed(),
                 ref.isStatic() ? null : json.writeValueAsString(ref.params()), item.type(), ref.difficulty(),
                 req.response(), grade.correct(), grade.errorTag(), row.currentHintUsed(), row.currentServedAt(),
                 durationMs, award.points())
             .update();
         points.record(childSub, sessionId, req.attemptId(), award);
-        levels.record(childSub, row.skillCode(), grade.correct());
+        levels.record(childSub, skill, grade.correct());
         jdbc.sql("""
-                UPDATE learner.practice_session SET current_slot = NULL, current_item = NULL,
+                UPDATE learner.practice_session SET current_slot = NULL, current_item = NULL, current_skill_code = NULL,
                   current_served_at = NULL, current_hint_used = FALSE WHERE id = ?
                 """).param(sessionId).update();
+        // The answer that completes a Daily Mix earns its bonus (once a day: Points decides). The session row is
+        // locked, so the count reaches item_count on exactly one answer.
+        if (row.isMix() && answered(sessionId) == row.itemCount()) {
+            points.dailyMixBonus(childSub, sessionId);
+        }
         return result(req.attemptId(), row.currentSlot(), grade.correct(), grade.errorTag(), row.currentHintUsed(),
             award.points(), item);
     }
@@ -160,7 +205,8 @@ class PracticeService {
         if (ACTIVE.equals(row.status())) {
             jdbc.sql("""
                     UPDATE learner.practice_session SET status = 'FINISHED', finished_at = now(), current_slot = NULL,
-                      current_item = NULL, current_served_at = NULL, current_hint_used = FALSE WHERE id = ?
+                      current_item = NULL, current_skill_code = NULL, current_served_at = NULL,
+                      current_hint_used = FALSE WHERE id = ?
                     """).param(sessionId).update();
             row = lock(childSub, sessionId);
         }
@@ -169,9 +215,19 @@ class PracticeService {
                   coalesce(sum(points_awarded), 0) AS points
                 FROM learner.attempt WHERE session_id = ?
                 """).param(sessionId).query().singleRow();
-        return new SessionSummary(row.id(), row.skillCode(), row.status(), row.startedAt(), row.finishedAt(),
-            ((Number) totals.get("attempts")).intValue(), ((Number) totals.get("correct")).intValue(),
-            ((Number) totals.get("points")).intValue());
+        int attempts = ((Number) totals.get("attempts")).intValue();
+        int bonus = jdbc.sql("""
+                SELECT coalesce(sum(points), 0) FROM learner.points_ledger
+                WHERE session_id = ? AND reason = 'DAILY_MIX_COMPLETE'
+                """).param(sessionId).query(Integer.class).single();
+        return new SessionSummary(row.id(), Kind.valueOf(row.kind()), row.skillCode(), row.itemCount(),
+            row.isMix() ? attempts >= row.itemCount() : null, row.status(), row.startedAt(), row.finishedAt(),
+            attempts, ((Number) totals.get("correct")).intValue(), ((Number) totals.get("points")).intValue(), bonus);
+    }
+
+    private int answered(UUID sessionId) {
+        return jdbc.sql("SELECT count(*) FROM learner.attempt WHERE session_id = ?").param(sessionId)
+            .query(Integer.class).single();
     }
 
     /** The current unanswered item, or a new one; empty when the skill has nothing more to serve. */
@@ -187,26 +243,36 @@ class PracticeService {
             // a hint it opened with (or the child asked for) carries to the item replacing it.
             skippedWithHint = row.currentHintUsed();
         }
+        if (row.isMix() && answered(row.id()) >= row.itemCount()) {
+            return Optional.empty();
+        }
         int slot = row.nextSlot();
-        SkillLevels.Serving level = levels.forNextItem(row.childSub(), row.skillCode());
         Set<String> servedStatic = Set.copyOf(jdbc.sql("""
                 SELECT item_id::text || '/' || item_version FROM learner.attempt
                 WHERE session_id = ? AND item_kind = 'STATIC'
                 """).param(row.id()).query(String.class).list());
-        Optional<ItemRef> ref = items.refFor(row.childSub(), row.id(), row.skillCode(), slot, level.level(),
-            servedStatic);
+        // Skills take turns by slot; a skill with nothing left to serve passes its turn to the next one.
+        List<String> skills = row.skills();
+        String skill = null;
+        SkillLevels.Serving level = null;
+        Optional<ItemRef> ref = Optional.empty();
+        for (int i = 0; i < skills.size() && ref.isEmpty(); i++) {
+            skill = skills.get((slot + i) % skills.size());
+            level = levels.forNextItem(row.childSub(), skill);
+            ref = items.refFor(row.childSub(), row.id(), skill, slot, level.level(), servedStatic);
+        }
         if (ref.isEmpty()) {
             return Optional.empty();
         }
-        PracticeItem item = items.build(ref.get(), row.skillCode());
+        PracticeItem item = items.build(ref.get(), skill);
         // An item that opens with its hint shown counts as hint used, like asking for it. No hint text, no hint.
         boolean showHint = (level.showHint() || skippedWithHint) && !item.hint().isBlank();
         jdbc.sql("""
-                UPDATE learner.practice_session SET current_slot = ?, current_item = ?::jsonb,
+                UPDATE learner.practice_session SET current_slot = ?, current_item = ?::jsonb, current_skill_code = ?,
                   current_served_at = now(), current_hint_used = ?, next_slot = ? WHERE id = ?
-                """).params(slot, json.writeValueAsString(ref.get()), showHint, slot + 1, row.id()).update();
+                """).params(slot, json.writeValueAsString(ref.get()), skill, showHint, slot + 1, row.id()).update();
         if (level.showHint()) {
-            levels.hintShown(row.childSub(), row.skillCode());
+            levels.hintShown(row.childSub(), skill);
         }
         return Optional.of(item.served(slot, showHint));
     }
@@ -214,7 +280,7 @@ class PracticeService {
     /** The current item, or empty when the content or generator it came from has changed so it cannot be rebuilt. */
     private Optional<PracticeItem> rebuildCurrent(SessionRow row) {
         try {
-            return Optional.of(items.build(ref(row.currentItem()), row.skillCode()));
+            return Optional.of(items.build(ref(row.currentItem()), row.currentSkillCode()));
         } catch (IllegalStateException | IllegalArgumentException e) {
             return Optional.empty();
         }

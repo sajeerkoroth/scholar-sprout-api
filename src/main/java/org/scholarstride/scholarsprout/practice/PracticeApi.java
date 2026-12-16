@@ -17,11 +17,19 @@ final class PracticeApi {
     private PracticeApi() {
     }
 
-    record SessionStart(@NotBlank String skillCode) {
+    /** SKILL: one skill, open-ended (docs#13). DAILY_MIX: mixed skills, a fixed number of items (docs#16). */
+    enum Kind { SKILL, DAILY_MIX }
+
+    /** kind defaults to SKILL; skillCode is required for SKILL and not allowed for DAILY_MIX. */
+    record SessionStart(Kind kind, String skillCode) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record PracticeSession(UUID id, String skillCode, String status, OffsetDateTime startedAt, ServedItem item) {
+    record PracticeSession(UUID id, Kind kind, String skillCode, List<String> skills, Integer itemCount,
+                           String status, OffsetDateTime startedAt, ServedItem item) {
+    }
+
+    record FocusSkills(@NotNull @Size(max = 50) List<@NotBlank String> skillCodes) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -53,7 +61,10 @@ final class PracticeApi {
     record Hint(int slot, String hint) {
     }
 
-    record SessionSummary(UUID id, String skillCode, String status, OffsetDateTime startedAt,
-                          OffsetDateTime finishedAt, int attempts, int correct, int pointsAwarded) {
+    record SessionSummary(UUID id, Kind kind, @JsonInclude(JsonInclude.Include.NON_NULL) String skillCode,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) Integer itemCount,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) Boolean complete, String status,
+                          OffsetDateTime startedAt, OffsetDateTime finishedAt, int attempts, int correct,
+                          int pointsAwarded, int bonusPoints) {
     }
 }

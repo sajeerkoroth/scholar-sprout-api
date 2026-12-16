@@ -174,6 +174,59 @@ paths:
           description: Missing, expired or wrong-audience token
         "403":
           description: Caller is not an ADMIN
+  /admin/children/{childSub}/focus-skills:
+    parameters:
+      - name: childSub
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getFocusSkills
+      summary: The child's Daily Mix focus skills (ADMIN only); an empty list means the default mix
+      tags: [practice]
+      responses:
+        "200":
+          description: The focus skills, sorted by code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FocusSkills"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not an ADMIN
+        "404":
+          description: No child profile for this sub
+    put:
+      operationId: setFocusSkills
+      summary: Set the child's Daily Mix focus skills (ADMIN only); an empty list clears them
+      description: |
+        Replaces the whole list. While it is not empty, the child's Daily Mix uses only these skills (docs#16).
+        Each code must exist, be active (not retired), be at or below the child's grade and be playable (a
+        generator or static items in the active pack). Repeated codes count once.
+      tags: [practice]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FocusSkills"
+      responses:
+        "200":
+          description: The focus skills now set, sorted by code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FocusSkills"
+        "400":
+          description: Missing list, or a code that is unknown, retired, above the child's grade or not playable
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not an ADMIN
+        "404":
+          description: No child profile for this sub
   /media/{sha256}:
     get:
       operationId: getMedia
@@ -254,10 +307,19 @@ paths:
   /sessions:
     post:
       operationId: startSession
-      summary: Start a practice session on one skill (STUDENT only)
+      summary: Start a practice session on one skill, or the Daily Mix (STUDENT only)
       description: |
-        One skill the child may see (grade at or below theirs) that has a generator or static items in the
-        active content pack. The response carries the first item. The Daily Mix (docs#16) comes later.
+        kind SKILL (the default): one skill the child may see (grade at or below theirs) that has a generator or
+        static items in the active content pack. The session is open-ended. The response carries the first item.
+
+        kind DAILY_MIX (docs#16): no skillCode. The Mix uses the child's focus skills when an ADMIN set them
+        (those still active, in grade and playable; if none of them still is, the default below), otherwise every
+        active, playable skill at or below the child's grade. Items take turns between the skills (sorted by code); a static item of the active pack
+        comes before the skill's generator. Its length is counted in items, not time: 15 for Grades 0–3
+        (Junior, about 10 minutes) and 30 for Grade 4 and up (Explorer, about 15–20 minutes), fewer only when
+        the skills have fewer items than that. The Mix is complete when that many items are answered (right or
+        wrong): the answer that completes it also writes the 30-point Daily Mix bonus, once per Asia/Qatar day
+        per child and within the daily cap. Finishing earlier ends it with no bonus.
         Adaptive difficulty (docs#14): each item is served at the child's working level for the skill (1–5,
         level 1 for a new skill), which carries over from session to session. Two correct answers in a row
         move the level up one; one wrong answer holds it; two wrong answers in a row move it down one and the
@@ -278,13 +340,15 @@ paths:
               schema:
                 $ref: "#/components/schemas/PracticeSession"
         "400":
-          description: Missing skill code
+          description: Missing skill code (kind SKILL), or a skill code sent with kind DAILY_MIX
         "401":
           description: Missing, expired or wrong-audience token
         "403":
           description: Caller is not a STUDENT
         "404":
-          description: No child profile, or the skill is unknown, retired, above the child's grade or has no playable items
+          description: |
+            No child profile, or the skill is unknown, retired, above the child's grade or has no playable items
+            (kind SKILL), or the child has no playable skill at all (kind DAILY_MIX)
   /sessions/{sessionId}/next:
     get:
       operationId: getNextItem
@@ -304,7 +368,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ServedItem"
         "204":
-          description: No more items for this session (a skill with static items only has run out)
+          description: |
+            No more items for this session: a skill with static items only has run out, or a Daily Mix has all
+            its items answered
         "401":
           description: Missing, expired or wrong-audience token
         "403":
@@ -326,6 +392,7 @@ paths:
         answer under 2 seconds (server-timed), and 0 while the child's 3-wrong-in-a-row lock on this skill is
         on (it lifts on the first item where the hint is used). An award that would pass the daily cap (200 on
         the Asia/Qatar day) is cut to what is left. A retried attemptId returns the stored award, never a new one.
+        pointsAwarded is the answer's own points only; a Daily Mix bonus this answer earns shows in the summary.
       tags: [practice]
       parameters:
         - $ref: "#/components/parameters/SessionId"
@@ -598,20 +665,48 @@ components:
           type: string
     SessionStart:
       type: object
-      required: [skillCode]
       properties:
+        kind:
+          $ref: "#/components/schemas/SessionKind"
         skillCode:
           type: string
+          description: Required for kind SKILL; not allowed for DAILY_MIX
           example: M.MUL.FACTS.6-9
+    SessionKind:
+      type: string
+      enum: [SKILL, DAILY_MIX]
+      default: SKILL
+      description: SKILL is one skill, open-ended; DAILY_MIX mixes skills and ends after itemCount answers (docs#16)
+    FocusSkills:
+      type: object
+      required: [skillCodes]
+      properties:
+        skillCodes:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+          example: [M.MUL.FACTS.6-9]
     PracticeSession:
       type: object
-      required: [id, skillCode, status, startedAt]
+      required: [id, kind, status, startedAt]
       properties:
         id:
           type: string
           format: uuid
+        kind:
+          $ref: "#/components/schemas/SessionKind"
         skillCode:
           type: string
+          description: The skill (kind SKILL); absent on a Daily Mix, whose items each carry their skillCode
+        skills:
+          type: array
+          items:
+            type: string
+          description: Daily Mix only, the skill codes it mixes
+        itemCount:
+          type: integer
+          description: Daily Mix only, the answers that complete it
         status:
           type: string
           enum: [ACTIVE, FINISHED]
@@ -733,13 +828,28 @@ components:
           type: string
     SessionSummary:
       type: object
-      required: [id, skillCode, status, startedAt, attempts, correct, pointsAwarded]
+      required: [id, kind, status, startedAt, attempts, correct, pointsAwarded, bonusPoints]
       properties:
         id:
           type: string
           format: uuid
+        kind:
+          $ref: "#/components/schemas/SessionKind"
         skillCode:
           type: string
+          description: The skill (kind SKILL); absent on a Daily Mix
+        itemCount:
+          type: integer
+          description: Daily Mix only, the answers that complete it
+        complete:
+          type: boolean
+          description: Daily Mix only, true when itemCount answers were given
+        bonusPoints:
+          type: integer
+          minimum: 0
+          description: |
+            The Daily Mix bonus this session earned (30, cut by the daily cap); 0 for SKILL sessions, an
+            incomplete Mix, or a Mix completed after the day's bonus was already earned
         status:
           type: string
           enum: [ACTIVE, FINISHED]

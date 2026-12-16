@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>After 3 wrong answers in a row on a skill (hinted ones count), that skill's answers earn 0 until the child
  *       uses the hint on one; that answer earns as usual. Kept per child and skill in learner.points_guard, across
  *       sessions, so starting a new session does not reset it.</li>
+ *   <li>A completed Daily Mix: 30, once per Asia/Qatar day per child (docs#16).</li>
  *   <li>At most 200 a day on the Asia/Qatar calendar day; an award that would pass it is cut to what is left.</li>
  * </ul>
  * Awards go to the append-only learner.points_ledger; totals are always summed from it.
@@ -34,6 +35,7 @@ public class Points {
     public static final int WEEKLY_CAP = 1000;
     static final int FIRST_TRY = 3;
     static final int AFTER_HINT = 1;
+    static final int DAILY_MIX = 30;
     static final long MIN_ANSWER_MS = 2000;
     static final int WRONG_IN_A_ROW_LOCK = 3;
 
@@ -83,6 +85,30 @@ public class Points {
             .params(UUID.randomUUID(), childSub, attemptId, sessionId, award.reason().name(), award.points(),
                 java.sql.Timestamp.from(clock.instant()))
             .update();
+    }
+
+    /**
+     * The Daily Mix bonus (docs#16) for a completed Mix: {@value #DAILY_MIX} points, at most once per Asia/Qatar day
+     * per child, cut by the daily cap like any award. Returns the points written (0 when the day's bonus was already
+     * earned or the cap is reached; then nothing is written). Locks the child's profile row first, so two Mixes
+     * completing at once cannot both earn it.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int dailyMixBonus(String childSub, UUID sessionId) {
+        jdbc.sql("SELECT 1 FROM learner.child_profile WHERE child_sub = ? FOR UPDATE").param(childSub).query().listOfRows();
+        LocalDate today = LocalDate.now(clock.withZone(ZONE));
+        boolean earnedToday = jdbc.sql("""
+                SELECT count(*) FROM learner.points_ledger
+                WHERE child_sub = ? AND reason = 'DAILY_MIX_COMPLETE' AND awarded_at >= ? AND awarded_at < ?
+                """).params(childSub, java.sql.Timestamp.from(today.atStartOfDay(ZONE).toInstant()),
+                java.sql.Timestamp.from(today.plusDays(1).atStartOfDay(ZONE).toInstant()))
+            .query(Long.class).single() > 0;
+        if (earnedToday) {
+            return 0;
+        }
+        Award award = new Award(Reason.DAILY_MIX_COMPLETE, capped(childSub, DAILY_MIX));
+        record(childSub, sessionId, null, award);
+        return award.points();
     }
 
     /** Today's and this week's points on Asia/Qatar time, summed from the ledger. */

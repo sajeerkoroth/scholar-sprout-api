@@ -39,6 +39,15 @@ class PracticeItems {
         ORDER BY i.id, i.version
         """;
 
+    /** Skills with at least one item {@link #ACTIVE_STATIC} would serve. */
+    private static final String ACTIVE_STATIC_SKILLS = """
+        SELECT DISTINCT i.skill_code
+        FROM content.item i
+        JOIN content.pack_item p ON p.item_id = i.id AND p.item_version = i.version
+        JOIN content.content_pack c ON c.id = p.pack_id AND c.active
+        WHERE i.type = 'MCQ' AND i.body -> 'pools' @> '["PRACTICE"]'::jsonb
+        """;
+
     /** Generators whose items are about hearing a word (dictation, spoken spelling prompts). */
     static final Set<String> SPOKEN_WORD_GENERATORS = Set.of(AiAyWordGenerator.ID);
 
@@ -57,6 +66,20 @@ class PracticeItems {
 
     boolean playable(String skill) {
         return generators.forSkill(skill).isPresent() || !staticItems(skill).isEmpty();
+    }
+
+    /** The playable skills among {@code skills}, in the same order; one query for all of them. */
+    List<String> playableAmong(List<String> skills) {
+        Set<String> withStatic = Set.copyOf(jdbc.sql(ACTIVE_STATIC_SKILLS).query(String.class).list());
+        return skills.stream().filter(s -> withStatic.contains(s) || generators.forSkill(s).isPresent()).toList();
+    }
+
+    /**
+     * How many items one session can serve of a skill: unbounded (empty) with a generator, otherwise the active
+     * pack's servable static items, each served at most once per session.
+     */
+    Optional<Integer> sessionCapacity(String skill) {
+        return generators.forSkill(skill).isPresent() ? Optional.empty() : Optional.of(staticItems(skill).size());
     }
 
     /**
