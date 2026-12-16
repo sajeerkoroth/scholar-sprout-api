@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import org.scholarstride.scholarsprout.practice.PracticeApi.AttemptRequest;
 import org.scholarstride.scholarsprout.practice.PracticeApi.AttemptResult;
 import org.scholarstride.scholarsprout.practice.PracticeApi.Hint;
+import org.scholarstride.scholarsprout.practice.PracticeApi.Kind;
 import org.scholarstride.scholarsprout.practice.PracticeApi.PracticeSession;
 import org.scholarstride.scholarsprout.practice.PracticeApi.ServedItem;
 import org.scholarstride.scholarsprout.practice.PracticeApi.SessionStart;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /** STUDENT only (SecurityConfig). Contract: startSession, getNextItem, submitAttempt, getHint, finishSession. */
 @RestController
@@ -35,7 +37,20 @@ class PracticeController {
 
     @PostMapping
     ResponseEntity<PracticeSession> start(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody SessionStart body) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(practice.start(jwt.getSubject(), body.skillCode()));
+        boolean hasSkill = body.skillCode() != null && !body.skillCode().isBlank();
+        PracticeSession started;
+        if (body.kind() == Kind.DAILY_MIX) {
+            if (body.skillCode() != null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A Daily Mix takes no skillCode");
+            }
+            started = practice.startMix(jwt.getSubject());
+        } else {
+            if (!hasSkill) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "skillCode is required");
+            }
+            started = practice.start(jwt.getSubject(), body.skillCode());
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(started);
     }
 
     @GetMapping("/{sessionId}/next")
