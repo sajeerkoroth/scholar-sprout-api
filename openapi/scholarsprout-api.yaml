@@ -25,6 +25,40 @@ paths:
                 $ref: "#/components/schemas/Me"
         "401":
           description: Missing, expired or wrong-audience token
+  /admin/content-packs/{tag}/import:
+    post:
+      operationId: importContentPack
+      summary: Import a released content pack and make it the active curriculum (ADMIN only)
+      description: |
+        Loads manifest.json and content.json for the tag (from GitHub releases in production, a local
+        folder in development), checks the sha256, and writes the content schema in one transaction.
+        Importing the same tag again changes nothing. Learner data is never touched.
+      tags: [content]
+      parameters:
+        - name: tag
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^content-v[0-9]+[.][0-9]+[.][0-9]+$"
+          example: content-v0.1.0
+      responses:
+        "200":
+          description: The pack is imported and active
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentPack"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not an ADMIN
+        "404":
+          description: No pack with this tag
+        "409":
+          description: This tag was imported before with different content
+        "422":
+          description: The pack is corrupt (checksum or format), nothing was changed
 components:
   securitySchemes:
     keycloak:
@@ -49,3 +83,34 @@ components:
           items:
             type: string
             enum: [STUDENT, PARENT, ADMIN, TEACHER, SCHOOL_ADMIN]
+    ContentPack:
+      type: object
+      required: [tag, version, sha256, active, alreadyImported, counts]
+      properties:
+        tag:
+          type: string
+        version:
+          type: string
+        sha256:
+          type: string
+          description: sha256 of content.json, as in the pack manifest
+        importedAt:
+          type: string
+          format: date-time
+        active:
+          type: boolean
+        alreadyImported:
+          type: boolean
+          description: True when this exact pack was imported earlier, so nothing changed
+        counts:
+          $ref: "#/components/schemas/ContentPackCounts"
+    ContentPackCounts:
+      type: object
+      required: [skills, items, wordlists]
+      properties:
+        skills:
+          type: integer
+        items:
+          type: integer
+        wordlists:
+          type: integer

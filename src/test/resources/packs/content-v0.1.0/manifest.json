@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "version": "0.1.0",
+  "tag": "content-v0.1.0",
+  "commit": "cb772d9a87d6b436752204d1a8f5131b2f30e8cf",
+  "contentFile": "content.json",
+  "contentSha256": "4c2bb9f01c65ddbbe9396be20b586e243fe1a18d4e173f5476841ab5d0bdafe9",
+  "contentBytes": 45132,
+  "counts": {
+    "skills": 157,
+    "errorTags": 9,
+    "items": 0,
+    "wordlists": 1,
+    "draftsLeftOut": 0
+  }
+}
