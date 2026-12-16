@@ -65,4 +65,24 @@ class GitHubReleasePackSourceTest {
             .andRespond(withSuccess("{\"assets\":[{\"name\":\"notes.txt\",\"url\":\"x\"}]}", MediaType.APPLICATION_JSON));
         assertThat(source.fetch("content-v1.0.0")).isEmpty();
     }
+
+    @Test
+    void mediaReleasesUseMediaJson() {
+        GitHubReleasePackSource media = new GitHubReleasePackSource(githubBuilder.build(), storageBuilder.build(),
+            "owner/media", "media.json");
+        github.expect(requestTo("https://api.github.test/repos/owner/media/releases/tags/media-v0.1.0"))
+            .andRespond(withSuccess("""
+                {"assets":[{"name":"manifest.json","url":"https://api.github.test/assets/3"},
+                           {"name":"media.json","url":"https://api.github.test/assets/4"}]}
+                """, MediaType.APPLICATION_JSON));
+        github.expect(requestTo("https://api.github.test/assets/3"))
+            .andRespond(withSuccess("{\"m\":2}", MediaType.APPLICATION_OCTET_STREAM));
+        github.expect(requestTo("https://api.github.test/assets/4"))
+            .andRespond(withSuccess("{\"files\":{}}", MediaType.APPLICATION_OCTET_STREAM));
+
+        PackFiles files = media.fetch("media-v0.1.0").orElseThrow();
+
+        assertThat(new String(files.content(), StandardCharsets.UTF_8)).isEqualTo("{\"files\":{}}");
+        github.verify();
+    }
 }

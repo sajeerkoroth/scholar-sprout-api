@@ -39,6 +39,8 @@ management:
 
 # Content packs (docs#5). local: a folder with <tag>/manifest.json + content.json;
 # github: release assets of the private content repo (token from the environment).
+# A content pack pins a media release (docs#7); it comes from the media repo the same way (one token reads both).
 scholarsprout.content:
   source: local
   local-dir: ../scholar-sprout-content/dist/packs
+  media-local-dir: ../scholar-sprout-media/dist/packs

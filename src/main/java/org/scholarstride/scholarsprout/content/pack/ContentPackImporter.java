@@ -3,15 +3,25 @@ package org.scholarstride.scholarsprout.content.pack;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.scholarstride.scholarsprout.content.pack.PackFormat.Content;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.ErrorTag;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.ItemHead;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.Manifest;
+import org.scholarstride.scholarsprout.content.pack.PackFormat.MediaData;
+import org.scholarstride.scholarsprout.content.pack.PackFormat.MediaEntry;
+import org.scholarstride.scholarsprout.content.pack.PackFormat.MediaManifest;
+import org.scholarstride.scholarsprout.content.pack.PackFormat.MediaPin;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.Prerequisite;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.Skill;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.Wordlist;
@@ -31,6 +41,8 @@ import tools.jackson.databind.json.JsonMapper;
  * <ol>
  *   <li>Fetch manifest.json and content.json for the tag.</li>
  *   <li>Check format, tag and the sha256 of content.json before touching the database.</li>
+ *   <li>If the pack pins a media release, fetch it and check the sha256 of its manifest, of media.json and of every
+ *       file, and that every item's image is in it.</li>
  *   <li>Write everything in one transaction and make the pack the only active one.</li>
  * </ol>
  * The same tag with the same checksum is a no-op once active; with a different checksum it is refused.
@@ -41,16 +53,24 @@ public class ContentPackImporter {
 
     private static final Logger log = LoggerFactory.getLogger(ContentPackImporter.class);
     static final Pattern TAG = Pattern.compile("^content-v\\d+\\.\\d+\\.\\d+$");
+    static final Pattern MEDIA_TAG = Pattern.compile("^media-v\\d+\\.\\d+\\.\\d+$");
+    static final Set<String> MIME = Set.of("image/svg+xml", "image/webp", "image/png");
+
+    /** One verified image, ready to store. */
+    record Blob(MediaEntry entry, byte[] data) {
+    }
 
     private final PackSource source;
+    private final MediaPackSource mediaSource;
     private final JdbcClient jdbc;
     private final TransactionTemplate tx;
     private final JsonMapper json;
     private final ApplicationEventPublisher events;
 
-    ContentPackImporter(PackSource source, JdbcClient jdbc, TransactionTemplate tx, JsonMapper json,
+    ContentPackImporter(PackSource source, MediaPackSource mediaSource, JdbcClient jdbc, TransactionTemplate tx, JsonMapper json,
                         ApplicationEventPublisher events) {
         this.source = source;
+        this.mediaSource = mediaSource;
         this.jdbc = jdbc;
         this.tx = tx;
         this.json = json;
@@ -78,7 +98,9 @@ public class ContentPackImporter {
             throw ContentPackException.corrupt(tag, "content.json version does not match the manifest");
         }
 
-        ImportResult result = tx.execute(status -> write(tag, manifest, content, sha));
+        List<Blob> media = media(tag, manifest.media(), content);
+
+        ImportResult result = tx.execute(status -> write(tag, manifest, content, sha, media));
         if (!result.alreadyImported()) {
             log.info("Imported content pack {} ({} skills, {} items, {} word lists)", tag,
                 result.counts().skills(), result.counts().items(), result.counts().wordlists());
@@ -87,12 +109,73 @@ public class ContentPackImporter {
         return result;
     }
 
-    private ImportResult write(String tag, Manifest manifest, Content content, String sha) {
+    /** Fetches and verifies the pinned media release; empty when the pack pins none and no item needs an image. */
+    private List<Blob> media(String tag, MediaPin pin, Content content) {
+        List<JsonNode> refs = content.items().stream()
+            .map(i -> i.path("stem").path("media"))
+            .filter(JsonNode::isObject)
+            .toList();
+        if (pin == null) {
+            if (!refs.isEmpty()) {
+                throw ContentPackException.corrupt(tag, "items show images but the pack pins no media release");
+            }
+            return List.of();
+        }
+        if (pin.tag() == null || !MEDIA_TAG.matcher(pin.tag()).matches()) {
+            throw ContentPackException.corrupt(tag, "bad media tag " + pin.tag());
+        }
+        PackFiles files = mediaSource.fetch(pin.tag())
+            .orElseThrow(() -> ContentPackException.corrupt(tag, "media release " + pin.tag() + " not found"));
+        if (!sha256(files.manifest()).equals(pin.manifestSha256())) {
+            throw ContentPackException.corrupt(tag, "media manifest of " + pin.tag() + " is not the one the pack pins");
+        }
+        MediaManifest manifest = read(tag, files.manifest(), MediaManifest.class);
+        if (manifest.format() != PackFormat.FORMAT || !pin.tag().equals(manifest.tag()) || manifest.media() == null) {
+            throw ContentPackException.corrupt(tag, "media manifest of " + pin.tag() + " is malformed");
+        }
+        if (!sha256(files.content()).equals(manifest.dataSha256())) {
+            throw ContentPackException.corrupt(tag, "media.json checksum does not match its manifest");
+        }
+        MediaData data = read(tag, files.content(), MediaData.class);
+        List<Blob> blobs = new ArrayList<>();
+        for (MediaEntry e : manifest.media()) {
+            if (!MIME.contains(e.mime())) {
+                throw ContentPackException.corrupt(tag, "media " + e.id() + " has unsupported type " + e.mime());
+            }
+            String base64 = data.files() == null ? null : data.files().get(e.sha256());
+            if (base64 == null) {
+                throw ContentPackException.corrupt(tag, "media " + e.id() + " is missing from media.json");
+            }
+            byte[] bytes;
+            try {
+                bytes = Base64.getDecoder().decode(base64);
+            } catch (IllegalArgumentException ex) {
+                throw ContentPackException.corrupt(tag, "media " + e.id() + " is not valid base64");
+            }
+            if (!sha256(bytes).equals(e.sha256()) || bytes.length != e.bytes()) {
+                throw ContentPackException.corrupt(tag, "media " + e.id() + " does not match its checksum");
+            }
+            blobs.add(new Blob(e, bytes));
+        }
+        Map<String, MediaEntry> byId = manifest.media().stream()
+            .collect(Collectors.toMap(MediaEntry::id, Function.identity(), (a, b) -> a));
+        for (JsonNode ref : refs) {
+            String id = ref.path("id").asString("");
+            MediaEntry e = byId.get(id);
+            if (e == null || !e.sha256().equals(ref.path("sha256").asString(""))) {
+                throw ContentPackException.corrupt(tag, "an item shows image " + id + ", which " + pin.tag()
+                    + " does not provide with that checksum");
+            }
+        }
+        return blobs;
+    }
+
+    private ImportResult write(String tag, Manifest manifest, Content content, String sha, List<Blob> media) {
         Optional<Map<String, Object>> existing = jdbc.sql(
                 "SELECT id, sha256, active, imported_at FROM content.content_pack WHERE tag = ? FOR UPDATE")
             .param(tag).query().listOfRows().stream().findFirst();
         ImportResult.Counts counts = new ImportResult.Counts(content.skills().size(), content.items().size(),
-            content.wordlists().size());
+            content.wordlists().size(), media.size());
 
         if (existing.isPresent()) {
             Map<String, Object> row = existing.get();
@@ -161,6 +244,18 @@ public class ContentPackImporter {
         for (Map.Entry<String, Wordlist> w : content.wordlists().entrySet()) {
             jdbc.sql("INSERT INTO content.wordlist (name, skill_code, words) VALUES (?, ?, CAST(? AS jsonb))")
                 .params(w.getKey(), w.getValue().skill(), json.writeValueAsString(w.getValue().words())).update();
+        }
+
+        for (Blob b : media) {
+            jdbc.sql("""
+                    INSERT INTO content.media (sha256, media_id, mime, alt_text, bytes, data, media_tag)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (sha256) DO UPDATE SET media_id = EXCLUDED.media_id, alt_text = EXCLUDED.alt_text,
+                      media_tag = EXCLUDED.media_tag
+                    """)
+                .params(b.entry().sha256(), b.entry().id(), b.entry().mime(), b.entry().alt(), b.data().length,
+                    b.data(), manifest.media().tag())
+                .update();
         }
 
         jdbc.sql("UPDATE content.content_pack SET active = FALSE WHERE active AND id <> ?").param(packId).update();

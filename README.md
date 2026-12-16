@@ -45,4 +45,9 @@ The curriculum comes from release tags of `scholar-sprout-content` (`content-vX.
 - **Development** (`scholarsprout.content.source: local`): build a pack in the content repo with
   `node tools/build-pack.mjs content-v0.1.0 dist/packs/content-v0.1.0`; the API reads `../scholar-sprout-content/dist/packs/<tag>/`.
 - **Production** (`source: github`): downloads the release assets. Needs `SCHOLARSPROUT_CONTENT_GITHUB_TOKEN`
-  (read-only access to the content repo) in the VPS `.env`. Without it the API starts, but imports fail with a clear message.
+  (read-only access to the content **and media** repos) in the VPS `.env`. Without it the API starts, but imports fail with a clear message.
+- **Images**: a pack pins a `scholar-sprout-media` release (`manifest.media`). The import downloads it, checks every
+  checksum and that each item's image is in it, and stores the images in `content.media`. In development build it with
+  `node tools/build-pack.mjs media-v0.1.0 dist/packs/media-v0.1.0` in the media repo (read from `../scholar-sprout-media/dist/packs/<tag>/`).
+  Images are served publicly at `GET /api/v1/media/{sha256}` (immutable, one-year cache, sandboxing CSP).
+- **Preview**: `GET /api/v1/admin/items` and `/api/v1/admin/items/{id}` (ADMIN) show the active pack's static items.

@@ -16,7 +16,27 @@ final class PackFormat {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Manifest(int format, String version, String tag, String commit, String contentSha256, long contentBytes) {
+    record Manifest(int format, String version, String tag, String commit, String contentSha256, long contentBytes,
+                    MediaPin media) {
+    }
+
+    /** The media release a content pack was built against, and the sha256 of that release's manifest.json. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record MediaPin(String tag, String manifestSha256) {
+    }
+
+    /** manifest.json of a media release (scholar-sprout-media tools/build-pack.mjs, format 1). */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record MediaManifest(int format, String tag, String dataSha256, List<MediaEntry> media) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record MediaEntry(String id, String sha256, String mime, long bytes, String alt) {
+    }
+
+    /** media.json: base64 bytes keyed by sha256. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record MediaData(int format, String tag, Map<String, String> files) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

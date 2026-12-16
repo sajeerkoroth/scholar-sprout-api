@@ -6,13 +6,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 
-/** Reads {@code <dir>/<tag>/manifest.json} and {@code content.json}: development and tests. */
+/** Reads {@code <dir>/<tag>/manifest.json} and the data file ({@code content.json} or {@code media.json}): development and tests. */
 public final class LocalDirectoryPackSource implements PackSource {
 
     private final Path dir;
+    private final String dataFile;
 
     public LocalDirectoryPackSource(Path dir) {
+        this(dir, "content.json");
+    }
+
+    public LocalDirectoryPackSource(Path dir, String dataFile) {
         this.dir = dir;
+        this.dataFile = dataFile;
     }
 
     @Override
@@ -22,7 +28,7 @@ public final class LocalDirectoryPackSource implements PackSource {
             return Optional.empty();
         }
         Path manifest = packDir.resolve("manifest.json");
-        Path content = packDir.resolve("content.json");
+        Path content = packDir.resolve(dataFile);
         if (!Files.isRegularFile(manifest) || !Files.isRegularFile(content)) {
             return Optional.empty();
         }
