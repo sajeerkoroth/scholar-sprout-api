@@ -1,0 +1,43 @@
+package org.scholarstride.scholarsprout.content.generator;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * An item in the common envelope (design doc, Item spec), built by a generator.
+ * Generated items are never stored: an attempt keeps only {@link #generator()} and rebuilds the item.
+ */
+public record GeneratedItem(
+    String type,
+    String skill,
+    int difficulty,
+    String stem,
+    String stemAudio,
+    Body body,
+    String hint,
+    String explanation,
+    GeneratorRef generator) {
+
+    /** Which generator, version, seed and parameters produced this item. */
+    public record GeneratorRef(String id, int version, long seed, Map<String, String> params) {
+    }
+
+    /** Type-specific body. Only the shapes the pilot generators need. */
+    public sealed interface Body permits Mcq, NumberAnswer, Dictation {
+    }
+
+    /** MCQ: exactly one correct option; every other option carries an error tag. */
+    public record Mcq(List<Option> options) implements Body {
+    }
+
+    public record Option(String text, boolean correct, String errorTag) {
+    }
+
+    /** NUMBER: typed answer; known wrong answers map to error tags. */
+    public record NumberAnswer(int answer, Map<String, String> errorTags) implements Body {
+    }
+
+    /** DICTATION: hear a word, type it; known misspellings map to error tags. */
+    public record Dictation(String word, String tts, Map<String, String> errorTags) implements Body {
+    }
+}
