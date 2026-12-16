@@ -313,8 +313,8 @@ paths:
         static items in the active content pack. The session is open-ended. The response carries the first item.
 
         kind DAILY_MIX (docs#16): no skillCode. The Mix uses the child's focus skills when an ADMIN set them
-        (those still active, in grade and playable), otherwise every active, playable skill at or below the
-        child's grade. Items take turns between the skills (sorted by code); a static item of the active pack
+        (those still active, in grade and playable; if none of them still is, the default below), otherwise every
+        active, playable skill at or below the child's grade. Items take turns between the skills (sorted by code); a static item of the active pack
         comes before the skill's generator. Its length is counted in items, not time: 15 for Grades 0–3
         (Junior, about 10 minutes) and 30 for Grade 4 and up (Explorer, about 15–20 minutes), fewer only when
         the skills have fewer items than that. The Mix is complete when that many items are answered (right or
