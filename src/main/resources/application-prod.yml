@@ -17,3 +17,6 @@ spring:
 scholarsprout:
   security:
     allowed-origins: ${SCHOLARSPROUT_WEB_ORIGIN}
+  content:
+    source: github
+    github-token: ${SCHOLARSPROUT_CONTENT_GITHUB_TOKEN:}

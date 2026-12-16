@@ -36,3 +36,9 @@ management:
     health:
       probes:
         enabled: true
+
+# Content packs (docs#5). local: a folder with <tag>/manifest.json + content.json;
+# github: release assets of the private content repo (token from the environment).
+scholarsprout.content:
+  source: local
+  local-dir: ../scholar-sprout-content/dist/packs

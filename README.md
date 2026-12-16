@@ -36,3 +36,13 @@ Flyway owns the schema (`src/main/resources/db/migration`). Two schemas:
 ## Delivery
 
 On a pull request, CI builds and tests. On merge to `main`, CI also pushes `ghcr.io/<owner>/scholarsprout-api:<sha>`. The infra repo decides which tag runs on the VPS.
+
+## Content packs
+
+The curriculum comes from release tags of `scholar-sprout-content` (`content-vX.Y.Z`), imported by an ADMIN:
+`POST /api/v1/admin/content-packs/{tag}/import`. Importing the same tag twice changes nothing.
+
+- **Development** (`scholarsprout.content.source: local`): build a pack in the content repo with
+  `node tools/build-pack.mjs content-v0.1.0 dist/packs/content-v0.1.0`; the API reads `../scholar-sprout-content/dist/packs/<tag>/`.
+- **Production** (`source: github`): downloads the release assets. Needs `SCHOLARSPROUT_CONTENT_GITHUB_TOKEN`
+  (read-only access to the content repo) in the VPS `.env`. Without it the API starts, but imports fail with a clear message.
