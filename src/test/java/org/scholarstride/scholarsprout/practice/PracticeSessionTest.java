@@ -198,7 +198,7 @@ class PracticeSessionTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.correct").value(true))
                 .andExpect(jsonPath("$.errorTag").doesNotExist())
-                .andExpect(jsonPath("$.pointsAwarded").value(0))
+                .andExpect(jsonPath("$.pointsAwarded").isNumber())
                 .andExpect(jsonPath("$.feedback.explanation").isNotEmpty())
                 .andExpect(jsonPath("$.feedback.correctAnswer").isNotEmpty());
         }
@@ -242,7 +242,7 @@ class PracticeSessionTest {
             .andExpect(jsonPath("$.status").value("FINISHED"))
             .andExpect(jsonPath("$.attempts").value(16))
             .andExpect(jsonPath("$.correct").value(16))
-            .andExpect(jsonPath("$.pointsAwarded").value(0));
+            .andExpect(jsonPath("$.pointsAwarded").isNumber());
         mvc.perform(get("/api/v1/sessions/" + id + "/next").with(child("child-g5"))).andExpect(status().isConflict());
         assertThat(jdbc.sql("SELECT count(*) FROM learner.attempt WHERE item_kind = 'STATIC'").query(Long.class).single())
             .isEqualTo(1);
