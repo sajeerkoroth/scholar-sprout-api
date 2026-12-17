@@ -31,6 +31,8 @@ import org.springframework.web.server.ResponseStatusException;
  *       Relearning) skill gets a refresher block first, {@value #REFRESHER_ITEMS} items in a row, the first with
  *       its hint shown (until worked examples exist); then Due skills fill the rest of the share, foundations first
  *       (most dependent skills, then code), spread through the Mix.</li>
+ *   <li>Power-ups (docs#37): while one is open, up to {@value PowerUps#MIX_SHARE_PERCENT}% of the items (rounded
+ *       down) are Power-up slots, spread over the turn-taking slots.</li>
  *   <li>A skill session gets one hidden check: slot {@value #HIDDEN_CHECK_SLOT} serves the child's most
  *       foundational Due skill, shown like any other item.</li>
  *   <li>Length, counted in items: {@value #JUNIOR_ITEMS} for Grades 0–3 (Junior, about 10 minutes) and
@@ -47,6 +49,8 @@ class DailyMix {
     static final int REVIEW_SHARE_PERCENT = 30;
     static final int REFRESHER_ITEMS = 3;
     static final int HIDDEN_CHECK_SLOT = 3;
+    /** A Power-up slot names no skill: the open Power-up decides when the item is served. */
+    static final String POWER_UP_SKILL = "*";
 
     /** A Mix about to start: its turn-taking skills in serving order, its length and its planned slots. */
     record Plan(List<String> skills, int itemCount, List<String> slotPlan) {
@@ -55,11 +59,13 @@ class DailyMix {
     private final JdbcClient jdbc;
     private final PracticeItems items;
     private final Mastery mastery;
+    private final PowerUps powerUps;
 
-    DailyMix(JdbcClient jdbc, PracticeItems items, Mastery mastery) {
+    DailyMix(JdbcClient jdbc, PracticeItems items, Mastery mastery, PowerUps powerUps) {
         this.jdbc = jdbc;
         this.items = items;
         this.mastery = mastery;
+        this.powerUps = powerUps;
     }
 
     /** The plan for a new Mix, or empty when the child has no playable skill at all. */
@@ -99,6 +105,20 @@ class DailyMix {
                 int at = pos + (int) ((k + 0.5) * room / left);
                 plan.set(Math.min(itemCount - 1, at),
                     new SlotPlan.Planned(SlotPlan.Role.REVIEW, due.get(k % due.size()), false).encode());
+            }
+        }
+        if (powerUps.hasOpen(childSub)) {
+            // Power-up items (docs#37): at most 30% of the Mix, spread over the slots still taking turns.
+            List<Integer> free = new ArrayList<>();
+            for (int i = 0; i < itemCount; i++) {
+                if (plan.get(i).isEmpty()) {
+                    free.add(i);
+                }
+            }
+            int share = Math.min(free.size(), itemCount * PowerUps.MIX_SHARE_PERCENT / 100);
+            for (int k = 0; k < share; k++) {
+                int at = free.get((int) ((k + 0.5) * free.size() / share));
+                plan.set(at, new SlotPlan.Planned(SlotPlan.Role.POWER_UP, POWER_UP_SKILL, false).encode());
             }
         }
         boolean anyPlanned = plan.stream().anyMatch(e -> !e.isEmpty());

@@ -109,6 +109,25 @@ class PracticeItems {
     }
 
     /**
+     * A generated item on one atom (a fact such as 7x8, or a word) for a Power-up (docs#37), or empty when the skill
+     * has no generator or the generator does not make that atom; the caller then serves an ordinary item.
+     */
+    Optional<ItemRef> refForAtom(String childSub, UUID sessionId, String skill, int slot, int level, String atom) {
+        long seed = seed(childSub, sessionId, slot);
+        return generators.forSkill(skill).flatMap(g -> {
+            Map<String, String> params = SPOKEN_WORD_GENERATORS.contains(g.id()) ? Map.of("word", atom)
+                : Map.of("atom", atom);
+            ItemRef ref = ItemRef.ofGenerated(g.id(), g.version(), seed, params, level);
+            try {
+                GeneratedItem item = g.generate(new GenRequest(seed, skill, level, params));
+                return atom.equals(item.atom()) ? Optional.of(ref) : Optional.empty();
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                return Optional.empty();
+            }
+        });
+    }
+
+    /**
      * Word generators draw their word from the active pack's word list, which an import replaces. Pinning the word
      * in params keeps the item rebuilt for grading the same as the one served.
      */

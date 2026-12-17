@@ -414,6 +414,31 @@ paths:
           description: Caller is not an ADMIN
         "404":
           description: No child profile for this sub
+  /me/powerups:
+    get:
+      operationId: getMyPowerUps
+      summary: The signed-in child's Power-ups, in plain wording (STUDENT only)
+      description: |
+        docs#37. The open Power-up (at most one) and any completed in the last 3 days, newest first. A Power-up
+        opens when the child gets under 60% of the last 8 answers on a skill right, or a Rusty skill fails its
+        review again. The server traces the trouble to its root (weak facts or words first, then the skill's
+        strong prerequisites, probed with 3 items each) and practises from the root back up; its items fill at
+        most 30% of a Daily Mix (role POWER_UP), earn normal points, and the first of each step opens with its
+        hint. It completes when the skill's mastery reaches 80. Wording never names a skill code or a grade.
+      tags: [practice]
+      responses:
+        "200":
+          description: The child's Power-ups (empty when none)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PowerUpOverview"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile for this student yet
   /sessions:
     post:
       operationId: startSession
@@ -853,6 +878,32 @@ components:
       description: |
         SKILL is one skill, open-ended; DAILY_MIX mixes skills and ends after itemCount answers (docs#16).
         PLACEMENT (docs#36) is started only with startPlacement; POST /sessions refuses it with 400.
+    PowerUp:
+      type: object
+      required: [id, status, message, progress]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [CHECKING, ACTIVE, DONE]
+          description: CHECKING while the server finds the root cause; ACTIVE while practising; DONE once confirmed
+        message:
+          type: string
+          description: Friendly wording for the child; never a grade or a skill code
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+    PowerUpOverview:
+      type: object
+      required: [powerUps]
+      properties:
+        powerUps:
+          type: array
+          items:
+            $ref: "#/components/schemas/PowerUp"
     PlacementSubject:
       type: string
       enum: [MATHS, ENGLISH]
