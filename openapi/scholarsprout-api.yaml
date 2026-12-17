@@ -328,6 +328,92 @@ paths:
           description: Caller is not an ADMIN
         "404":
           description: No such item in the active pack
+  /placement:
+    post:
+      operationId: startPlacement
+      summary: Start (or resume) the placement test for one subject (STUDENT only)
+      description: |
+        docs#36. The pilot places along the pilot chains only (DECISIONS, M4 mastery): MATHS M.MUL.FACTS.2-5-10
+        → M.MUL.FACTS.3-4 → M.MUL.FACTS.6-9, ENGLISH E.PHON.VOWELTEAMS → E.SPELL.AI_AY, each skill at or below
+        the child's grade. It starts at the highest skill of the enrolled grade; 4 of 5 right passes a skill (and
+        moves up where a higher one is left), 2 wrong fails it and moves down; it stops at the top or bottom.
+        The skill placed at and those below it start mastered (due for review in a few days); a failed skill
+        starts at working level 1. Items are played with the session endpoints (kind PLACEMENT); next answers
+        204 once placement is done. Placement answers earn no points. A child takes it once per subject; an
+        ADMIN can reset it. An unfinished placement is resumed, not restarted.
+      tags: [practice]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlacementStart"
+      responses:
+        "201":
+          description: The placement session and its first item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticeSession"
+        "400":
+          description: Missing or unknown subject
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile, or no placement skill for this subject at the child's grade
+        "409":
+          description: Placement for this subject is already done (an ADMIN can reset it)
+  /me/placement:
+    get:
+      operationId: getMyPlacement
+      summary: The signed-in child's placement status per subject (STUDENT only)
+      description: |
+        One entry per subject that has placement skills at the child's grade. The UI shows the placement screen
+        while any subject is NOT_STARTED or IN_PROGRESS.
+      tags: [practice]
+      responses:
+        "200":
+          description: Placement status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlacementOverview"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile for this student yet
+  /admin/children/{childSub}/placement/{subject}:
+    delete:
+      operationId: resetPlacement
+      summary: Reset a child's placement for one subject, so they can take it again (ADMIN only)
+      description: |
+        Marks the child's current placement for the subject as reset (kept for history). Ratings and levels it
+        set are kept; the next placement sets them again.
+      tags: [practice]
+      parameters:
+        - name: childSub
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: subject
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/PlacementSubject"
+      responses:
+        "204":
+          description: Reset (or there was nothing to reset)
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not an ADMIN
+        "404":
+          description: No child profile for this sub
   /sessions:
     post:
       operationId: startSession
@@ -762,9 +848,41 @@ components:
           example: M.MUL.FACTS.6-9
     SessionKind:
       type: string
-      enum: [SKILL, DAILY_MIX]
+      enum: [SKILL, DAILY_MIX, PLACEMENT]
       default: SKILL
-      description: SKILL is one skill, open-ended; DAILY_MIX mixes skills and ends after itemCount answers (docs#16)
+      description: |
+        SKILL is one skill, open-ended; DAILY_MIX mixes skills and ends after itemCount answers (docs#16).
+        PLACEMENT (docs#36) is started only with startPlacement; POST /sessions refuses it with 400.
+    PlacementSubject:
+      type: string
+      enum: [MATHS, ENGLISH]
+    PlacementStart:
+      type: object
+      required: [subject]
+      properties:
+        subject:
+          $ref: "#/components/schemas/PlacementSubject"
+    PlacementStatus:
+      type: object
+      required: [subject, status]
+      properties:
+        subject:
+          $ref: "#/components/schemas/PlacementSubject"
+        status:
+          type: string
+          enum: [NOT_STARTED, IN_PROGRESS, DONE]
+        sessionId:
+          type: string
+          format: uuid
+          description: IN_PROGRESS only, the session to resume
+    PlacementOverview:
+      type: object
+      required: [subjects]
+      properties:
+        subjects:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlacementStatus"
     FocusSkills:
       type: object
       required: [skillCodes]

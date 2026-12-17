@@ -18,7 +18,7 @@ final class PracticeApi {
     }
 
     /** SKILL: one skill, open-ended (docs#13). DAILY_MIX: mixed skills, a fixed number of items (docs#16). */
-    enum Kind { SKILL, DAILY_MIX }
+    enum Kind { SKILL, DAILY_MIX, PLACEMENT }
 
     /** kind defaults to SKILL; skillCode is required for SKILL and not allowed for DAILY_MIX. */
     record SessionStart(Kind kind, String skillCode) {
@@ -27,6 +27,14 @@ final class PracticeApi {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record PracticeSession(UUID id, Kind kind, String skillCode, List<String> skills, Integer itemCount,
                            String status, OffsetDateTime startedAt, ServedItem item) {
+    }
+
+    /** Matches {@code PlacementStart}. */
+    record PlacementStart(@NotNull Placement.Subject subject) {
+    }
+
+    /** Matches {@code PlacementOverview}. */
+    record PlacementOverview(List<Placement.Status> subjects) {
     }
 
     record FocusSkills(@NotNull @Size(max = 50) List<@NotBlank String> skillCodes) {
