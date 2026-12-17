@@ -101,7 +101,7 @@ public final class MulFacts69Generator implements ItemGenerator {
             type = "NUMBER";
         }
         return new GeneratedItem(type, SKILL, d, stem, audio, body, hint, explanation,
-            new GeneratorRef(ID, version(), req.seed(), req.params()));
+            new GeneratorRef(ID, version(), req.seed(), req.params()), left + "x" + right);
     }
 
     /** Wrong answers with the mistake rule that produces them. First rule wins on a clash. */

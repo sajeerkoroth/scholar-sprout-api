@@ -15,9 +15,11 @@ public final class ErrorTags {
     public static final String AI_AY_SWAP = "AI_AY_SWAP";
     public static final String LONG_A_A_E = "LONG_A_A_E";
     public static final String VOWEL_DROPPED = "VOWEL_DROPPED";
+    public static final String VOWEL_TEAM_SWAP = "VOWEL_TEAM_SWAP";
+    public static final String MAGIC_E_FOR_TEAM = "MAGIC_E_FOR_TEAM";
 
     public static final Set<String> ALL = Set.of(NEIGHBOUR_FACT, ADD_NOT_MULTIPLY, SWAPPED_DIGITS,
-        OFF_BY_ONE_GROUP, AI_AY_SWAP, LONG_A_A_E, VOWEL_DROPPED);
+        OFF_BY_ONE_GROUP, AI_AY_SWAP, LONG_A_A_E, VOWEL_DROPPED, VOWEL_TEAM_SWAP, MAGIC_E_FOR_TEAM);
 
     private ErrorTags() {
     }

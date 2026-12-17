@@ -14,12 +14,12 @@ import org.springframework.web.server.ResponseStatusException;
 class GraderTest {
 
     static PracticeItem number(String answer, Map<String, String> tags) {
-        return new PracticeItem(null, "NUMBER", "M.X", 3, "?", null, null, List.of(), answer, null, false, tags, "h", "e");
+        return new PracticeItem(null, "NUMBER", "M.X", 3, "?", null, null, List.of(), answer, null, false, tags, "h", "e", null);
     }
 
     static PracticeItem dictation(String word, boolean caseSensitive) {
         return new PracticeItem(null, "DICTATION", "E.X", 4, "?", null, word, List.of(), null, word, caseSensitive,
-            Map.of("rayn", "AI_AY_SWAP"), "h", "e");
+            Map.of("rayn", "AI_AY_SWAP"), "h", "e", null);
     }
 
     @Test
@@ -52,7 +52,7 @@ class GraderTest {
     void mcqTakesOnlyServedOptionIds() {
         PracticeItem mcq = new PracticeItem(null, "MCQ", "M.X", 1, "?", null, null,
             List.of(new PracticeItem.Choice("0", "42", true, null), new PracticeItem.Choice("1", "48", false, "OFF_BY_ONE_GROUP")),
-            null, null, false, Map.of(), "h", "e");
+            null, null, false, Map.of(), "h", "e", null);
         assertThat(Grader.grade(mcq, " 0 ").correct()).isTrue();
         assertThat(Grader.grade(mcq, "1")).isEqualTo(new Grader.Grade(false, "OFF_BY_ONE_GROUP"));
         assertThatThrownBy(() -> Grader.grade(mcq, "42")).isInstanceOf(ResponseStatusException.class);

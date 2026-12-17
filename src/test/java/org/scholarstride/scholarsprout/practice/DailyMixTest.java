@@ -56,6 +56,9 @@ class DailyMixTest {
 
     static final String G2 = "child-g2";
     static final String G5 = "child-g5";
+    /** Every playable skill up to Grade 5 on content-v0.2.0, in Daily Mix order (by code). */
+    static final List<String> G5_SKILLS = List.of(PracticeSessionTest.AI_AY, "M.MUL.FACTS.2-5-10", "M.MUL.FACTS.3-4",
+        PracticeSessionTest.MUL);
     /** Wednesday 2026-12-16, 23:50 in Doha. */
     static final Instant LATE_WEDNESDAY = Instant.parse("2026-12-16T20:50:00Z");
     /** Thursday 2026-12-17, 00:05 in Doha: the next Asia/Qatar day, though still Wednesday in UTC. */
@@ -203,17 +206,19 @@ class DailyMixTest {
     }
 
     @Test
-    void grade5ChildGetsBothSkillsTakingTurnsInThirtyItems() throws Exception {
+    void grade5ChildGetsEveryPlayableSkillTakingTurnsInThirtyItems() throws Exception {
+        // The times-table prerequisites (docs#32) are generated, so they are playable on any pack (Grade 3 skills).
         String started = startMix(G5);
-        assertThat((List<String>) JsonPath.read(started, "$.skills")).containsExactly(AI_AY, MUL);
+        assertThat((List<String>) JsonPath.read(started, "$.skills")).containsExactly(G5_SKILLS.toArray(String[]::new));
         assertThat((Integer) JsonPath.read(started, "$.itemCount")).isEqualTo(DailyMix.EXPLORER_ITEMS);
-        List<String> skills = play(G5, JsonPath.read(started, "$.id"), 6);
-        assertThat(skills).containsExactly(AI_AY, MUL, AI_AY, MUL, AI_AY, MUL);
+        List<String> skills = play(G5, JsonPath.read(started, "$.id"), 8);
+        assertThat(skills.subList(0, 4)).containsExactlyElementsOf(G5_SKILLS);
+        assertThat(skills.subList(4, 8)).containsExactlyElementsOf(G5_SKILLS);
         // Each item's skill keeps its own working level and guardrail rows.
         assertThat(jdbc.sql("SELECT skill_code FROM learner.skill_level WHERE child_sub = ? ORDER BY skill_code")
-            .param(G5).query(String.class).list()).containsExactly(AI_AY, MUL);
+            .param(G5).query(String.class).list()).containsExactlyElementsOf(G5_SKILLS);
         assertThat(jdbc.sql("SELECT DISTINCT skill_code FROM learner.attempt ORDER BY skill_code")
-            .query(String.class).list()).containsExactly(AI_AY, MUL);
+            .query(String.class).list()).containsExactlyElementsOf(G5_SKILLS);
     }
 
     @Test
@@ -255,7 +260,7 @@ class DailyMixTest {
         assertThat(Set.copyOf(play(G5, JsonPath.read(started, "$.id"), 6))).containsExactly(MUL);
 
         setFocus(G5, "{\"skillCodes\":[]}").andExpect(status().isOk()).andExpect(jsonPath("$.skillCodes").isEmpty());
-        assertThat((List<String>) JsonPath.read(startMix(G5), "$.skills")).containsExactly(AI_AY, MUL);
+        assertThat((List<String>) JsonPath.read(startMix(G5), "$.skills")).containsExactlyElementsOf(G5_SKILLS);
     }
 
     @Test

@@ -10,6 +10,7 @@ import java.util.SplittableRandom;
 import java.util.UUID;
 
 import org.scholarstride.scholarsprout.content.generator.AiAyWordGenerator;
+import org.scholarstride.scholarsprout.content.generator.VowelTeamWordGenerator;
 import org.scholarstride.scholarsprout.content.generator.GenRequest;
 import org.scholarstride.scholarsprout.content.generator.GeneratedItem;
 import org.scholarstride.scholarsprout.content.generator.GeneratorRegistry;
@@ -49,7 +50,7 @@ class PracticeItems {
         """;
 
     /** Generators whose items are about hearing a word (dictation, spoken spelling prompts). */
-    static final Set<String> SPOKEN_WORD_GENERATORS = Set.of(AiAyWordGenerator.ID);
+    static final Set<String> SPOKEN_WORD_GENERATORS = Set.of(AiAyWordGenerator.ID, VowelTeamWordGenerator.ID);
 
     private record StaticRow(UUID id, int version, int difficulty) {
     }
@@ -112,7 +113,7 @@ class PracticeItems {
      * in params keeps the item rebuilt for grading the same as the one served.
      */
     private static Map<String, String> pinnedParams(ItemGenerator g, long seed, String skill, int difficulty) {
-        if (!AiAyWordGenerator.ID.equals(g.id())) {
+        if (!SPOKEN_WORD_GENERATORS.contains(g.id())) {
             return Map.of();
         }
         GeneratedItem item = g.generate(new GenRequest(seed, skill, difficulty));
@@ -166,7 +167,7 @@ class PracticeItems {
             }
         }
         return new PracticeItem(ref, item.type(), skill, item.difficulty(), item.stem(), null, speak, choices,
-            number, word, false, tags, item.hint(), item.explanation());
+            number, word, false, tags, item.hint(), item.explanation(), item.atom());
     }
 
     private PracticeItem buildStatic(ItemRef ref) {
@@ -202,7 +203,7 @@ class PracticeItems {
         return new PracticeItem(ref, type, (String) row.get("skill_code"), ((Number) row.get("difficulty")).intValue(),
             stem.path("text").asString(""), media, null, List.copyOf(choices), null, null,
             body.path("caseSensitive").asBoolean(false), Map.of(), item.path("hint").asString(""),
-            item.path("explanation").asString(""));
+            item.path("explanation").asString(""), item.path("atom").isString() ? item.path("atom").asString() : null);
     }
 
     /** Design doc seed scheme: hash(child, session, slot), so sessions replay and children differ. */

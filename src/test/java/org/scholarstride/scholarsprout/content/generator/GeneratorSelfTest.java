@@ -31,11 +31,23 @@ class GeneratorSelfTest {
     static final List<String> WORDS = List.of("rain", "train", "wait", "paint", "tail", "snail", "chain", "paid",
         "aim", "play", "day", "say", "way", "stay", "tray", "clay", "hay", "spray", "away", "today");
 
+    /** Same words as the content repo's wordlists/patterns/vowel_teams.json (all of them: each must work). */
+    static final List<String> TEAM_WORDS = List.of("snail", "train", "chain", "trail", "day", "clay", "way", "hay",
+        "pay", "seed", "deep", "green", "sleep", "sheep", "teeth", "street", "eat", "leaf", "meal", "heat", "dream",
+        "clean", "peach", "foam", "goal", "toast", "float", "coach", "cloak", "snow", "grow", "crow", "blow", "window",
+        "moon", "food", "room", "cool", "roof", "spoon", "tooth");
+
+    /** Real words a misspelling must never be (a wrong option that is a real word is not wrong). */
+    static final Set<String> REAL_WORDS = Set.of("ran", "bot", "cot", "got", "rode", "rod", "set", "feat", "fete",
+        "meat", "see", "sea", "been", "beech", "teem", "reed", "ply", "try", "sty", "spry", "sloe", "shoe", "bout",
+        "pane", "tale", "male", "sale", "mane", "plane", "cote", "lode", "bole", "sop", "tod", "pule", "bat");
+
     static final int N = 1000;
     static final Pattern MUL_STEM = Pattern.compile("^(\\d+) × (\\d+) = \\?$");
 
     static Stream<Arguments> cases() {
-        List<ItemGenerator> gens = List.of(new MulFacts69Generator(), new AiAyWordGenerator(WORDS));
+        List<ItemGenerator> gens = List.of(new MulFacts69Generator(), TimesTablesGenerator.FACTS_3_4,
+            TimesTablesGenerator.FACTS_2_5_10, new AiAyWordGenerator(WORDS), new VowelTeamWordGenerator(TEAM_WORDS));
         return gens.stream().flatMap(g -> g.skills().stream().flatMap(s ->
             IntStream.rangeClosed(1, 5).mapToObj(d -> Arguments.of(g, s, d))));
     }
@@ -57,6 +69,7 @@ class GeneratorSelfTest {
             assertThat(item.generator().version()).isEqualTo(gen.version());
             assertThat(item.generator().seed()).isEqualTo(req.seed());
             assertThat(gen.generate(req)).as("deterministic: " + where).isEqualTo(item);
+            assertThat(item.atom()).as("atom: " + where).isEqualTo(expectedAtom(gen, item));
 
             String answer = solve(gen, item);
             assertThat(revealed(item.hint(), answer)).as("hint gives away answer: " + where).isFalse();
@@ -72,29 +85,50 @@ class GeneratorSelfTest {
                     assertThat(dict.word()).as(where).isEqualTo(answer);
                     assertThat(dict.errorTags()).as(where).doesNotContainKey(answer).isNotEmpty();
                     assertThat(ErrorTags.ALL).as(where).containsAll(dict.errorTags().values());
-                    dict.errorTags().keySet().forEach(w -> assertThat(AiAyWordGenerator.follows(w)).as(where + " " + w).isFalse());
+                    if (gen instanceof AiAyWordGenerator) {
+                        dict.errorTags().keySet().forEach(w -> assertThat(AiAyWordGenerator.follows(w)).as(where + " " + w).isFalse());
+                    }
                 }
             }
             checkDifficulty(gen, item, where);
         }
     }
 
+    private static boolean isMul(ItemGenerator gen) {
+        return gen instanceof MulFacts69Generator || gen instanceof TimesTablesGenerator;
+    }
+
+    /** The atom worked out independently: the fact as shown in the stem, or the word read aloud. */
+    private static String expectedAtom(ItemGenerator gen, GeneratedItem item) {
+        if (isMul(gen)) {
+            Matcher m = MUL_STEM.matcher(item.stem());
+            assertThat(m.matches()).as(item.stem()).isTrue();
+            return m.group(1) + "x" + m.group(2);
+        }
+        return item.stemAudio().substring("tts:".length());
+    }
+
     /** Independent solver: works the answer out from the stem or the word list, not from the generator's body. */
     private static String solve(ItemGenerator gen, GeneratedItem item) {
-        if (gen instanceof MulFacts69Generator) {
+        if (isMul(gen)) {
             Matcher m = MUL_STEM.matcher(item.stem());
             assertThat(m.matches()).as(item.stem()).isTrue();
             return Integer.toString(Integer.parseInt(m.group(1)) * Integer.parseInt(m.group(2)));
         }
         String word = item.stemAudio().substring("tts:".length());
-        assertThat(WORDS).contains(word);
-        assertThat(AiAyWordGenerator.follows(word)).isTrue();
+        if (gen instanceof VowelTeamWordGenerator) {
+            assertThat(TEAM_WORDS).contains(word);
+            assertThat(VowelTeamWordGenerator.follows(word)).isTrue();
+        } else {
+            assertThat(WORDS).contains(word);
+            assertThat(AiAyWordGenerator.follows(word)).isTrue();
+        }
         return word;
     }
 
     private static void checkMcq(Mcq mcq, String answer, ItemGenerator gen, int difficulty, String where) {
         List<Option> options = mcq.options();
-        int expected = (gen instanceof MulFacts69Generator ? difficulty == 1 : difficulty < 3) ? 3 : 4;
+        int expected = (isMul(gen) ? difficulty == 1 : difficulty < 3) ? 3 : 4;
         assertThat(options).as(where).hasSize(expected);
         assertThat(options.stream().filter(Option::correct).map(Option::text)).as(where).containsExactly(answer);
         Set<String> texts = new HashSet<>();
@@ -106,21 +140,24 @@ class GeneratorSelfTest {
                 if (gen instanceof AiAyWordGenerator) {
                     assertThat(AiAyWordGenerator.follows(o.text())).as(where).isFalse();
                 }
+                if (gen instanceof VowelTeamWordGenerator) {
+                    assertThat(REAL_WORDS).as("misspelling is a real word: " + where).doesNotContain(o.text());
+                }
             }
         }
     }
 
     private static void checkDifficulty(ItemGenerator gen, GeneratedItem item, String where) {
         int d = item.difficulty();
-        if (gen instanceof MulFacts69Generator) {
+        if (isMul(gen)) {
             Matcher m = MUL_STEM.matcher(item.stem());
             m.matches();
             int x = Integer.parseInt(m.group(1));
             int y = Integer.parseInt(m.group(2));
             int bMin = d == 4 || d == 5 ? 6 : 1;
             int bMax = d == 1 ? 5 : 10;
-            boolean inOrder = x >= 6 && x <= 9 && y >= bMin && y <= bMax;
-            boolean swapped = d == 5 && y >= 6 && y <= 9 && x >= bMin && x <= bMax;
+            boolean inOrder = isTable(gen, x) && y >= bMin && y <= bMax;
+            boolean swapped = d == 5 && isTable(gen, y) && x >= bMin && x <= bMax;
             assertThat(inOrder || swapped).as("factor ranges: " + where).isTrue();
             assertThat(item.type()).as(where).isEqualTo(d <= 2 ? "MCQ" : "NUMBER");
         } else {
@@ -129,6 +166,10 @@ class GeneratorSelfTest {
                 assertThat(item.stemAudio().length() - 4).as(where).isLessThanOrEqualTo(4);
             }
         }
+    }
+
+    private static boolean isTable(ItemGenerator gen, int n) {
+        return gen instanceof TimesTablesGenerator t ? t.isTable(n) : n >= 6 && n <= 9;
     }
 
     private static boolean revealed(String hint, String answer) {
@@ -167,6 +208,73 @@ class GeneratorSelfTest {
             .containsEntry("rayn", ErrorTags.AI_AY_SWAP)
             .containsEntry("rane", ErrorTags.LONG_A_A_E)
             .containsEntry("ran", ErrorTags.VOWEL_DROPPED);
+    }
+
+    @Test
+    void timesTableAtomsKeepTheirOrder() {
+        GeneratedItem shown = TimesTablesGenerator.FACTS_3_4
+            .generate(new GenRequest(1, "M.MUL.FACTS.3-4", 3, Map.of("atom", "8x3")));
+        assertThat(shown.stem()).isEqualTo("8 × 3 = ?");
+        assertThat(shown.atom()).isEqualTo("8x3");
+        assertThat(((NumberAnswer) shown.body()).answer()).isEqualTo(24);
+        assertThat(TimesTablesGenerator.FACTS_3_4
+            .generate(new GenRequest(1, "M.MUL.FACTS.3-4", 3, Map.of("atom", "3x8"))).atom()).isEqualTo("3x8");
+        assertThat(new MulFacts69Generator()
+            .generate(new GenRequest(1, MulFacts69Generator.SKILL, 3, Map.of("atom", "8x7"))).atom()).isEqualTo("8x7");
+        assertThatThrownBy(() -> TimesTablesGenerator.FACTS_3_4
+            .generate(new GenRequest(1, "M.MUL.FACTS.3-4", 3, Map.of("atom", "7x8"))))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThat(TimesTablesGenerator.FACTS_2_5_10
+            .generate(new GenRequest(1, "M.MUL.FACTS.2-5-10", 3, Map.of("atom", "10x10"))).atom()).isEqualTo("10x10");
+    }
+
+    @Test
+    void smallSquaresStillGetThreeWrongOptions() {
+        for (String atom : List.of("2x2", "3x3", "4x4", "5x5", "10x10")) {
+            TimesTablesGenerator gen = atom.startsWith("3") || atom.startsWith("4")
+                ? TimesTablesGenerator.FACTS_3_4 : TimesTablesGenerator.FACTS_2_5_10;
+            GeneratedItem item = gen.generate(new GenRequest(1, gen.skills().iterator().next(), 2, Map.of("atom", atom)));
+            assertThat(((Mcq) item.body()).options()).as(atom).hasSize(4);
+        }
+    }
+
+    /**
+     * Same vectors as RULE_VECTORS in the content repo's test/pack.test.mjs, which checks word lists before release.
+     * Change both together, or a list the content check accepts can be one this generator rejects.
+     */
+    @Test
+    void vowelTeamRuleMatchesContentRepo() {
+        for (String w : List.of("rain", "day", "seed", "leaf", "boat", "snow", "moon", "window", "tree")) {
+            assertThat(VowelTeamWordGenerator.follows(w)).as(w).isTrue();
+        }
+        for (String w : List.of("plai", "rayn", "cat", "boatee", "teeoo", "Moon", "ai")) {
+            assertThat(VowelTeamWordGenerator.follows(w)).as(w).isFalse();
+        }
+        assertThat(VowelTeamWordGenerator.misspellings("seed")).containsOnlyKeys("sead", "sede", "sed");
+        assertThat(VowelTeamWordGenerator.misspellings("snow")).containsOnlyKeys("snoa", "snoe", "sno");
+        assertThat(VowelTeamWordGenerator.misspellings("rain")).containsOnlyKeys("rayn", "rane", "ran");
+        assertThat(VowelTeamWordGenerator.misspellings("tree")).hasSizeLessThan(3);
+    }
+
+    @Test
+    void vowelTeamMisspellings() {
+        GeneratedItem item = new VowelTeamWordGenerator(TEAM_WORDS)
+            .generate(new GenRequest(1, VowelTeamWordGenerator.SKILL, 4, Map.of("word", "seed")));
+        assertThat(item.atom()).isEqualTo("seed");
+        assertThat(((Dictation) item.body()).errorTags())
+            .containsEntry("sead", ErrorTags.VOWEL_TEAM_SWAP)
+            .containsEntry("sede", ErrorTags.MAGIC_E_FOR_TEAM)
+            .containsEntry("sed", ErrorTags.VOWEL_DROPPED);
+        assertThat(VowelTeamWordGenerator.misspellings("snow"))
+            .containsEntry("snoa", ErrorTags.VOWEL_TEAM_SWAP)
+            .containsEntry("snoe", ErrorTags.MAGIC_E_FOR_TEAM)
+            .containsEntry("sno", ErrorTags.VOWEL_DROPPED);
+        assertThat(VowelTeamWordGenerator.misspellings("moon"))
+            .containsKeys("moun", "mune", "mon");
+        assertThatThrownBy(() -> new VowelTeamWordGenerator(List.of("seed", "boatee")))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new VowelTeamWordGenerator(List.of("seed", "tree")))
+            .as("tree has only two misspellings").isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
