@@ -101,7 +101,7 @@ public final class AiAyWordGenerator implements ItemGenerator {
 
         if (d >= 4) {
             return new GeneratedItem("DICTATION", SKILL, d, "Listen and spell the word.", audio,
-                new Dictation(word, word, Map.copyOf(wrong)), hint, explanation, ref);
+                new Dictation(word, word, Map.copyOf(wrong)), hint, explanation, ref, word);
         }
         int optionCount = d == 3 ? 4 : 3;
         List<String> pool = new ArrayList<>(wrong.keySet());
@@ -113,7 +113,7 @@ public final class AiAyWordGenerator implements ItemGenerator {
         }
         shuffle(options, rng);
         return new GeneratedItem("MCQ", SKILL, d, "Which spelling is right?", audio,
-            new Mcq(List.copyOf(options)), hint, explanation, ref);
+            new Mcq(List.copyOf(options)), hint, explanation, ref, word);
     }
 
     /** Misspellings of a pattern word, each with the mistake rule (error tag) that makes it. */

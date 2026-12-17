@@ -11,11 +11,13 @@ import java.util.Map;
  * @param numberAnswer NUMBER only
  * @param word         DICTATION only
  * @param errorTags    NUMBER and DICTATION: known wrong answers (normalised) and their error tags
+ * @param atom         the fact or word the item tests (docs#32); stored on the attempt, never sent to the child.
+ *                     Null only for a static item released without one
  */
 record PracticeItem(ItemRef ref, String type, String skillCode, int difficulty, String stemText,
                     PracticeApi.MediaRef media, String speak, List<Choice> choices, String numberAnswer,
                     String word, boolean caseSensitive, Map<String, String> errorTags, String hint,
-                    String explanation) {
+                    String explanation, String atom) {
 
     record Choice(String id, String text, boolean correct, String errorTag) {
     }

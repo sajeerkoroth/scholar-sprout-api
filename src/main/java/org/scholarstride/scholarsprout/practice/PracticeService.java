@@ -175,14 +175,14 @@ class PracticeService {
         jdbc.sql("""
                 INSERT INTO learner.attempt (id, session_id, child_sub, slot, skill_code, item_kind, item_id,
                   item_version, generator_id, generator_version, generator_seed, generator_params, item_type,
-                  difficulty, response, correct, error_tag, hint_used, served_at, duration_ms, points_awarded)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                  difficulty, response, correct, error_tag, hint_used, served_at, duration_ms, points_awarded, atom)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)
             .params(req.attemptId(), sessionId, childSub, row.currentSlot(), skill, ref.kind(), ref.id(),
                 ref.version(), ref.generator(), ref.generatorVersion(), ref.isStatic() ? null : ref.seed(),
                 ref.isStatic() ? null : json.writeValueAsString(ref.params()), item.type(), ref.difficulty(),
                 req.response(), grade.correct(), grade.errorTag(), row.currentHintUsed(), row.currentServedAt(),
-                durationMs, award.points())
+                durationMs, award.points(), item.atom())
             .update();
         points.record(childSub, sessionId, req.attemptId(), award);
         levels.record(childSub, skill, grade.correct());

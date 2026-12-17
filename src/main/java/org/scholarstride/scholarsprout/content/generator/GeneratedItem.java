@@ -6,6 +6,8 @@ import java.util.Map;
 /**
  * An item in the common envelope (design doc, Item spec), built by a generator.
  * Generated items are never stored: an attempt keeps only {@link #generator()} and rebuilds the item.
+ * {@code atom} is the smallest thing the item tests, for mastery per atom (docs#32): a fact as shown ({@code 7x8};
+ * {@code 8x7} is its own atom) or a word ({@code rain}). It is metadata, not part of what the child sees.
  */
 public record GeneratedItem(
     String type,
@@ -16,7 +18,8 @@ public record GeneratedItem(
     Body body,
     String hint,
     String explanation,
-    GeneratorRef generator) {
+    GeneratorRef generator,
+    String atom) {
 
     /** Which generator, version, seed and parameters produced this item. */
     public record GeneratorRef(String id, int version, long seed, Map<String, String> params) {
