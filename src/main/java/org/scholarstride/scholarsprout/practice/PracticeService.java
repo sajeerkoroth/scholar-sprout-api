@@ -94,10 +94,12 @@ class PracticeService {
     private final DailyMix mix;
     private final Mastery mastery;
     private final Placement placement;
+    private final PowerUps powerUps;
 
     PracticeService(JdbcClient jdbc, JsonMapper json, PracticeItems items, SkillLevels levels, Points points,
-                    DailyMix mix, Mastery mastery, Placement placement) {
+                    DailyMix mix, Mastery mastery, Placement placement, PowerUps powerUps) {
         this.placement = placement;
+        this.powerUps = powerUps;
         this.jdbc = jdbc;
         this.json = json;
         this.items = items;
@@ -259,6 +261,10 @@ class PracticeService {
         if (row.isPlacement()) {
             placement.forSession(sessionId)
                 .ifPresent(p -> placement.afterAnswer(p, grade.correct() && !row.currentHintUsed()));
+        } else if (role == SlotPlan.Role.POWER_UP) {
+            powerUps.afterPowerUpAnswer(childSub, grade.correct() && !row.currentHintUsed());
+        } else {
+            powerUps.afterPractice(childSub, skill, grade.errorTag());
         }
         return result(req.attemptId(), row.currentSlot(), grade.correct(), grade.errorTag(), row.currentHintUsed(),
             award.points(), item);
@@ -328,7 +334,23 @@ class PracticeService {
         String skill = null;
         SkillLevels.Serving level = null;
         Optional<ItemRef> ref = Optional.empty();
-        if (planned.isPresent() && items.playable(planned.get().skillCode())) {
+        if (planned.isPresent() && planned.get().role() == SlotPlan.Role.POWER_UP) {
+            // A Power-up slot (docs#37) serves what the open Power-up practises now, if one is still open.
+            Optional<PowerUps.Target> target = powerUps.target(row.childSub());
+            if (target.isPresent() && items.playable(target.get().skillCode())) {
+                skill = target.get().skillCode();
+                level = levels.forNextItem(row.childSub(), skill);
+                ref = target.get().atom() == null ? Optional.empty()
+                    : items.refForAtom(row.childSub(), row.id(), skill, slot, level.level(), target.get().atom());
+                if (ref.isEmpty()) {
+                    ref = items.refFor(row.childSub(), row.id(), skill, slot, level.level(), servedStatic);
+                }
+                if (ref.isPresent()) {
+                    role = SlotPlan.Role.POWER_UP;
+                    hintFirst = target.get().hintFirst();
+                }
+            }
+        } else if (planned.isPresent() && items.playable(planned.get().skillCode())) {
             skill = planned.get().skillCode();
             level = levels.forNextItem(row.childSub(), skill);
             ref = items.refFor(row.childSub(), row.id(), skill, slot, level.level(), servedStatic);
