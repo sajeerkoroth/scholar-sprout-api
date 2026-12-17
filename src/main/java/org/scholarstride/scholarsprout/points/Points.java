@@ -45,7 +45,7 @@ public class Points {
 
     /** A decided award for one answer; {@code points} may be 0, and then nothing is written. */
     public record Award(Reason reason, int points) {
-        static final Award NONE = new Award(null, 0);
+        public static final Award NONE = new Award(null, 0);
     }
 
     /** Today's and this week's sums for a child. */

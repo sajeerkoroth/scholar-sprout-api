@@ -39,6 +39,9 @@ class PracticeController {
     ResponseEntity<PracticeSession> start(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody SessionStart body) {
         boolean hasSkill = body.skillCode() != null && !body.skillCode().isBlank();
         PracticeSession started;
+        if (body.kind() == Kind.PLACEMENT) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Start a placement with POST /placement");
+        }
         if (body.kind() == Kind.DAILY_MIX) {
             if (body.skillCode() != null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A Daily Mix takes no skillCode");

@@ -54,6 +54,10 @@ class PracticeService {
             return Kind.DAILY_MIX.name().equals(kind);
         }
 
+        boolean isPlacement() {
+            return Kind.PLACEMENT.name().equals(kind);
+        }
+
         /** The Mix's skills in serving order; the one skill of a SKILL session. */
         List<String> skills() {
             return isMix() ? Arrays.asList(mixSkills.split(",")) : List.of(skillCode);
@@ -89,9 +93,11 @@ class PracticeService {
     private final Points points;
     private final DailyMix mix;
     private final Mastery mastery;
+    private final Placement placement;
 
     PracticeService(JdbcClient jdbc, JsonMapper json, PracticeItems items, SkillLevels levels, Points points,
-                    DailyMix mix, Mastery mastery) {
+                    DailyMix mix, Mastery mastery, Placement placement) {
+        this.placement = placement;
         this.jdbc = jdbc;
         this.json = json;
         this.items = items;
@@ -135,6 +141,35 @@ class PracticeService {
         ServedItem first = serve(row).orElse(null);
         return new PracticeSession(id, Kind.DAILY_MIX, null, plan.skills(), plan.itemCount(), row.status(),
             row.startedAt(), first);
+    }
+
+    /**
+     * Starts the placement test for a subject (docs#36), or resumes the unfinished one; 409 once it is done, 404
+     * when the child's grade has no placement skill in the subject.
+     */
+    @Transactional
+    public PracticeSession startPlacement(String childSub, Placement.Subject subject) {
+        int grade = grade(childSub);
+        List<String> ladder = placement.ladder(subject, grade);
+        if (ladder.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No placement in " + subject + " for this grade");
+        }
+        Optional<Placement.Row> live = placement.live(childSub, subject);
+        UUID id;
+        if (live.isPresent()) {
+            if (live.get().done()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Placement in " + subject + " is already done");
+            }
+            id = live.get().sessionId();
+        } else {
+            id = UUID.randomUUID();
+            jdbc.sql("INSERT INTO learner.practice_session (id, child_sub, kind) VALUES (?, ?, 'PLACEMENT')")
+                .params(id, childSub).update();
+            placement.create(childSub, subject, id, ladder);
+        }
+        SessionRow row = lock(childSub, id);
+        ServedItem first = serve(row).orElse(null);
+        return new PracticeSession(id, Kind.PLACEMENT, null, null, null, row.status(), row.startedAt(), first);
     }
 
     private int grade(String childSub) {
@@ -190,8 +225,9 @@ class PracticeService {
             .param(row.currentServedAt()).query(Long.class).single();
         String skill = row.currentSkillCode();
         SlotPlan.Role role = row.role();
-        Points.Award award = points.forAnswer(childSub, skill, grade.correct(), row.currentHintUsed(), durationMs,
-            role.isReview());
+        // Placement answers earn no points and leave the guardrails alone (DECISIONS, M4 mastery, answer B).
+        Points.Award award = row.isPlacement() ? Points.Award.NONE
+            : points.forAnswer(childSub, skill, grade.correct(), row.currentHintUsed(), durationMs, role.isReview());
         jdbc.sql("""
                 INSERT INTO learner.attempt (id, session_id, child_sub, slot, skill_code, item_kind, item_id,
                   item_version, generator_id, generator_version, generator_seed, generator_params, item_type,
@@ -206,7 +242,9 @@ class PracticeService {
                 durationMs, award.points(), item.atom(), role.name())
             .update();
         points.record(childSub, sessionId, req.attemptId(), award);
-        levels.record(childSub, skill, grade.correct());
+        if (!row.isPlacement()) {
+            levels.record(childSub, skill, grade.correct());
+        }
         mastery.record(childSub, skill, item.atom(), ref.difficulty(), grade.correct(), row.currentHintUsed(),
             durationMs);
         jdbc.sql("""
@@ -217,6 +255,10 @@ class PracticeService {
         // locked, so the count reaches item_count on exactly one answer.
         if (row.isMix() && answered(sessionId) == row.itemCount()) {
             points.dailyMixBonus(childSub, sessionId);
+        }
+        if (row.isPlacement()) {
+            placement.forSession(sessionId)
+                .ifPresent(p -> placement.afterAnswer(p, grade.correct() && !row.currentHintUsed()));
         }
         return result(req.attemptId(), row.currentSlot(), grade.correct(), grade.errorTag(), row.currentHintUsed(),
             award.points(), item);
@@ -274,6 +316,9 @@ class PracticeService {
                 SELECT item_id::text || '/' || item_version FROM learner.attempt
                 WHERE session_id = ? AND item_kind = 'STATIC'
                 """).param(row.id()).query(String.class).list());
+        if (row.isPlacement()) {
+            return servePlacement(row, slot, servedStatic, skippedWithHint);
+        }
         // A planned slot (docs#35) serves its skill for its role; otherwise, or when the planned skill has nothing
         // left, skills take turns, and a skill with nothing left to serve passes its turn to the next one.
         List<String> plan = row.plan();
@@ -315,6 +360,29 @@ class PracticeService {
             levels.hintShown(row.childSub(), skill);
         }
         return Optional.of(item.served(slot, showHint, role.shown()));
+    }
+
+    /** The next placement item (docs#36): the ladder's current skill at the placement difficulty, never a hint. */
+    private Optional<ServedItem> servePlacement(SessionRow row, int slot, Set<String> servedStatic,
+                                                boolean skippedWithHint) {
+        Optional<String> skill = placement.forSession(row.id()).flatMap(Placement::currentSkill);
+        if (skill.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<ItemRef> ref = items.refFor(row.childSub(), row.id(), skill.get(), slot, Placement.ITEM_DIFFICULTY,
+            servedStatic);
+        if (ref.isEmpty()) {
+            return Optional.empty();
+        }
+        PracticeItem item = items.build(ref.get(), skill.get());
+        boolean showHint = skippedWithHint && !item.hint().isBlank();
+        jdbc.sql("""
+                UPDATE learner.practice_session SET current_slot = ?, current_item = ?::jsonb, current_skill_code = ?,
+                  current_served_at = now(), current_hint_used = ?, next_slot = ?, current_slot_role = ? WHERE id = ?
+                """).params(slot, json.writeValueAsString(ref.get()), skill.get(), showHint, slot + 1,
+                SlotPlan.Role.PLACEMENT.name(), row.id())
+            .update();
+        return Optional.of(item.served(slot, showHint));
     }
 
     /** The current item, or empty when the content or generator it came from has changed so it cannot be rebuilt. */
