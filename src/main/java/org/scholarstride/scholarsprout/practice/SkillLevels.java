@@ -9,7 +9,8 @@ import org.springframework.transaction.annotation.Transactional;
  * A child's working level per skill (docs#14), stored in learner.skill_level and carried from session to session.
  * The design doc's practise rule: two correct in a row move up one level (1–5); one wrong holds; two wrong in a row
  * move down one and the next item opens with its hint shown. A new skill starts at level 1 (placement is M4).
- * The only place that knows the rule or the table: M4 replaces this service with Elo mastery.
+ * The only place that knows the rule or the table. M4 keeps it for item difficulty; Elo mastery (docs#33) drives
+ * states, reviews, placement and Power-ups (DECISIONS, M4 mastery, answer E).
  */
 @Service
 class SkillLevels {

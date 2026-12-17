@@ -16,6 +16,7 @@ import org.scholarstride.scholarsprout.practice.PracticeApi.Kind;
 import org.scholarstride.scholarsprout.practice.PracticeApi.PracticeSession;
 import org.scholarstride.scholarsprout.practice.PracticeApi.ServedItem;
 import org.scholarstride.scholarsprout.practice.PracticeApi.SessionSummary;
+import org.scholarstride.scholarsprout.mastery.Mastery;
 import org.scholarstride.scholarsprout.points.Points;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -33,7 +34,8 @@ import tools.jackson.databind.json.JsonMapper;
  * Points come from {@link Points} (docs#15), decided once per answer and stored with it.
  * A Daily Mix (docs#16) takes turns between its skills and is complete once {@code item_count} items are answered;
  * the answer that completes it writes the Daily Mix bonus. Each item's skill is kept with it (current_skill_code),
- * so levels, guardrails and grading follow the item's own skill.
+ * so levels, guardrails and grading follow the item's own skill. Each new answer also updates the child's Elo mastery
+ * for the skill and the item's atom ({@link Mastery}, docs#33) in the same transaction; a retried answer does not.
  */
 @Service
 class PracticeService {
@@ -76,15 +78,17 @@ class PracticeService {
     private final SkillLevels levels;
     private final Points points;
     private final DailyMix mix;
+    private final Mastery mastery;
 
     PracticeService(JdbcClient jdbc, JsonMapper json, PracticeItems items, SkillLevels levels, Points points,
-                    DailyMix mix) {
+                    DailyMix mix, Mastery mastery) {
         this.jdbc = jdbc;
         this.json = json;
         this.items = items;
         this.levels = levels;
         this.points = points;
         this.mix = mix;
+        this.mastery = mastery;
     }
 
     @Transactional
@@ -186,6 +190,8 @@ class PracticeService {
             .update();
         points.record(childSub, sessionId, req.attemptId(), award);
         levels.record(childSub, skill, grade.correct());
+        mastery.record(childSub, skill, item.atom(), ref.difficulty(), grade.correct(), row.currentHintUsed(),
+            durationMs);
         jdbc.sql("""
                 UPDATE learner.practice_session SET current_slot = NULL, current_item = NULL, current_skill_code = NULL,
                   current_served_at = NULL, current_hint_used = FALSE WHERE id = ?

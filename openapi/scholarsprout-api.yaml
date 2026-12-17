@@ -45,6 +45,29 @@ paths:
           description: Missing, expired or wrong-audience token
         "403":
           description: Caller is not a STUDENT
+  /me/mastery:
+    get:
+      operationId: getMyMastery
+      summary: The signed-in child's mastery per skill, and per atom on practised skills (STUDENT only)
+      description: |
+        Computed on the server from graded answers only (Elo rating against item difficulty, shown on 0-100;
+        DECISIONS, M4 mastery). Lists every playable skill at or below the child's grade, plus any other skill
+        the child has answered. Atoms (a fact as shown, such as 7x8, or a word) appear only for skills the child
+        has practised. Answers under 2 seconds do not count; answers after a hint count for less.
+      tags: [practice]
+      responses:
+        "200":
+          description: The child's mastery (every skill NEW before any answer)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MasteryOverview"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile for this student yet
   /admin/content-packs/{tag}/import:
     post:
       operationId: importContentPack
@@ -571,6 +594,51 @@ components:
         weeklyCap:
           type: integer
           description: Points that fill the weekly reward bar (1000); money and payout come in M5
+    MasteryOverview:
+      type: object
+      required: [skills]
+      properties:
+        skills:
+          type: array
+          description: Sorted by skill code
+          items:
+            $ref: "#/components/schemas/SkillMastery"
+    MasteryState:
+      type: string
+      enum: [NEW, LEARNING, MASTERED, DUE, RUSTY, RELEARNING]
+      description: |
+        NEW: no counted answer yet. LEARNING: answered, not mastered. MASTERED (80+ held across 2 review
+        intervals), DUE, RUSTY and RELEARNING come with the forgetting model (docs#34); until then only NEW and
+        LEARNING are returned.
+    SkillMastery:
+      type: object
+      required: [skillCode, mastery, state, atoms]
+      properties:
+        skillCode:
+          type: string
+        mastery:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: The chance, in percent, of answering a hardest-level (difficulty 5) item of this skill right
+        state:
+          $ref: "#/components/schemas/MasteryState"
+        atoms:
+          type: array
+          description: Mastery per atom the child has answered on this skill, sorted by atom; empty when none
+          items:
+            $ref: "#/components/schemas/AtomMastery"
+    AtomMastery:
+      type: object
+      required: [atom, mastery]
+      properties:
+        atom:
+          type: string
+          description: The fact as shown (7x8; 8x7 is its own atom) or the word
+        mastery:
+          type: integer
+          minimum: 0
+          maximum: 100
     SkillCatalog:
       type: object
       required: [grade, skills]
