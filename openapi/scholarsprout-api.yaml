@@ -335,6 +335,14 @@ paths:
       description: |
         kind SKILL (the default): one skill the child may see (grade at or below theirs) that has a generator or
         static items in the active content pack. The session is open-ended. The response carries the first item.
+        When another skill of the child is Due, one hidden check (docs#35) slips into the session: its fourth item
+        is from that skill (foundations first), served like any other item and earning review points.
+
+        Daily Mix v2 (docs#35): about 30% of the Mix is reviews when any skill needs one. A Rusty or Relearning
+        skill gets a refresher block first (3 items, the first with its hint shown); then Due skills, foundations
+        first (skills most others depend on), spread through the Mix. The rest (new or in progress; enrichment's
+        20% falls back to these until enrichment content exists) takes turns between the skills below, leaving out
+        skills that are Mastered, Due, Rusty or Relearning unless none is left. Focus skills still take this share.
 
         kind DAILY_MIX (docs#16): no skillCode. The Mix uses the child's focus skills when an ADMIN set them
         (those still active, in grade and playable; if none of them still is, the default below), otherwise every
@@ -783,7 +791,7 @@ components:
           type: array
           items:
             type: string
-          description: Daily Mix only, the skill codes it mixes
+          description: Daily Mix only, the skill codes that take turns (review and refresher items may come from others)
         itemCount:
           type: integer
           description: Daily Mix only, the answers that complete it
@@ -840,6 +848,14 @@ components:
           description: |
             Present only when the item opens with its hint shown, after two wrong answers in a row (docs#14).
             Its attempt is then recorded as hint used. Absent otherwise; the child can still ask for the hint.
+        role:
+          type: string
+          enum: [PRACTICE, REVIEW, REFRESHER, POWER_UP]
+          description: |
+            Why the server served this item (docs#35). PRACTICE: new or in progress. REVIEW: a skill due for review
+            (4 points right first try). REFRESHER: a Rusty skill's refresher block; its first item opens with the
+            hint (4 points first try). POWER_UP: a Power-up step (docs#37). A hidden check is shown as PRACTICE.
+            Never names a grade.
     ServedOption:
       type: object
       required: [id, text]

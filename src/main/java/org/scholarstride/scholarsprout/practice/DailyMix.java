@@ -1,11 +1,18 @@
 package org.scholarstride.scholarsprout.practice;
 
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 
+import org.scholarstride.scholarsprout.mastery.Forgetting;
+import org.scholarstride.scholarsprout.mastery.Mastery;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -13,11 +20,19 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Daily Mix v1 (docs#16): which skills a child's Mix uses, how many items complete it, and the ADMIN focus skills.
+ * Daily Mix (v1 docs#16, v2 docs#35): which skills a child's Mix uses, how many items complete it, which slots are
+ * reviews, and the ADMIN focus skills.
  * <ul>
- *   <li>Skills: the child's focus skills when an ADMIN set them (those still active, in grade and playable),
- *       otherwise every active, playable skill at or below the child's grade (DECISIONS, M3 practice). Sorted by
- *       code. The 50/30/20 new/review/challenge mix waits for M4 reviews.</li>
+ *   <li>New or in progress (50%, plus enrichment's 20% until enrichment content exists; DECISIONS, M4 mastery):
+ *       the child's focus skills when an ADMIN set them (those still active, in grade and playable), otherwise
+ *       every active, playable skill at or below the child's grade that is not Mastered, Due, Rusty or
+ *       Relearning (all of them when none is left). Sorted by code; they take turns.</li>
+ *   <li>Reviews (30%, {@value #REVIEW_SHARE_PERCENT}% of the items, when any skill needs one): a Rusty (or
+ *       Relearning) skill gets a refresher block first, {@value #REFRESHER_ITEMS} items in a row, the first with
+ *       its hint shown (until worked examples exist); then Due skills fill the rest of the share, foundations first
+ *       (most dependent skills, then code), spread through the Mix.</li>
+ *   <li>A skill session gets one hidden check: slot {@value #HIDDEN_CHECK_SLOT} serves the child's most
+ *       foundational Due skill, shown like any other item.</li>
  *   <li>Length, counted in items: {@value #JUNIOR_ITEMS} for Grades 0–3 (Junior, about 10 minutes) and
  *       {@value #EXPLORER_ITEMS} for Grade 4 and up (Explorer, about 15–20 minutes); fewer only when the skills
  *       hold fewer items than that (static-only skills).</li>
@@ -29,28 +44,103 @@ class DailyMix {
     static final int JUNIOR_ITEMS = 15;
     static final int EXPLORER_ITEMS = 30;
     static final int JUNIOR_MAX_GRADE = 3;
+    static final int REVIEW_SHARE_PERCENT = 30;
+    static final int REFRESHER_ITEMS = 3;
+    static final int HIDDEN_CHECK_SLOT = 3;
 
-    /** A Mix about to start: its skills in serving order and its length. */
-    record Plan(List<String> skills, int itemCount) {
+    /** A Mix about to start: its turn-taking skills in serving order, its length and its planned slots. */
+    record Plan(List<String> skills, int itemCount, List<String> slotPlan) {
     }
 
     private final JdbcClient jdbc;
     private final PracticeItems items;
+    private final Mastery mastery;
 
-    DailyMix(JdbcClient jdbc, PracticeItems items) {
+    DailyMix(JdbcClient jdbc, PracticeItems items, Mastery mastery) {
         this.jdbc = jdbc;
         this.items = items;
+        this.mastery = mastery;
     }
 
     /** The plan for a new Mix, or empty when the child has no playable skill at all. */
     Optional<Plan> plan(String childSub, int grade) {
         List<String> inGrade = items.playableAmong(skillsUpTo(grade));
-        List<String> focus = focusSkills(childSub).stream().filter(inGrade::contains).toList();
-        List<String> skills = focus.isEmpty() ? inGrade : focus;
-        if (skills.isEmpty()) {
+        if (inGrade.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new Plan(skills, itemCount(grade, skills)));
+        Map<String, Forgetting.State> states = states(childSub);
+        inGrade.forEach(c -> states.putIfAbsent(c, Forgetting.State.NEW));
+        List<String> focus = focusSkills(childSub).stream().filter(inGrade::contains).toList();
+        List<String> open = inGrade.stream().filter(c -> !REVIEWED.contains(states.get(c))
+            && states.get(c) != Forgetting.State.MASTERED).toList();
+        List<String> skills = !focus.isEmpty() ? focus : open.isEmpty() ? inGrade : open;
+        List<String> rusty = foundationsFirst(inGrade.stream().filter(c -> states.get(c) == Forgetting.State.RUSTY
+            || states.get(c) == Forgetting.State.RELEARNING).toList());
+        List<String> due = foundationsFirst(inGrade.stream().filter(c -> states.get(c) == Forgetting.State.DUE)
+            .toList());
+
+        int itemCount = itemCount(grade, skills);
+        List<String> plan = new ArrayList<>(Collections.nCopies(itemCount, SlotPlan.TURN));
+        int reviews = rusty.isEmpty() && due.isEmpty() ? 0
+            : Math.max(1, Math.round(itemCount * REVIEW_SHARE_PERCENT / 100f));
+        int pos = 0;
+        for (String skill : rusty) {
+            if (pos + REFRESHER_ITEMS > Math.max(reviews, REFRESHER_ITEMS) || pos + REFRESHER_ITEMS > itemCount) {
+                break;
+            }
+            for (int i = 0; i < REFRESHER_ITEMS; i++) {
+                plan.set(pos++, new SlotPlan.Planned(SlotPlan.Role.REFRESHER, skill, i == 0).encode());
+            }
+        }
+        int left = reviews - pos;
+        if (left > 0 && !due.isEmpty()) {
+            int room = itemCount - pos;
+            for (int k = 0; k < left && k < room; k++) {
+                int at = pos + (int) ((k + 0.5) * room / left);
+                plan.set(Math.min(itemCount - 1, at),
+                    new SlotPlan.Planned(SlotPlan.Role.REVIEW, due.get(k % due.size()), false).encode());
+            }
+        }
+        boolean anyPlanned = plan.stream().anyMatch(e -> !e.isEmpty());
+        return Optional.of(new Plan(skills, itemCount, anyPlanned ? List.copyOf(plan) : null));
+    }
+
+    /**
+     * The hidden check for a new skill session (docs#35): slot {@value #HIDDEN_CHECK_SLOT} serves the most
+     * foundational Due skill other than the one practised, or null when none is due.
+     */
+    List<String> hiddenCheck(String childSub, int grade, String skillCode) {
+        Map<String, Forgetting.State> states = states(childSub);
+        List<String> due = foundationsFirst(items.playableAmong(skillsUpTo(grade)).stream()
+            .filter(c -> !c.equals(skillCode) && states.get(c) == Forgetting.State.DUE).toList());
+        if (due.isEmpty()) {
+            return null;
+        }
+        List<String> plan = new ArrayList<>(Collections.nCopies(HIDDEN_CHECK_SLOT + 1, SlotPlan.TURN));
+        plan.set(HIDDEN_CHECK_SLOT, new SlotPlan.Planned(SlotPlan.Role.HIDDEN_CHECK, due.getFirst(), false).encode());
+        return List.copyOf(plan);
+    }
+
+    private static final Set<Forgetting.State> REVIEWED = Set.of(Forgetting.State.DUE, Forgetting.State.RUSTY,
+        Forgetting.State.RELEARNING);
+
+    private Map<String, Forgetting.State> states(String childSub) {
+        Instant now = mastery.now();
+        Map<String, Forgetting.State> states = new HashMap<>();
+        mastery.skills(childSub).forEach(r -> states.put(r.skillCode(), r.state(now)));
+        return states;
+    }
+
+    /** Skills with the most dependent skills first (foundations), then by code. */
+    private List<String> foundationsFirst(List<String> codes) {
+        if (codes.isEmpty()) {
+            return codes;
+        }
+        Map<String, Long> dependents = new HashMap<>();
+        jdbc.sql("SELECT prerequisite_code, count(*) AS n FROM content.skill_prerequisite GROUP BY prerequisite_code")
+            .query((rs, i) -> dependents.put(rs.getString(1), rs.getLong(2))).list();
+        return codes.stream().sorted(Comparator.comparingLong((String c) -> -dependents.getOrDefault(c, 0L))
+            .thenComparing(Comparator.naturalOrder())).toList();
     }
 
     static int lengthFor(int grade) {

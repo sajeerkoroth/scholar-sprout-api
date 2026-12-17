@@ -16,7 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Points v1 (docs#15), from the design doc's points table and guardrails. The only place that knows the rules.
  * <ul>
- *   <li>Correct without the hint: 3. Correct after the hint (asked for, or shown when the item opened): 1. Wrong: 0.</li>
+ *   <li>Correct without the hint: 3, or 4 on a review item (a due review, a Rusty refresher or a hidden check; docs#35).
+ *       Correct after the hint (asked for, or shown when the item opened): 1. Wrong: 0.</li>
  *   <li>An answer under 2 seconds (server-timed) earns 0.</li>
  *   <li>After 3 wrong answers in a row on a skill (hinted ones count), that skill's answers earn 0 until the child
  *       uses the hint on one; that answer earns as usual. Kept per child and skill in learner.points_guard, across
@@ -34,12 +35,13 @@ public class Points {
     public static final int DAILY_CAP = 200;
     public static final int WEEKLY_CAP = 1000;
     static final int FIRST_TRY = 3;
+    static final int REVIEW = 4;
     static final int AFTER_HINT = 1;
     static final int DAILY_MIX = 30;
     static final long MIN_ANSWER_MS = 2000;
     static final int WRONG_IN_A_ROW_LOCK = 3;
 
-    public enum Reason { ITEM_FIRST_TRY, ITEM_AFTER_HINT, DAILY_MIX_COMPLETE }
+    public enum Reason { ITEM_FIRST_TRY, ITEM_AFTER_HINT, ITEM_REVIEW, DAILY_MIX_COMPLETE }
 
     /** A decided award for one answer; {@code points} may be 0, and then nothing is written. */
     public record Award(Reason reason, int points) {
@@ -64,11 +66,21 @@ public class Points {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Award forAnswer(String childSub, String skillCode, boolean correct, boolean hintUsed, long durationMs) {
+        return forAnswer(childSub, skillCode, correct, hintUsed, durationMs, false);
+    }
+
+    /** As {@link #forAnswer(String, String, boolean, boolean, long)}; a review item earns 4 first try. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Award forAnswer(String childSub, String skillCode, boolean correct, boolean hintUsed, long durationMs,
+                           boolean review) {
         boolean locked = guard(childSub, skillCode, correct, hintUsed);
         if (!correct || durationMs < MIN_ANSWER_MS || locked) {
             return Award.NONE;
         }
-        return hintUsed ? new Award(Reason.ITEM_AFTER_HINT, capped(childSub, AFTER_HINT))
+        if (hintUsed) {
+            return new Award(Reason.ITEM_AFTER_HINT, capped(childSub, AFTER_HINT));
+        }
+        return review ? new Award(Reason.ITEM_REVIEW, capped(childSub, REVIEW))
             : new Award(Reason.ITEM_FIRST_TRY, capped(childSub, FIRST_TRY));
     }
 

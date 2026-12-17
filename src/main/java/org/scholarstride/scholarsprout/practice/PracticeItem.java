@@ -34,10 +34,15 @@ record PracticeItem(ItemRef ref, String type, String skillCode, int difficulty, 
 
     /** What the child sees: no correct flags, answers or error tags; the hint only when it opens shown. */
     PracticeApi.ServedItem served(int slot, boolean showHint) {
+        return served(slot, showHint, SlotPlan.Role.PRACTICE);
+    }
+
+    /** As {@link #served(int, boolean)}, with the role the child is shown (docs#35). */
+    PracticeApi.ServedItem served(int slot, boolean showHint, SlotPlan.Role role) {
         List<PracticeApi.ServedOption> options = "MCQ".equals(type)
             ? choices.stream().map(c -> new PracticeApi.ServedOption(c.id(), c.text())).toList()
             : null;
         return new PracticeApi.ServedItem(slot, type, skillCode, difficulty, new PracticeApi.Stem(stemText, media),
-            speak, options, null, showHint ? hint : null);
+            speak, options, null, showHint ? hint : null, role.name());
     }
 }
