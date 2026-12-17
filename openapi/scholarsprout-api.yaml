@@ -52,8 +52,9 @@ paths:
       description: |
         Computed on the server from graded answers only (Elo rating against item difficulty, shown on 0-100;
         DECISIONS, M4 mastery). Lists every playable skill at or below the child's grade, plus any other skill
-        the child has answered. Atoms (a fact as shown, such as 7x8, or a word) appear only for skills the child
-        has practised. Answers under 2 seconds do not count; answers after a hint count for less.
+        the child has answered. Atoms appear only for maths skills the child has practised (a fact as shown,
+        such as 7x8); English atoms are the answer words, so they stay on the server. Answers under 2 seconds
+        do not count; answers after a hint count for less.
       tags: [practice]
       responses:
         "200":
@@ -620,12 +621,16 @@ components:
           type: integer
           minimum: 0
           maximum: 100
-          description: The chance, in percent, of answering a hardest-level (difficulty 5) item of this skill right
+          description: |
+            The chance, in percent, of answering a hardest-level (difficulty 5) item of this skill right. A NEW
+            skill shows the starting value (24).
         state:
           $ref: "#/components/schemas/MasteryState"
         atoms:
           type: array
-          description: Mastery per atom the child has answered on this skill, sorted by atom; empty when none
+          description: |
+            Mastery per atom the child has answered on this skill, sorted by atom. Maths only; always empty for
+            English skills (the atom is the answer word) and for skills not practised.
           items:
             $ref: "#/components/schemas/AtomMastery"
     AtomMastery:
@@ -634,7 +639,7 @@ components:
       properties:
         atom:
           type: string
-          description: The fact as shown (7x8; 8x7 is its own atom) or the word
+          description: The fact as shown (7x8; 8x7 is its own atom)
         mastery:
           type: integer
           minimum: 0

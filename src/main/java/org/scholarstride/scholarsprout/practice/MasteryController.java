@@ -21,6 +21,8 @@ import org.springframework.web.server.ResponseStatusException;
  * STUDENT only (SecurityConfig). Contract: getMyMastery (docs#33). Every playable skill up to the child's grade,
  * plus any other skill they have answered; atoms only for practised skills. Until the forgetting model (docs#34)
  * a skill is NEW before its first counted answer and LEARNING after it.
+ * Atoms are listed for maths skills only: a maths atom names the fact (7x8), never its answer, but an English
+ * atom is the word, which is the answer to a dictation or spelling item, so it never leaves the server.
  */
 @RestController
 @RequestMapping("/api/v1")
@@ -64,6 +66,9 @@ class MasteryController {
         mastery.skills(childSub).forEach(r -> rated.put(r.skillCode(), r));
         Map<String, List<AtomMastery>> atoms = new TreeMap<>();
         for (Mastery.Rating a : mastery.atoms(childSub)) {
+            if (!showsAtoms(a.skillCode())) {
+                continue;
+            }
             atoms.computeIfAbsent(a.skillCode(), k -> new ArrayList<>()).add(new AtomMastery(a.atom(), a.display()));
         }
 
@@ -76,5 +81,10 @@ class MasteryController {
                 practised ? MasteryState.LEARNING : MasteryState.NEW, atoms.getOrDefault(code, List.of()));
         }).toList();
         return new MasteryOverview(skills);
+    }
+
+    /** Whether a skill's atoms may be shown to the child: maths facts only (the code's subject letter is M). */
+    static boolean showsAtoms(String skillCode) {
+        return skillCode.startsWith("M.");
     }
 }

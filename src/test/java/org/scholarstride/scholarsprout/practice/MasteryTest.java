@@ -220,6 +220,18 @@ class MasteryTest {
     }
 
     @Test
+    void englishAtomsAreTheAnswerWordsSoTheyAreNeverShown() throws Exception {
+        jdbc.sql("""
+                INSERT INTO learner.atom_mastery (child_sub, skill_code, atom, attempts, last_practised_at)
+                VALUES (?, 'E.SPELL.AI_AY', 'rain', 1, now()), (?, ?, '7x8', 1, now())
+                """).params(KID, KID, MUL).update();
+        String body = mastery(KID);
+        assertThat(body).doesNotContain("rain").contains("7x8");
+        assertThat(MasteryController.showsAtoms("E.PHON.VOWELTEAMS")).isFalse();
+        assertThat(MasteryController.showsAtoms(FACTS34)).isTrue();
+    }
+
+    @Test
     void wrongAnswersLowerMastery() throws Exception {
         String session = start();
         for (int i = 0; i < 3; i++) {
