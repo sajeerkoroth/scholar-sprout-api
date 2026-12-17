@@ -238,6 +238,24 @@ class GeneratorSelfTest {
         }
     }
 
+    /**
+     * Same vectors as RULE_VECTORS in the content repo's test/pack.test.mjs, which checks word lists before release.
+     * Change both together, or a list the content check accepts can be one this generator rejects.
+     */
+    @Test
+    void vowelTeamRuleMatchesContentRepo() {
+        for (String w : List.of("rain", "day", "seed", "leaf", "boat", "snow", "moon", "window", "tree")) {
+            assertThat(VowelTeamWordGenerator.follows(w)).as(w).isTrue();
+        }
+        for (String w : List.of("plai", "rayn", "cat", "boatee", "teeoo", "Moon", "ai")) {
+            assertThat(VowelTeamWordGenerator.follows(w)).as(w).isFalse();
+        }
+        assertThat(VowelTeamWordGenerator.misspellings("seed")).containsOnlyKeys("sead", "sede", "sed");
+        assertThat(VowelTeamWordGenerator.misspellings("snow")).containsOnlyKeys("snoa", "snoe", "sno");
+        assertThat(VowelTeamWordGenerator.misspellings("rain")).containsOnlyKeys("rayn", "rane", "ran");
+        assertThat(VowelTeamWordGenerator.misspellings("tree")).hasSizeLessThan(3);
+    }
+
     @Test
     void vowelTeamMisspellings() {
         GeneratedItem item = new VowelTeamWordGenerator(TEAM_WORDS)

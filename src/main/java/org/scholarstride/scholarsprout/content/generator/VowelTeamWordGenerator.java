@@ -50,7 +50,11 @@ public final class VowelTeamWordGenerator implements ItemGenerator {
         }
     }
 
-    /** The content repo's {@code vowel_teams} rule: lowercase, exactly one team; ai inside the word, ay at the end. */
+    /**
+     * The content repo's {@code vowel_teams} rule: lowercase, exactly one team; ai inside the word, ay at the end.
+     * Mirrored in its {@code tools/checks.mjs}; both suites pin it with the same vectors
+     * ({@code GeneratorSelfTest.vowelTeamRuleMatchesContentRepo} and the content repo's {@code test/pack.test.mjs}).
+     */
     public static boolean follows(String w) {
         if (!w.matches("[a-z]+")) {
             return false;
