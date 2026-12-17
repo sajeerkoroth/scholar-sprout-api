@@ -1,12 +1,16 @@
 package org.scholarstride.scholarsprout.practice;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import org.scholarstride.scholarsprout.mastery.EloRule;
+import org.scholarstride.scholarsprout.mastery.Forgetting;
 import org.scholarstride.scholarsprout.mastery.Mastery;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -19,8 +23,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * STUDENT only (SecurityConfig). Contract: getMyMastery (docs#33). Every playable skill up to the child's grade,
- * plus any other skill they have answered; atoms only for practised skills. Until the forgetting model (docs#34)
- * a skill is NEW before its first counted answer and LEARNING after it.
+ * plus any other skill they have answered; atoms only for practised skills. States and the next review date come
+ * from the forgetting model (docs#34) on the server clock.
  * Atoms are listed for maths skills only: a maths atom names the fact (7x8), never its answer, but an English
  * atom is the word, which is the answer to a dictation or spelling item, so it never leaves the server.
  */
@@ -28,15 +32,14 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1")
 class MasteryController {
 
-    /** Matches {@code MasteryState} in the OpenAPI contract. */
-    enum MasteryState { NEW, LEARNING, MASTERED, DUE, RUSTY, RELEARNING }
-
     /** Matches {@code AtomMastery}. */
     record AtomMastery(String atom, int mastery) {
     }
 
     /** Matches {@code SkillMastery}. */
-    record SkillMastery(String skillCode, int mastery, MasteryState state, List<AtomMastery> atoms) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record SkillMastery(String skillCode, int mastery, Forgetting.State state, Instant nextReviewAt,
+                        List<AtomMastery> atoms) {
     }
 
     /** Matches {@code MasteryOverview}. */
@@ -72,13 +75,17 @@ class MasteryController {
             atoms.computeIfAbsent(a.skillCode(), k -> new ArrayList<>()).add(new AtomMastery(a.atom(), a.display()));
         }
 
+        Instant now = mastery.now();
         TreeSet<String> codes = new TreeSet<>(items.playableAmong(inGrade));
         codes.addAll(rated.keySet());
         List<SkillMastery> skills = codes.stream().map(code -> {
             Mastery.Rating r = rated.get(code);
-            boolean practised = r != null && r.attempts() > 0;
-            return new SkillMastery(code, r == null ? EloRule.display(EloRule.START) : r.display(),
-                practised ? MasteryState.LEARNING : MasteryState.NEW, atoms.getOrDefault(code, List.of()));
+            if (r == null || r.attempts() == 0) {
+                return new SkillMastery(code, r == null ? EloRule.display(EloRule.START) : r.display(),
+                    Forgetting.State.NEW, null, atoms.getOrDefault(code, List.of()));
+            }
+            return new SkillMastery(code, r.display(), r.state(now), r.memory().dueAt(),
+                atoms.getOrDefault(code, List.of()));
         }).toList();
         return new MasteryOverview(skills);
     }

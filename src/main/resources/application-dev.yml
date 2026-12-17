@@ -21,3 +21,8 @@ scholarsprout:
 logging:
   level:
     org.springframework.security: INFO
+
+# Dev only (docs#34): run the server clock ahead to see skills turn Due and Rusty, e.g.
+# SCHOLARSPROUT_DEV_CLOCK_OFFSET=P10D ./mvnw spring-boot:run. Never set in production (the prod clock ignores it).
+scholarsprout.dev:
+  clock-offset: ${SCHOLARSPROUT_DEV_CLOCK_OFFSET:PT0S}

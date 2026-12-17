@@ -608,9 +608,10 @@ components:
       type: string
       enum: [NEW, LEARNING, MASTERED, DUE, RUSTY, RELEARNING]
       description: |
-        NEW: no counted answer yet. LEARNING: answered, not mastered. MASTERED (80+ held across 2 review
-        intervals), DUE, RUSTY and RELEARNING come with the forgetting model (docs#34); until then only NEW and
-        LEARNING are returned.
+        Computed on the server from server time (docs#34). NEW: no counted answer yet. LEARNING: answered, not
+        mastered. MASTERED: mastery 80+ held across 2 passed reviews. DUE: once mastered, the next review date has
+        passed (recall chance under 50%). RUSTY: a review was failed; the next answers are a refresher.
+        RELEARNING: a Rusty skill failed its review again.
     SkillMastery:
       type: object
       required: [skillCode, mastery, state, atoms]
@@ -626,6 +627,12 @@ components:
             skill shows the starting value (24).
         state:
           $ref: "#/components/schemas/MasteryState"
+        nextReviewAt:
+          type: string
+          format: date-time
+          description: |
+            When the skill is next due for review: last practised + half-life, the moment its recall chance
+            (2^(-days since last practised / half-life)) falls to 50%. Absent for a NEW skill.
         atoms:
           type: array
           description: |
