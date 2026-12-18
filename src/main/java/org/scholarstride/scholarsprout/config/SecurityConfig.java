@@ -26,8 +26,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
  * The API is a stateless OAuth2 resource server. Tokens come from Keycloak:
- * the {@code scholarsprout-dev} realm in development, {@code scholarsprout} in production.
- * Each environment trusts only its own realm (issuer) and the {@code scholarsprout-api} audience.
+ * the {@code scholarsprout-dev} realm in development and, for the pilot (docs#45), in production too.
+ * Each environment trusts only its configured realm (issuer) and the {@code scholarsprout-api} audience.
  */
 @Configuration
 public class SecurityConfig {

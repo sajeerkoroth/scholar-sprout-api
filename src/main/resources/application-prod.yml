@@ -12,7 +12,8 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: https://auth.scholarstride.org/realms/scholarsprout
+          # Pilot (docs#45): the dev realm. Set SCHOLARSPROUT_ISSUER_URI in .env to switch realms without a rebuild.
+          issuer-uri: ${SCHOLARSPROUT_ISSUER_URI:https://auth.scholarstride.org/realms/scholarsprout-dev}
 
 scholarsprout:
   security:
