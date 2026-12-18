@@ -2,6 +2,8 @@ package org.scholarstride.scholarsprout.config;
 
 import java.util.List;
 
+import jakarta.servlet.DispatcherType;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -40,6 +42,9 @@ public class SecurityConfig {
             .cors(Customizer.withDefaults())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
+                // The container forwards errors (e.g. a 404 from a controller) to /error; without this,
+                // denyAll below turns every error status into 403 (docs#47). Direct requests to /error stay denied.
+                .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
                 .requestMatchers("/openapi/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/media/*").permitAll()
