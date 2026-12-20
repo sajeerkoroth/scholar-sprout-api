@@ -18,7 +18,7 @@ class DiagramController {
     record DiagramSample(Kind kind, Diagram diagram) {
     }
 
-    enum Kind { FRACTION_STRIP, SHADED_SHAPE, NUMBER_LINE, BLOCK_STACK, BALANCE }
+    enum Kind { FRACTION_STRIP, SHADED_SHAPE, NUMBER_LINE, BLOCK_STACK, BALANCE, CLOCK }
 
     static final List<DiagramSample> SAMPLES = List.of(
         new DiagramSample(Kind.FRACTION_STRIP, Diagrams.fractionStrip(4, 1)),
@@ -32,6 +32,8 @@ class DiagramController {
         new DiagramSample(Kind.BLOCK_STACK, Diagrams.blockStack(List.of(5), null)),
         new DiagramSample(Kind.BALANCE, Diagrams.balance("3 kg", "?", Diagrams.Tilt.LEVEL)),
         new DiagramSample(Kind.BALANCE, Diagrams.balance("apple", "2 cubes", Diagrams.Tilt.LEFT_DOWN)),
+        new DiagramSample(Kind.CLOCK, Diagrams.clock(3)),
+        new DiagramSample(Kind.CLOCK, Diagrams.clock(11)),
         // The longest labels allowed, to check they still fit at phone width.
         new DiagramSample(Kind.BLOCK_STACK, Diagrams.blockStack(List.of(3, 7, 2),
             List.of("Monday", "Saturday", "Tuesday"))),

@@ -34,7 +34,8 @@ public class GeneratorRegistry {
     /** Exam Prep chapter-skill generators (docs#59), one per skill. */
     static final List<ChapterGenerator> CHAPTER_GENERATORS = List.of(new PlaceValue100Generator(),
         new Compare100Generator(), new OrdinalGenerator(), new SkipCountGenerator(), new MentalJumpGenerator(),
-        new TwoDigitAddSubGenerator(), new MissingNumberGenerator(), new AddSubStoryGenerator(), new MoneyGenerator());
+        new TwoDigitAddSubGenerator(), new MissingNumberGenerator(), new AddSubStoryGenerator(), new MoneyGenerator(),
+        new MulDivConceptGenerator(), new TimeGenerator(), new MeasureGenerator());
     private static final Map<String, ItemGenerator> BY_SKILL = bySkill(CHAPTER_GENERATORS);
 
     GeneratorRegistry(JdbcClient jdbc, JsonMapper json) {

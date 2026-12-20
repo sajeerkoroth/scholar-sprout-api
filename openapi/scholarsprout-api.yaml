@@ -901,7 +901,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [FRACTION_STRIP, SHADED_SHAPE, NUMBER_LINE, BLOCK_STACK, BALANCE]
+          enum: [FRACTION_STRIP, SHADED_SHAPE, NUMBER_LINE, BLOCK_STACK, BALANCE, CLOCK]
         diagram:
           $ref: "#/components/schemas/Diagram"
     MediaRef:
