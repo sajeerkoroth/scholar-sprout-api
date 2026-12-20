@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.scholarstride.scholarsprout.content.generator.GeneratorRegistry;
 import org.scholarstride.scholarsprout.mastery.EloRule;
 import org.scholarstride.scholarsprout.mastery.Forgetting;
 import org.scholarstride.scholarsprout.mastery.Mastery;
@@ -297,12 +298,10 @@ class PowerUps {
     private void activate(UUID id, String skillCode, String root, List<String> focus, List<String> chain,
                           List<String> tried) {
         String title = title(skillCode);
-        boolean showAtoms = !focus.isEmpty() && MasteryController.showsAtoms(skillCode);
-        String child = showAtoms
-            ? "Power-up: let's make " + String.join(", ", focus).replace('x', '×') + " super strong!"
-            : "Power-up: a few warm-up steps to make " + title + " stronger.";
+        String child = childText(skillCode, title, focus);
+        List<String> parentAtoms = parentAtoms(skillCode, focus);
         String parent = !focus.isEmpty()
-            ? "Mixing up " + String.join(", ", focus) + " in " + title + "; a Power-up is practising them."
+            ? "Mixing up " + String.join(", ", parentAtoms) + " in " + title + "; a Power-up is practising them."
             : root.equals(skillCode) ? "Struggling with " + title + "; a Power-up is practising it."
             : "A gap in " + title(root) + " is behind the trouble with " + title + "; a Power-up is fixing it first.";
         jdbc.sql("""
@@ -311,6 +310,24 @@ class PowerUps {
                   step_answers = 0, step_correct = 0, tried = ?::text[], child_text = ?, parent_text = ?
                 WHERE id = ?
                 """).params(root, array(focus), array(chain), array(tried), child, parent, id).update();
+    }
+
+    /**
+     * The child's Power-up line: the atoms in words a child can read (7×8, "carrying a ten") when every one of them
+     * may be shown, otherwise a general line about the skill. A chapter atom's code (docs#59) is never shown.
+     */
+    static String childText(String skillCode, String title, List<String> focus) {
+        List<Optional<String>> shown = focus.stream().map(a -> MasteryController.atomWords(skillCode, a)).toList();
+        if (!focus.isEmpty() && shown.stream().allMatch(Optional::isPresent)) {
+            return "Power-up: let's make " + String.join(", ", shown.stream().map(Optional::orElseThrow).toList())
+                + " super strong!";
+        }
+        return "Power-up: a few warm-up steps to make " + title + " stronger.";
+    }
+
+    /** The atoms as the parent reads them: as practised (7x8, a word), or a chapter atom in plain words. */
+    static List<String> parentAtoms(String skillCode, List<String> focus) {
+        return focus.stream().map(a -> GeneratorRegistry.atomLabel(skillCode, a).orElse(a)).toList();
     }
 
     private boolean confirmIfMastered(Row p) {

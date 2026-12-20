@@ -4,11 +4,14 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import org.scholarstride.scholarsprout.content.generator.GeneratorRegistry;
 import org.scholarstride.scholarsprout.mastery.EloRule;
 import org.scholarstride.scholarsprout.mastery.Forgetting;
 import org.scholarstride.scholarsprout.mastery.Mastery;
@@ -25,8 +28,9 @@ import org.springframework.web.server.ResponseStatusException;
  * STUDENT only (SecurityConfig). Contract: getMyMastery (docs#33). Every playable skill up to the child's grade,
  * plus any other skill they have answered; atoms only for practised skills. States and the next review date come
  * from the forgetting model (docs#34) on the server clock.
- * Atoms are listed for maths skills only: a maths atom names the fact (7x8), never its answer, but an English
- * atom is the word, which is the answer to a dictation or spelling item, so it never leaves the server.
+ * Atoms are listed for maths facts only: a maths fact atom (7x8) never names its answer, but an English atom is the
+ * word, which is the answer to a dictation or spelling item, so it never leaves the server. Chapter-skill atoms
+ * (docs#59, such as {@code carry-2d+1d}) are internal codes, so they are not listed either.
  */
 @RestController
 @RequestMapping("/api/v1")
@@ -69,7 +73,7 @@ class MasteryController {
         mastery.skills(childSub).forEach(r -> rated.put(r.skillCode(), r));
         Map<String, List<AtomMastery>> atoms = new TreeMap<>();
         for (Mastery.Rating a : mastery.atoms(childSub)) {
-            if (!showsAtoms(a.skillCode())) {
+            if (!showsAtoms(a.skillCode()) || !FACT.matcher(a.atom()).matches()) {
                 continue;
             }
             atoms.computeIfAbsent(a.skillCode(), k -> new ArrayList<>()).add(new AtomMastery(a.atom(), a.display()));
@@ -90,8 +94,25 @@ class MasteryController {
         return new MasteryOverview(skills);
     }
 
+    /** A fact as shown, such as 7x8: the only atoms the contract lists. */
+    static final Pattern FACT = Pattern.compile("\\d{1,3}x\\d{1,3}");
+
     /** Whether a skill's atoms may be shown to the child: maths facts only (the code's subject letter is M). */
     static boolean showsAtoms(String skillCode) {
         return skillCode.startsWith("M.");
+    }
+
+    /**
+     * An atom as a child or parent may read it: a fact with a times sign (7×8), a chapter atom in plain words
+     * (docs#59: "carrying a ten", never the code {@code carry-2d+1d}), or empty when it may not be shown.
+     */
+    static Optional<String> atomWords(String skillCode, String atom) {
+        if (!showsAtoms(skillCode)) {
+            return Optional.empty();
+        }
+        if (FACT.matcher(atom).matches()) {
+            return Optional.of(atom.replace('x', '×'));
+        }
+        return GeneratorRegistry.atomLabel(skillCode, atom);
     }
 }

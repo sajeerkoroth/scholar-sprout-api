@@ -56,9 +56,18 @@ class DailyMixTest {
 
     static final String G2 = "child-g2";
     static final String G5 = "child-g5";
+    /**
+     * Every playable skill up to Grade 2 on content-v0.2.0, in Daily Mix order (by code): ai/ay spelling and the
+     * Grade 2 number-strand chapter skills, generated since docs#59 (M.NUM.ORDINAL is not in that pack).
+     */
+    static final List<String> G2_SKILLS = List.of(PracticeSessionTest.AI_AY, "M.ADD.2D", "M.ADD.2D.CARRY",
+        "M.ADD.MENTAL", "M.ADDSUB.MISSING", "M.ADDSUB.WORD1", "M.MONEY.BILLS", "M.MONEY.COUNT", "M.NUM.COMPARE100",
+        "M.NUM.PV100", "M.NUM.SKIP", "M.SUB.2D", "M.SUB.2D.BORROW");
     /** Every playable skill up to Grade 5 on content-v0.2.0, in Daily Mix order (by code). */
-    static final List<String> G5_SKILLS = List.of(PracticeSessionTest.AI_AY, "M.MUL.FACTS.2-5-10", "M.MUL.FACTS.3-4",
-        PracticeSessionTest.MUL);
+    static final List<String> G5_SKILLS = List.of(PracticeSessionTest.AI_AY, "M.ADD.2D", "M.ADD.2D.CARRY",
+        "M.ADD.MENTAL", "M.ADDSUB.MISSING", "M.ADDSUB.WORD1", "M.MONEY.BILLS", "M.MONEY.COUNT", "M.MUL.FACTS.2-5-10",
+        "M.MUL.FACTS.3-4", PracticeSessionTest.MUL, "M.NUM.COMPARE100", "M.NUM.PV100", "M.NUM.SKIP", "M.SUB.2D",
+        "M.SUB.2D.BORROW");
     /** Wednesday 2026-12-16, 23:50 in Doha. */
     static final Instant LATE_WEDNESDAY = Instant.parse("2026-12-16T20:50:00Z");
     /** Thursday 2026-12-17, 00:05 in Doha: the next Asia/Qatar day, though still Wednesday in UTC. */
@@ -196,13 +205,15 @@ class DailyMixTest {
     // ---- composition --------------------------------------------------------------------------------------
 
     @Test
-    void grade2ChildGetsOnlyAiAyInFifteenItems() throws Exception {
+    void grade2ChildGetsEveryPlayableGrade2SkillInFifteenItems() throws Exception {
         String started = startMix(G2);
-        assertThat((List<String>) JsonPath.read(started, "$.skills")).containsExactly(AI_AY);
+        assertThat((List<String>) JsonPath.read(started, "$.skills")).containsExactlyElementsOf(G2_SKILLS);
         assertThat((Integer) JsonPath.read(started, "$.itemCount")).isEqualTo(DailyMix.JUNIOR_ITEMS);
         assertThat((String) JsonPath.read(started, "$.item.skillCode")).isEqualTo(AI_AY);
         List<String> skills = play(G2, JsonPath.read(started, "$.id"), DailyMix.JUNIOR_ITEMS);
-        assertThat(Set.copyOf(skills)).containsExactly(AI_AY);
+        assertThat(skills.subList(0, G2_SKILLS.size())).containsExactlyElementsOf(G2_SKILLS);
+        assertThat(skills.subList(G2_SKILLS.size(), DailyMix.JUNIOR_ITEMS))
+            .containsExactlyElementsOf(G2_SKILLS.subList(0, DailyMix.JUNIOR_ITEMS - G2_SKILLS.size()));
     }
 
     @Test
@@ -211,9 +222,9 @@ class DailyMixTest {
         String started = startMix(G5);
         assertThat((List<String>) JsonPath.read(started, "$.skills")).containsExactly(G5_SKILLS.toArray(String[]::new));
         assertThat((Integer) JsonPath.read(started, "$.itemCount")).isEqualTo(DailyMix.EXPLORER_ITEMS);
-        List<String> skills = play(G5, JsonPath.read(started, "$.id"), 8);
-        assertThat(skills.subList(0, 4)).containsExactlyElementsOf(G5_SKILLS);
-        assertThat(skills.subList(4, 8)).containsExactlyElementsOf(G5_SKILLS);
+        List<String> skills = play(G5, JsonPath.read(started, "$.id"), G5_SKILLS.size() + 4);
+        assertThat(skills.subList(0, G5_SKILLS.size())).containsExactlyElementsOf(G5_SKILLS);
+        assertThat(skills.subList(G5_SKILLS.size(), G5_SKILLS.size() + 4)).containsExactlyElementsOf(G5_SKILLS.subList(0, 4));
         // Each item's skill keeps its own working level and guardrail rows.
         assertThat(jdbc.sql("SELECT skill_code FROM learner.skill_level WHERE child_sub = ? ORDER BY skill_code")
             .param(G5).query(String.class).list()).containsExactlyElementsOf(G5_SKILLS);

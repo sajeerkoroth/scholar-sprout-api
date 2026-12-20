@@ -1,0 +1,98 @@
+package org.scholarstride.scholarsprout.content.generator;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.SplittableRandom;
+
+import org.scholarstride.scholarsprout.content.diagram.Diagram;
+import org.scholarstride.scholarsprout.content.generator.GeneratedItem.GeneratorRef;
+import org.scholarstride.scholarsprout.content.generator.GeneratedItem.Mcq;
+import org.scholarstride.scholarsprout.content.generator.GeneratedItem.NumberAnswer;
+import org.scholarstride.scholarsprout.content.generator.GeneratedItem.Option;
+
+/**
+ * One question a {@link ChapterGenerator} made, before the difficulty picks its format.
+ * <ul>
+ *   <li>A number question (answer is a whole number): MCQ with 3 options at difficulty 1, MCQ with 4 at 2,
+ *       typed NUMBER from 3.</li>
+ *   <li>A choice question (answer is words, a list or one of the numbers shown): always MCQ, 3 options at
+ *       difficulty 1 and up to 4 from 2.</li>
+ * </ul>
+ */
+record Question(String atom, String stem, String hint, String explanation, Diagram diagram,
+                int answer, Map<Integer, String> mistakes, int specific,
+                String choice, Map<String, String> wrong) {
+
+    static Question number(String atom, String stem, int answer, Mistakes mistakes, String hint, String explanation) {
+        return new Question(atom, stem, hint, explanation, null, answer, mistakes.all(), mistakes.specificCount(),
+            null, Map.of());
+    }
+
+    /** @param wrong wrong options with their error tags, in the order they should be preferred */
+    static Question choice(String atom, String stem, String answer, Map<String, String> wrong, String hint,
+                           String explanation) {
+        Map<String, String> copy = new LinkedHashMap<>(wrong);
+        copy.remove(answer);
+        return new Question(atom, stem, hint, explanation, null, 0, Map.of(), 0, answer, copy);
+    }
+
+    Question withDiagram(Diagram picture) {
+        return new Question(atom, stem, hint, explanation, picture, answer, mistakes, specific, choice, wrong);
+    }
+
+    GeneratedItem toItem(ItemGenerator gen, GenRequest req, SplittableRandom rng) {
+        int d = req.difficulty();
+        GeneratedItem.Body body;
+        String type;
+        if (choice != null) {
+            List<String> pool = new ArrayList<>(wrong.keySet());
+            MulFacts69Generator.shuffle(pool, rng);
+            int count = Math.min(d == 1 ? 3 : 4, 1 + pool.size());
+            if (count < 3) {
+                throw new IllegalStateException(gen.id() + ": " + atom + " has fewer than 2 wrong options");
+            }
+            List<Option> options = new ArrayList<>();
+            options.add(new Option(choice, true, null));
+            for (String w : pool.subList(0, count - 1)) {
+                options.add(new Option(w, false, wrong.get(w)));
+            }
+            MulFacts69Generator.shuffle(options, rng);
+            body = new Mcq(List.copyOf(options));
+            type = "MCQ";
+        } else if (d <= 2) {
+            List<Integer> keys = new ArrayList<>(mistakes.keySet());
+            List<Integer> own = new ArrayList<>(keys.subList(0, specific));
+            List<Integer> fillers = new ArrayList<>(keys.subList(specific, keys.size()));
+            MulFacts69Generator.shuffle(own, rng);
+            MulFacts69Generator.shuffle(fillers, rng);
+            own.addAll(fillers);
+            int count = d == 1 ? 3 : 4;
+            if (own.size() < count - 1) {
+                throw new IllegalStateException(gen.id() + ": " + atom + " has too few wrong answers for " + stem);
+            }
+            List<Option> options = new ArrayList<>();
+            options.add(new Option(Integer.toString(answer), true, null));
+            for (int w : own.subList(0, count - 1)) {
+                options.add(new Option(Integer.toString(w), false, mistakes.get(w)));
+            }
+            MulFacts69Generator.shuffle(options, rng);
+            body = new Mcq(List.copyOf(options));
+            type = "MCQ";
+        } else {
+            Map<String, String> tags = new LinkedHashMap<>();
+            mistakes.forEach((w, tag) -> tags.put(Integer.toString(w), tag));
+            body = new NumberAnswer(answer, Map.copyOf(tags));
+            type = "NUMBER";
+        }
+        return new GeneratedItem(type, req.skill(), d, stem, "tts:" + spoken(stem), body, hint, explanation,
+            new GeneratorRef(gen.id(), gen.version(), req.seed(), req.params()), atom, diagram);
+    }
+
+    /** The stem as it is read aloud: signs as words. */
+    static String spoken(String stem) {
+        return stem.replace(" + ", " plus ").replace(" − ", " minus ").replace(" = ?", " equals what?")
+            .replaceAll("₹(\\d+)", "$1 rupees");
+    }
+}
