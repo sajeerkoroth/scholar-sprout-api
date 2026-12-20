@@ -591,6 +591,9 @@ paths:
     post:
       operationId: finishSession
       summary: End the session (STUDENT only, own sessions only); finishing again returns the same summary
+      description: |
+        A PLACEMENT session cannot be finished while its placement is still IN_PROGRESS (docs#55): stopping is a
+        pause, the session stays ACTIVE and POST /placement resumes it. Once the placement is DONE it can be finished.
       tags: [practice]
       parameters:
         - $ref: "#/components/parameters/SessionId"
@@ -607,6 +610,8 @@ paths:
           description: Caller is not a STUDENT
         "404":
           description: No such session for this child
+        "409":
+          description: A PLACEMENT session whose placement is still IN_PROGRESS; resume it with POST /placement
 components:
   parameters:
     SessionId:
