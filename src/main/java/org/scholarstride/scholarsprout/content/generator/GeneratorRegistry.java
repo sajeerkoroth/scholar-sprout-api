@@ -1,5 +1,6 @@
 package org.scholarstride.scholarsprout.content.generator;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,6 +31,12 @@ public class GeneratorRegistry {
     private final ItemGenerator mulFacts = new MulFacts69Generator();
     private final Map<String, Optional<ItemGenerator>> cache = new ConcurrentHashMap<>();
 
+    /** Exam Prep chapter-skill generators (docs#59), one per skill. */
+    static final List<ChapterGenerator> CHAPTER_GENERATORS = List.of(new PlaceValue100Generator(),
+        new Compare100Generator(), new OrdinalGenerator(), new SkipCountGenerator(), new MentalJumpGenerator(),
+        new TwoDigitAddSubGenerator(), new MissingNumberGenerator(), new AddSubStoryGenerator(), new MoneyGenerator());
+    private static final Map<String, ItemGenerator> BY_SKILL = bySkill(CHAPTER_GENERATORS);
+
     GeneratorRegistry(JdbcClient jdbc, JsonMapper json) {
         this.jdbc = jdbc;
         this.json = json;
@@ -45,6 +52,10 @@ public class GeneratorRegistry {
         if (TimesTablesGenerator.FACTS_2_5_10.skills().contains(skill)) {
             return Optional.of(TimesTablesGenerator.FACTS_2_5_10);
         }
+        ItemGenerator chapter = BY_SKILL.get(skill);
+        if (chapter != null) {
+            return Optional.of(chapter);
+        }
         if (AiAyWordGenerator.SKILL.equals(skill)) {
             return cache.computeIfAbsent(skill, s -> wordGenerator(s, "ai_ay", AiAyWordGenerator::new));
         }
@@ -52,6 +63,26 @@ public class GeneratorRegistry {
             return cache.computeIfAbsent(skill, s -> wordGenerator(s, "vowel_teams", VowelTeamWordGenerator::new));
         }
         return Optional.empty();
+    }
+
+    /**
+     * A chapter-skill atom in plain words (docs#59), such as {@code carrying a ten} for {@code carry-2d+1d}, or empty
+     * when the skill's generator does not label its atoms (times-table facts and words are shown as they are).
+     */
+    public static Optional<String> atomLabel(String skill, String atom) {
+        return BY_SKILL.get(skill) instanceof ChapterGenerator g ? Optional.ofNullable(g.label(atom)) : Optional.empty();
+    }
+
+    private static Map<String, ItemGenerator> bySkill(List<? extends ItemGenerator> generators) {
+        Map<String, ItemGenerator> map = new HashMap<>();
+        for (ItemGenerator g : generators) {
+            for (String skill : g.skills()) {
+                if (map.put(skill, g) != null) {
+                    throw new IllegalStateException("two generators serve " + skill);
+                }
+            }
+        }
+        return Map.copyOf(map);
     }
 
     /**
