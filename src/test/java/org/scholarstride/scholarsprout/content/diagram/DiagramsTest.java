@@ -40,6 +40,9 @@ class DiagramsTest {
         for (Tilt t : Tilt.values()) {
             all.add(Diagrams.balance("10 kg", "?", t));
         }
+        for (int h = 1; h <= 12; h++) {
+            all.add(Diagrams.clock(h));
+        }
         DiagramController.SAMPLES.forEach(s -> all.add(s.diagram()));
         return all.stream();
     }
@@ -71,6 +74,17 @@ class DiagramsTest {
             .isEqualTo("2 stacks of blocks, from left to right: 4 blocks (A) and 1 block (B).");
         assertThat(Diagrams.balance("3 kg", "?", Tilt.RIGHT_DOWN).alt())
             .isEqualTo("A balance with 3 kg on the left pan and ? on the right pan. The right side is lower.");
+        assertThat(Diagrams.clock(4).alt()).isEqualTo("A clock face with the numbers 1 to 12. The short hour hand "
+            + "points to 4 and the long minute hand points to 12.");
+    }
+
+    @Test
+    void clockHandsPointWhereTheAltTextSays() {
+        // Hour hand: 40 long from the centre (120, 120); at 3 o'clock it points right, at 6 straight down.
+        assertThat(Diagrams.clock(3).svg()).contains("x1=\"120\" y1=\"120\" x2=\"160\" y2=\"120\"");
+        assertThat(Diagrams.clock(6).svg()).contains("x1=\"120\" y1=\"120\" x2=\"120\" y2=\"160\"");
+        // Minute hand always at 12, stopping below the number.
+        assertThat(Diagrams.clock(9).svg()).contains("x1=\"120\" y1=\"120\" x2=\"120\" y2=\"58\"");
     }
 
     @Test
@@ -174,6 +188,8 @@ class DiagramsTest {
         assertThatThrownBy(() -> Diagrams.balance("x onload=1", "x", Tilt.LEVEL))
             .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> Diagrams.balance(" ", "x", Tilt.LEVEL)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.clock(0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.clock(13)).isInstanceOf(IllegalArgumentException.class);
     }
 
     /** The same samples the media repo's checker refuses (scholar-sprout-media/tools/checks.mjs). */

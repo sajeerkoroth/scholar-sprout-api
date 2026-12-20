@@ -92,7 +92,7 @@ record Question(String atom, String stem, String hint, String explanation, Diagr
 
     /** The stem as it is read aloud: signs as words. */
     static String spoken(String stem) {
-        return stem.replace(" + ", " plus ").replace(" − ", " minus ").replace(" = ?", " equals what?")
+        return stem.replace(" + ", " plus ").replace(" − ", " minus ").replace(" × ", " times ").replace(" = ?", " equals what?")
             .replaceAll("₹(\\d+)", "$1 rupees");
     }
 }
