@@ -9,8 +9,8 @@ import org.scholarstride.scholarsprout.content.diagram.Svg.Anchor;
 import org.scholarstride.scholarsprout.content.diagram.Svg.Fill;
 
 /**
- * Builders for the diagrams generators draw (docs#61): fraction strips, shaded shapes, number lines, block stacks and
- * balances. Each returns a {@link Diagram} with alt text describing exactly what the picture shows, so a child using a
+ * Builders for the diagrams generators draw (docs#61): fraction strips, shaded shapes, number lines, block stacks,
+ * balances and o'clock clock faces. Each returns a {@link Diagram} with alt text describing exactly what the picture shows, so a child using a
  * screen reader gets the same information; a generator must not rely on a picture to hide what its alt text says.
  * Sizes are in viewBox units; every diagram scales to the screen width. Bad arguments throw
  * {@link IllegalArgumentException}.
@@ -238,6 +238,36 @@ public final class Diagrams {
             case RIGHT_DOWN -> "The right side is lower.";
         };
         String alt = "A balance with " + left + " on the left pan and " + right + " on the right pan. " + lean0;
+        return new Diagram(svg.build(alt), alt);
+    }
+
+    /**
+     * An analogue clock face showing {@code hour} o'clock (1–12): the numbers 1 to 12, a short hour hand pointing at
+     * the hour and a long minute hand pointing at 12. O'clock only, as the Grade 2 chapter asks (docs#59).
+     */
+    public static Diagram clock(int hour) {
+        if (hour < 1 || hour > 12) {
+            throw new IllegalArgumentException("an o'clock time has an hour from 1 to 12, not " + hour);
+        }
+        double c = 120;
+        double r = 100;
+        Svg svg = new Svg(240, 240);
+        svg.circle(c, c, r, Fill.PAPER);
+        for (int i = 1; i <= 12; i++) {
+            double a = i / 12.0 * 2 * Math.PI;
+            svg.line(c + (r - 10) * Math.sin(a), c - (r - 10) * Math.cos(a), c + r * Math.sin(a),
+                c - r * Math.cos(a), 2);
+            // Numbers sit on a smaller circle; +7 drops the baseline so a 20-unit number looks centred.
+            svg.text(c + (r - 26) * Math.sin(a), c - (r - 26) * Math.cos(a) + 7, Integer.toString(i), 20,
+                Anchor.MIDDLE);
+        }
+        double h = hour / 12.0 * 2 * Math.PI;
+        // The minute hand stops just below the 12 so the number stays readable; the hour hand is clearly shorter.
+        svg.line(c, c, c + 40 * Math.sin(h), c - 40 * Math.cos(h), 8);
+        svg.line(c, c, c, c - 62, 4);
+        svg.circle(c, c, 6, Fill.INK);
+        String alt = "A clock face with the numbers 1 to 12. The short hour hand points to " + hour
+            + " and the long minute hand points to 12.";
         return new Diagram(svg.build(alt), alt);
     }
 

@@ -62,16 +62,19 @@ class DailyMixTest {
     static final String G3 = "child-g3";
     /**
      * Every playable skill up to Grade 2 on content-v0.2.0, in Daily Mix order (by code): ai/ay spelling and the
-     * Grade 2 number-strand chapter skills, generated since docs#59 (M.NUM.ORDINAL is not in that pack).
+     * Grade 2 chapter skills generated since docs#59 (M.NUM.ORDINAL, M.TIME.DURATION, M.MEAS.NONSTD and
+     * M.MEAS.CAPNONSTD are not in that pack). More than a Junior Mix has items.
      */
     static final List<String> G2_SKILLS = List.of(PracticeSessionTest.AI_AY, "M.ADD.2D", "M.ADD.2D.CARRY",
-        "M.ADD.MENTAL", "M.ADDSUB.MISSING", "M.ADDSUB.WORD1", "M.MONEY.BILLS", "M.MONEY.COUNT", "M.NUM.COMPARE100",
-        "M.NUM.PV100", "M.NUM.SKIP", "M.SUB.2D", "M.SUB.2D.BORROW");
+        "M.ADD.MENTAL", "M.ADDSUB.MISSING", "M.ADDSUB.WORD1", "M.DIV.CONCEPT", "M.MEAS.COMPARE", "M.MONEY.BILLS",
+        "M.MONEY.COUNT", "M.MUL.CONCEPT", "M.NUM.COMPARE100", "M.NUM.PV100", "M.NUM.SKIP", "M.SUB.2D",
+        "M.SUB.2D.BORROW", "M.TIME.CALENDAR", "M.TIME.HOUR");
     /** Every playable skill up to Grade 5 on content-v0.2.0, in Daily Mix order (by code). */
     static final List<String> G5_SKILLS = List.of(PracticeSessionTest.AI_AY, "M.ADD.2D", "M.ADD.2D.CARRY",
-        "M.ADD.MENTAL", "M.ADDSUB.MISSING", "M.ADDSUB.WORD1", "M.MONEY.BILLS", "M.MONEY.COUNT", "M.MUL.FACTS.2-5-10",
-        "M.MUL.FACTS.3-4", PracticeSessionTest.MUL, "M.NUM.COMPARE100", "M.NUM.PV100", "M.NUM.SKIP", "M.SUB.2D",
-        "M.SUB.2D.BORROW");
+        "M.ADD.MENTAL", "M.ADDSUB.MISSING", "M.ADDSUB.WORD1", "M.DIV.CONCEPT", "M.MEAS.COMPARE", "M.MONEY.BILLS",
+        "M.MONEY.COUNT", "M.MUL.CONCEPT", "M.MUL.FACTS.2-5-10", "M.MUL.FACTS.3-4", PracticeSessionTest.MUL,
+        "M.NUM.COMPARE100", "M.NUM.PV100", "M.NUM.SKIP", "M.SUB.2D", "M.SUB.2D.BORROW", "M.TIME.CALENDAR",
+        "M.TIME.HOUR");
     /** Wednesday 2026-12-16, 23:50 in Doha. */
     static final Instant LATE_WEDNESDAY = Instant.parse("2026-12-16T20:50:00Z");
     /** Thursday 2026-12-17, 00:05 in Doha: the next Asia/Qatar day, though still Wednesday in UTC. */
@@ -215,13 +218,14 @@ class DailyMixTest {
     // ---- composition --------------------------------------------------------------------------------------
 
     @Test
-    void grade2ChildGetsEveryPlayableGrade2SkillInFifteenItems() throws Exception {
+    void grade2ChildGetsPlayableGrade2SkillsTakingTurnsInFifteenItems() throws Exception {
         String started = startMix(G2);
         List<String> order = today(G2_SKILLS);
         assertThat((List<String>) JsonPath.read(started, "$.skills")).containsExactlyElementsOf(order);
         assertThat((Integer) JsonPath.read(started, "$.itemCount")).isEqualTo(DailyMix.JUNIOR_ITEMS);
         assertThat((String) JsonPath.read(started, "$.item.skillCode")).isEqualTo(order.getFirst());
         List<String> skills = play(G2, JsonPath.read(started, "$.id"), DailyMix.JUNIOR_ITEMS);
+        // Turns go in today's rotated order and wrap round when the list is shorter than the Mix.
         assertThat(skills).containsExactlyElementsOf(IntStream.range(0, DailyMix.JUNIOR_ITEMS)
             .mapToObj(i -> order.get(i % order.size())).toList());
     }
