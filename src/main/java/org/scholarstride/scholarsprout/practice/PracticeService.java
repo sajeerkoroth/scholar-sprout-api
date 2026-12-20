@@ -274,6 +274,11 @@ class PracticeService {
     public SessionSummary finish(String childSub, UUID sessionId) {
         SessionRow row = lock(childSub, sessionId);
         if (ACTIVE.equals(row.status())) {
+            // docs#55: a placement in progress is paused, never finished; POST /placement resumes this session.
+            if (row.isPlacement() && placement.forSession(sessionId).filter(p -> !p.done()).isPresent()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Placement is still in progress; resume it with POST /placement");
+            }
             jdbc.sql("""
                     UPDATE learner.practice_session SET status = 'FINISHED', finished_at = now(), current_slot = NULL,
                       current_item = NULL, current_skill_code = NULL, current_served_at = NULL,

@@ -34,6 +34,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -109,27 +110,40 @@ class PlacementTest {
     List<String> playOut(String sub, String session, Predicate<String> right) throws Exception {
         List<String> skills = new ArrayList<>();
         for (int i = 0; i < 40; i++) {
-            MvcResult next = mvc.perform(get("/api/v1/sessions/" + session + "/next").with(child(sub))).andReturn();
-            if (next.getResponse().getStatus() == 204) {
+            String skill = answerOne(sub, session, right);
+            if (skill == null) {
                 return skills;
             }
-            int slot = JsonPath.read(next.getResponse().getContentAsString(), "$.slot");
-            jdbc.sql("UPDATE learner.practice_session SET current_served_at = now() - interval '4 seconds' WHERE id = ?::uuid")
-                .param(session).update();
-            Map<String, Object> row = jdbc.sql("""
-                    SELECT current_item::text AS item, current_skill_code FROM learner.practice_session WHERE id = ?::uuid
-                    """).param(session).query().singleRow();
-            String skill = (String) row.get("current_skill_code");
-            PracticeItem item = items.build(json.readValue((String) row.get("item"), ItemRef.class), skill);
-            assertThat(item.difficulty()).isEqualTo(Placement.ITEM_DIFFICULTY);
             skills.add(skill);
-            mvc.perform(post("/api/v1/sessions/" + session + "/attempts").with(child(sub))
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(json.writeValueAsString(Map.of("attemptId", UUID.randomUUID().toString(), "slot", slot,
-                        "response", right.test(skill) ? rightResponse(item) : knownWrong(item).getKey()))))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.pointsAwarded").value(0));
         }
         throw new AssertionError("placement did not finish in 40 items");
+    }
+
+    /** Takes and answers the next placement item; returns its skill, or null when there is no next item. */
+    String answerOne(String sub, String session, Predicate<String> right) throws Exception {
+        MvcResult next = mvc.perform(get("/api/v1/sessions/" + session + "/next").with(child(sub))).andReturn();
+        if (next.getResponse().getStatus() == 204) {
+            return null;
+        }
+        int slot = JsonPath.read(next.getResponse().getContentAsString(), "$.slot");
+        jdbc.sql("UPDATE learner.practice_session SET current_served_at = now() - interval '4 seconds' WHERE id = ?::uuid")
+            .param(session).update();
+        Map<String, Object> row = jdbc.sql("""
+                SELECT current_item::text AS item, current_skill_code FROM learner.practice_session WHERE id = ?::uuid
+                """).param(session).query().singleRow();
+        String skill = (String) row.get("current_skill_code");
+        PracticeItem item = items.build(json.readValue((String) row.get("item"), ItemRef.class), skill);
+        assertThat(item.difficulty()).isEqualTo(Placement.ITEM_DIFFICULTY);
+        mvc.perform(post("/api/v1/sessions/" + session + "/attempts").with(child(sub))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("attemptId", UUID.randomUUID().toString(), "slot", slot,
+                    "response", right.test(skill) ? rightResponse(item) : knownWrong(item).getKey()))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.pointsAwarded").value(0));
+        return skill;
+    }
+
+    ResultActions finish(String sub, String session) throws Exception {
+        return mvc.perform(post("/api/v1/sessions/" + session + "/finish").with(child(sub)));
     }
 
     Map<String, Object> placementRow(String sub, String subject) {
@@ -213,6 +227,50 @@ class PlacementTest {
         assertThat(started(G5, "MATHS")).isNotEqualTo(first);
         mvc.perform(delete("/api/v1/admin/children/nobody/placement/MATHS").with(as("admin-1", "ADMIN")))
             .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void finishingMidPlacementIsRefusedAndThePlacementCanStillBeCompleted() throws Exception {
+        String session = started(G5, "MATHS");
+        // Refused before any answer and after one: the session stays ACTIVE, the placement IN_PROGRESS.
+        finish(G5, session).andExpect(status().isConflict());
+        assertThat(answerOne(G5, session, s -> true)).isNotNull();
+        finish(G5, session).andExpect(status().isConflict());
+        assertThat(jdbc.sql("SELECT status FROM learner.practice_session WHERE id = ?::uuid").param(session)
+            .query(String.class).single()).isEqualTo("ACTIVE");
+        assertThat(placementRow(G5, "MATHS")).containsEntry("status", "IN_PROGRESS");
+
+        // Resuming gives the same session, and the child can complete it.
+        assertThat(started(G5, "MATHS")).isEqualTo(session);
+        assertThat(playOut(G5, session, s -> true)).hasSize(Placement.PASS - 1);
+        assertThat(placementRow(G5, "MATHS")).containsEntry("status", "DONE")
+            .containsEntry("placed_skill", "M.MUL.FACTS.6-9");
+        mvc.perform(get("/api/v1/me/placement").with(child(G5)))
+            .andExpect(jsonPath("$.subjects[?(@.subject == 'MATHS')].status").value("DONE"));
+
+        // Once DONE, finishing works as before, and again returns the same summary.
+        finish(G5, session).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("FINISHED"))
+            .andExpect(jsonPath("$.attempts").value(Placement.PASS));
+        finish(G5, session).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("FINISHED"));
+    }
+
+    @Test
+    void anAdminResetClearsAStuckPlacement() throws Exception {
+        // The stuck state the guard now prevents (docs#55): session FINISHED, placement still IN_PROGRESS.
+        String session = started(G5, "MATHS");
+        answerOne(G5, session, s -> true);
+        jdbc.sql("UPDATE learner.practice_session SET status = 'FINISHED', finished_at = now() WHERE id = ?::uuid")
+            .param(session).update();
+        assertThat(placementRow(G5, "MATHS")).containsEntry("status", "IN_PROGRESS");
+
+        mvc.perform(delete("/api/v1/admin/children/" + G5 + "/placement/MATHS").with(as("admin-1", "ADMIN")))
+            .andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/me/placement").with(child(G5)))
+            .andExpect(jsonPath("$.subjects[?(@.subject == 'MATHS')].status").value("NOT_STARTED"));
+        String fresh = started(G5, "MATHS");
+        assertThat(fresh).isNotEqualTo(session);
+        playOut(G5, fresh, s -> true);
+        assertThat(placementRow(G5, "MATHS")).containsEntry("status", "DONE");
     }
 
     @Test
