@@ -1014,7 +1014,7 @@ components:
           type: array
           items:
             type: string
-          description: Daily Mix only, the skill codes that take turns (review and refresher items may come from others)
+          description: Daily Mix only, the skill codes that take turns, in serving order; the first changes each Asia/Qatar day so every skill gets turns (review and refresher items may come from others)
         itemCount:
           type: integer
           description: Daily Mix only, the answers that complete it

@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +29,7 @@ import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.scholarstride.scholarsprout.content.pack.ContentPackImporter;
+import org.scholarstride.scholarsprout.points.Points;
 import org.scholarstride.scholarsprout.practice.PointsTest.MovableClock;
 import org.scholarstride.scholarsprout.support.PostgresTestcontainer;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,6 +59,7 @@ class DailyMixTest {
 
     static final String G2 = "child-g2";
     static final String G5 = "child-g5";
+    static final String G3 = "child-g3";
     /**
      * Every playable skill up to Grade 2 on content-v0.2.0, in Daily Mix order (by code): ai/ay spelling and the
      * Grade 2 chapter skills generated since docs#59 (M.NUM.ORDINAL, M.TIME.DURATION, M.MEAS.NONSTD and
@@ -125,6 +128,11 @@ class DailyMixTest {
 
     // ---- helpers ------------------------------------------------------------------------------------------
 
+    /** The turn-taking order on the test clock's Asia/Qatar day (docs#76). */
+    List<String> today(List<String> skills) {
+        return DailyMix.rotatedForDay(skills, LocalDate.ofInstant(clock.now, Points.ZONE));
+    }
+
     ResultActions startMixAs(String sub, String body) throws Exception {
         return mvc.perform(post("/api/v1/sessions").with(child(sub)).contentType(MediaType.APPLICATION_JSON)
             .content(body));
@@ -136,7 +144,8 @@ class DailyMixTest {
             .andExpect(jsonPath("$.kind").value("DAILY_MIX"))
             .andExpect(jsonPath("$.skillCode").doesNotExist())
             .andReturn().getResponse().getContentAsString();
-        assertNoAnswers(body);
+        // A skill answered wrong twice in a row before opens with its hint shown (docs#14); that is no answer.
+        assertNoAnswers(body.replaceAll("\"hint\":\"[^\"]*\"", ""));
         return body;
     }
 
@@ -211,29 +220,84 @@ class DailyMixTest {
     @Test
     void grade2ChildGetsPlayableGrade2SkillsTakingTurnsInFifteenItems() throws Exception {
         String started = startMix(G2);
-        assertThat((List<String>) JsonPath.read(started, "$.skills")).containsExactlyElementsOf(G2_SKILLS);
+        List<String> order = today(G2_SKILLS);
+        assertThat((List<String>) JsonPath.read(started, "$.skills")).containsExactlyElementsOf(order);
         assertThat((Integer) JsonPath.read(started, "$.itemCount")).isEqualTo(DailyMix.JUNIOR_ITEMS);
-        assertThat((String) JsonPath.read(started, "$.item.skillCode")).isEqualTo(AI_AY);
+        assertThat((String) JsonPath.read(started, "$.item.skillCode")).isEqualTo(order.getFirst());
         List<String> skills = play(G2, JsonPath.read(started, "$.id"), DailyMix.JUNIOR_ITEMS);
-        // Turns go in code order and start again from the first skill if the list is shorter than the Mix.
+        // Turns go in today's rotated order and wrap round when the list is shorter than the Mix.
         assertThat(skills).containsExactlyElementsOf(IntStream.range(0, DailyMix.JUNIOR_ITEMS)
-            .mapToObj(i -> G2_SKILLS.get(i % G2_SKILLS.size())).toList());
+            .mapToObj(i -> order.get(i % order.size())).toList());
     }
 
     @Test
     void grade5ChildGetsEveryPlayableSkillTakingTurnsInThirtyItems() throws Exception {
         // The times-table prerequisites (docs#32) are generated, so they are playable on any pack (Grade 3 skills).
         String started = startMix(G5);
-        assertThat((List<String>) JsonPath.read(started, "$.skills")).containsExactly(G5_SKILLS.toArray(String[]::new));
+        List<String> order = today(G5_SKILLS);
+        assertThat((List<String>) JsonPath.read(started, "$.skills")).containsExactlyElementsOf(order);
         assertThat((Integer) JsonPath.read(started, "$.itemCount")).isEqualTo(DailyMix.EXPLORER_ITEMS);
         List<String> skills = play(G5, JsonPath.read(started, "$.id"), G5_SKILLS.size() + 4);
-        assertThat(skills.subList(0, G5_SKILLS.size())).containsExactlyElementsOf(G5_SKILLS);
-        assertThat(skills.subList(G5_SKILLS.size(), G5_SKILLS.size() + 4)).containsExactlyElementsOf(G5_SKILLS.subList(0, 4));
+        assertThat(skills.subList(0, G5_SKILLS.size())).containsExactlyElementsOf(order);
+        assertThat(skills.subList(G5_SKILLS.size(), G5_SKILLS.size() + 4)).containsExactlyElementsOf(order.subList(0, 4));
         // Each item's skill keeps its own working level and guardrail rows.
         assertThat(jdbc.sql("SELECT skill_code FROM learner.skill_level WHERE child_sub = ? ORDER BY skill_code")
             .param(G5).query(String.class).list()).containsExactlyElementsOf(G5_SKILLS);
         assertThat(jdbc.sql("SELECT DISTINCT skill_code FROM learner.attempt ORDER BY skill_code")
             .query(String.class).list()).containsExactlyElementsOf(G5_SKILLS);
+    }
+
+    @Test
+    void theTurnsStartOneSkillFurtherEachAsiaQatarDay() {
+        List<String> abc = List.of("A", "B", "C");
+        LocalDate day = LocalDate.of(2026, 12, 18); // epoch day 20805, 20805 mod 3 = 0
+        assertThat(DailyMix.rotatedForDay(abc, day)).containsExactly("A", "B", "C");
+        assertThat(DailyMix.rotatedForDay(abc, day.plusDays(1))).containsExactly("B", "C", "A");
+        assertThat(DailyMix.rotatedForDay(abc, day.plusDays(2))).containsExactly("C", "A", "B");
+        assertThat(DailyMix.rotatedForDay(abc, day.plusDays(3))).containsExactly("A", "B", "C");
+        assertThat(DailyMix.rotatedForDay(List.of("A"), day.plusDays(1))).containsExactly("A");
+        assertThat(DailyMix.rotatedForDay(List.of(), day)).isEmpty();
+    }
+
+    @Test
+    void sameDaySameOrderAndTheNextAsiaQatarDayMovesOn() throws Exception {
+        clock.now = LATE_WEDNESDAY;
+        List<String> wednesday = JsonPath.read(startMix(G2), "$.skills");
+        clock.now = LATE_WEDNESDAY.plusSeconds(9 * 60); // 23:59 Doha
+        assertThat((List<String>) JsonPath.read(startMix(G2), "$.skills")).containsExactlyElementsOf(wednesday);
+        clock.now = EARLY_THURSDAY;
+        List<String> thursday = JsonPath.read(startMix(G2), "$.skills");
+        assertThat(thursday.getFirst()).isEqualTo(wednesday.get(1));
+        assertThat(thursday).containsExactlyInAnyOrderElementsOf(wednesday);
+    }
+
+    @Test
+    void everySkillOfAListLongerThanTheMixIsServedOverConsecutiveDays() throws Exception {
+        // docs#76: a Grade 3 child (Junior, 15 items) has more open skills than turns. Sorted from the first skill
+        // every day, the last ones by code would never get a turn while all of them stay open.
+        jdbc.sql("INSERT INTO learner.child_profile (id, child_sub, parent_sub, grade) VALUES "
+            + "(gen_random_uuid(), ?, 'parent-1', 3)").param(G3).update();
+        List<String> open = null;
+        Set<String> served = new java.util.HashSet<>();
+        for (int d = 0; open == null || d <= open.size() - DailyMix.JUNIOR_ITEMS; d++) {
+            clock.now = PointsTest.WEDNESDAY.plus(java.time.Duration.ofDays(d));
+            String started = startMix(G3);
+            List<String> skills = JsonPath.read(started, "$.skills");
+            if (open == null) {
+                open = skills;
+                assertThat(open).hasSizeGreaterThan(DailyMix.JUNIOR_ITEMS);
+            }
+            assertThat(skills).containsExactlyInAnyOrderElementsOf(open);
+            String id = JsonPath.read(started, "$.id");
+            assertThat((Integer) JsonPath.read(started, "$.itemCount")).isEqualTo(DailyMix.JUNIOR_ITEMS);
+            List<String> played = play(G3, id, DailyMix.JUNIOR_ITEMS);
+            finish(G3, id);
+            if (d == 0) {
+                assertThat(Set.copyOf(played)).hasSize(DailyMix.JUNIOR_ITEMS); // someone missed out on day one
+            }
+            served.addAll(played);
+        }
+        assertThat(served).containsExactlyInAnyOrderElementsOf(open);
     }
 
     @Test
@@ -275,7 +339,7 @@ class DailyMixTest {
         assertThat(Set.copyOf(play(G5, JsonPath.read(started, "$.id"), 6))).containsExactly(MUL);
 
         setFocus(G5, "{\"skillCodes\":[]}").andExpect(status().isOk()).andExpect(jsonPath("$.skillCodes").isEmpty());
-        assertThat((List<String>) JsonPath.read(startMix(G5), "$.skills")).containsExactlyElementsOf(G5_SKILLS);
+        assertThat((List<String>) JsonPath.read(startMix(G5), "$.skills")).containsExactlyElementsOf(today(G5_SKILLS));
     }
 
     @Test
