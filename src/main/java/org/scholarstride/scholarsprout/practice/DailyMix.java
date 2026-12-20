@@ -1,6 +1,7 @@
 package org.scholarstride.scholarsprout.practice;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -13,6 +14,7 @@ import java.util.TreeSet;
 
 import org.scholarstride.scholarsprout.mastery.Forgetting;
 import org.scholarstride.scholarsprout.mastery.Mastery;
+import org.scholarstride.scholarsprout.points.Points;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -26,7 +28,9 @@ import org.springframework.web.server.ResponseStatusException;
  *   <li>New or in progress (50%, plus enrichment's 20% until enrichment content exists; DECISIONS, M4 mastery):
  *       the child's focus skills when an ADMIN set them (those still active, in grade and playable), otherwise
  *       every active, playable skill at or below the child's grade that is not Mastered, Due, Rusty or
- *       Relearning (all of them when none is left). Sorted by code; they take turns.</li>
+ *       Relearning (all of them when none is left). Sorted by code, then rotated to start at a different skill
+ *       each Asia/Qatar day (docs#76), so a list longer than the Mix still gives every skill turns; they take
+ *       turns.</li>
  *   <li>Reviews (30%, {@value #REVIEW_SHARE_PERCENT}% of the items, when any skill needs one): a Rusty (or
  *       Relearning) skill gets a refresher block first, {@value #REFRESHER_ITEMS} items in a row, the first with
  *       its hint shown (until worked examples exist); then Due skills fill the rest of the share, foundations first
@@ -79,7 +83,8 @@ class DailyMix {
         List<String> focus = focusSkills(childSub).stream().filter(inGrade::contains).toList();
         List<String> open = inGrade.stream().filter(c -> !REVIEWED.contains(states.get(c))
             && states.get(c) != Forgetting.State.MASTERED).toList();
-        List<String> skills = !focus.isEmpty() ? focus : open.isEmpty() ? inGrade : open;
+        List<String> skills = rotatedForDay(!focus.isEmpty() ? focus : open.isEmpty() ? inGrade : open,
+            LocalDate.ofInstant(mastery.now(), Points.ZONE));
         List<String> rusty = foundationsFirst(inGrade.stream().filter(c -> states.get(c) == Forgetting.State.RUSTY
             || states.get(c) == Forgetting.State.RELEARNING).toList());
         List<String> due = foundationsFirst(inGrade.stream().filter(c -> states.get(c) == Forgetting.State.DUE)
@@ -139,6 +144,20 @@ class DailyMix {
         List<String> plan = new ArrayList<>(Collections.nCopies(HIDDEN_CHECK_SLOT + 1, SlotPlan.TURN));
         plan.set(HIDDEN_CHECK_SLOT, new SlotPlan.Planned(SlotPlan.Role.HIDDEN_CHECK, due.getFirst(), false).encode());
         return List.copyOf(plan);
+    }
+
+    /**
+     * The turn-taking skills starting at index (day number mod size) and wrapping round (docs#76): the same list on
+     * the same Asia/Qatar day, one skill further along the next day, so every skill comes first within size days.
+     */
+    static List<String> rotatedForDay(List<String> skills, LocalDate day) {
+        if (skills.size() < 2) {
+            return skills;
+        }
+        int start = (int) Math.floorMod(day.toEpochDay(), (long) skills.size());
+        List<String> rotated = new ArrayList<>(skills.subList(start, skills.size()));
+        rotated.addAll(skills.subList(0, start));
+        return List.copyOf(rotated);
     }
 
     private static final Set<Forgetting.State> REVIEWED = Set.of(Forgetting.State.DUE, Forgetting.State.RUSTY,
