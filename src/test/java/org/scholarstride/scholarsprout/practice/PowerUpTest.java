@@ -236,8 +236,9 @@ class PowerUpTest {
                 VALUES (?, ?, 1100, 20, now(), 1.0, TRUE, TRUE)
                 """).params(KID, MUL).update();
         String session = start("{\"skillCode\":\"" + MUL + "\"}");
-        for (int i = 0; i < 3; i++) {
-            answer(session, null, p -> false);
+        // A distinct fact per miss: a repeated one would be a weak atom (WEAK_ATOM_ATTEMPTS), skipping the probe.
+        for (int b = 1; b <= 3; b++) {
+            answer(session, "6x" + b, p -> false);
         }
         assertThat(powerUp()).containsEntry("trigger", "RELEARNING").containsEntry("status", "PROBING");
     }
