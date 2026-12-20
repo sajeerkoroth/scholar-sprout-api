@@ -186,7 +186,7 @@ class PracticeItems {
             }
         }
         return new PracticeItem(ref, item.type(), skill, item.difficulty(), item.stem(), null, speak, choices,
-            number, word, false, tags, item.hint(), item.explanation(), item.atom());
+            number, word, false, tags, item.hint(), item.explanation(), item.atom(), item.diagram());
     }
 
     private PracticeItem buildStatic(ItemRef ref) {

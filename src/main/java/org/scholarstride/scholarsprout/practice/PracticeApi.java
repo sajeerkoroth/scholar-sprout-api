@@ -4,6 +4,8 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import org.scholarstride.scholarsprout.content.diagram.Diagram;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import jakarta.validation.constraints.Min;
@@ -46,7 +48,7 @@ final class PracticeApi {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Stem(String text, MediaRef media) {
+    record Stem(String text, MediaRef media, Diagram diagram) {
     }
 
     record MediaRef(String url, String alt, String mime) {

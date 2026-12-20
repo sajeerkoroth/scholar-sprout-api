@@ -1,0 +1,224 @@
+package org.scholarstride.scholarsprout.content.diagram;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.scholarstride.scholarsprout.content.diagram.Diagrams.Shape;
+import org.scholarstride.scholarsprout.content.diagram.Diagrams.Tilt;
+
+/** Diagrams drawn by code (docs#61): every one passes the media repo's safe-SVG rules and has alt text. */
+class DiagramsTest {
+
+    /** Elements a diagram may contain; anything else means the writer has grown past what was reviewed. */
+    static final List<String> ALLOWED = List.of("svg", "title", "rect", "circle", "path", "polygon", "line", "text");
+
+    /** Every builder over its whole input range, plus the endpoint's samples. */
+    static Stream<Diagram> everyDiagram() {
+        List<Diagram> all = new ArrayList<>();
+        for (int parts = 1; parts <= 12; parts++) {
+            for (int shaded = 0; shaded <= parts; shaded++) {
+                all.add(Diagrams.fractionStrip(parts, shaded));
+                all.add(Diagrams.shadedShape(Shape.CIRCLE, parts, shaded));
+                all.add(Diagrams.shadedShape(Shape.RECTANGLE, parts, shaded));
+            }
+        }
+        all.add(Diagrams.numberLine(0, 20, 1, List.of(0, 20), 10));
+        all.add(Diagrams.numberLine(-5, 5, 2, List.of(), null));
+        all.add(Diagrams.numberLine(0, 1, 12, List.of(5), 11));
+        all.add(Diagrams.blockStack(List.of(10, 0, 10, 1, 2, 3), List.of("a", "bb", "ccc", "1", "22", "333")));
+        all.add(Diagrams.blockStack(List.of(0), null));
+        for (Tilt t : Tilt.values()) {
+            all.add(Diagrams.balance("10 kg", "?", t));
+        }
+        DiagramController.SAMPLES.forEach(s -> all.add(s.diagram()));
+        return all.stream();
+    }
+
+    @ParameterizedTest
+    @MethodSource("everyDiagram")
+    void everyDiagramIsSafeScalableAndDescribed(Diagram d) {
+        assertThat(SafeSvg.problems(d.svg())).isEmpty();
+        assertThat(d.svg()).startsWith("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ");
+        assertThat(d.svg()).doesNotContain("width=\"100%\"").contains("<title>");
+        assertThat(d.alt()).isNotBlank().endsWith(".");
+        Matcher tag = Pattern.compile("<([a-zA-Z][a-zA-Z0-9]*)").matcher(d.svg());
+        while (tag.find()) {
+            assertThat(ALLOWED).as("element in %s", d.alt()).contains(tag.group(1));
+        }
+    }
+
+    @Test
+    void altTextSaysWhatThePictureShows() {
+        assertThat(Diagrams.fractionStrip(4, 1).alt()).isEqualTo("A strip cut into 4 equal parts, with 1 part shaded.");
+        assertThat(Diagrams.shadedShape(Shape.CIRCLE, 4, 3).alt())
+            .isEqualTo("A circle cut into 4 equal parts, with 3 parts shaded.");
+        assertThat(Diagrams.numberLine(0, 2, 4, List.of(3), 6).alt())
+            .isEqualTo("A number line from 0 to 2, with each whole cut into 4 equal steps. A dot is at 3 steps after 0."
+                + " A question mark is at 2 steps after 1.");
+        assertThat(Diagrams.numberLine(0, 10, 1, List.of(7, 3), null).alt())
+            .isEqualTo("A number line from 0 to 10. Dots are at 3 and 7.");
+        assertThat(Diagrams.blockStack(List.of(4, 1), List.of("A", "B")).alt())
+            .isEqualTo("2 stacks of blocks, from left to right: 4 blocks (A) and 1 block (B).");
+        assertThat(Diagrams.balance("3 kg", "?", Tilt.RIGHT_DOWN).alt())
+            .isEqualTo("A balance with 3 kg on the left pan and ? on the right pan. The right side is lower.");
+    }
+
+    @Test
+    void shadedPartsMatchTheArguments() {
+        String strip = Diagrams.fractionStrip(8, 5).svg();
+        assertThat(count(strip, "fill=\"#2a9d8f\"")).isEqualTo(5);
+        assertThat(count(strip, "<rect")).isEqualTo(8);
+        String circle = Diagrams.shadedShape(Shape.CIRCLE, 6, 2).svg();
+        assertThat(count(circle, "<path")).isEqualTo(6);
+        assertThat(count(circle, "fill=\"#2a9d8f\"")).isEqualTo(2);
+        assertThat(count(Diagrams.blockStack(List.of(3, 4), null).svg(), "<rect")).isEqualTo(7);
+    }
+
+    /** The longest labels get room: pans are as wide as their text and inside the picture; stack labels never touch. */
+    @Test
+    void longLabelsFitTheirSpace() {
+        String longest = "W".repeat(Diagrams.MAX_LABEL);
+        double need = Diagrams.textWidth(longest, 18);
+        for (Tilt t : Tilt.values()) {
+            String svg = Diagrams.balance(longest, longest, t).svg();
+            double width = viewBoxWidth(svg);
+            List<double[]> rects = numbers(svg, "<rect x=\"([-0-9.]+)\" y=\"[-0-9.]+\" width=\"([-0-9.]+)\"");
+            assertThat(rects).hasSize(2);
+            for (double[] r : rects) {
+                assertThat(r[1]).isGreaterThanOrEqualTo(need);
+                assertThat(r[0]).isGreaterThanOrEqualTo(0);
+                assertThat(r[0] + r[1]).isLessThanOrEqualTo(width);
+            }
+            // Each pan clears the stand: it is at most 22 wide either side of the centre at pan height.
+            assertThat(rects.get(0)[0] + rects.get(0)[1]).isLessThanOrEqualTo(width / 2 - 22);
+            assertThat(rects.get(1)[0]).isGreaterThanOrEqualTo(width / 2 + 22);
+        }
+        List<String> labels = List.of(longest, longest);
+        String stacks = Diagrams.blockStack(List.of(1, 2), labels).svg();
+        assertThat(viewBoxWidth(stacks)).isLessThanOrEqualTo(Diagrams.MAX_WIDTH);
+        List<double[]> xs = numbers(stacks, "<text x=\"([-0-9.]+)\"");
+        assertThat(xs).hasSize(2);
+        double labelWidth = Diagrams.textWidth(longest, 20);
+        assertThat(xs.get(0)[0] - labelWidth / 2).isGreaterThanOrEqualTo(0);
+        assertThat(xs.get(1)[0] + labelWidth / 2).isLessThanOrEqualTo(viewBoxWidth(stacks));
+        assertThat(xs.get(1)[0] - xs.get(0)[0]).isGreaterThan(labelWidth);
+        // Six stacks with long labels cannot stay readable at phone width, so they are refused.
+        assertThatThrownBy(() -> Diagrams.blockStack(List.of(1, 2, 3, 4, 5, 6),
+            List.of(longest, longest, longest, longest, longest, longest)))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("phone");
+    }
+
+    @Test
+    void wideLettersAreMeasuredWide() {
+        assertThat(Diagrams.textWidth("WWW", 10)).isGreaterThan(Diagrams.textWidth("iii", 10) * 2.5);
+        assertThat(Diagrams.textWidth("", 10)).isZero();
+    }
+
+    private static double viewBoxWidth(String svg) {
+        Matcher m = Pattern.compile("viewBox=\"0 0 ([0-9.]+) ").matcher(svg);
+        assertThat(m.find()).isTrue();
+        return Double.parseDouble(m.group(1));
+    }
+
+    private static List<double[]> numbers(String svg, String regex) {
+        List<double[]> out = new ArrayList<>();
+        Matcher m = Pattern.compile(regex).matcher(svg);
+        while (m.find()) {
+            double[] row = new double[m.groupCount()];
+            for (int g = 0; g < row.length; g++) {
+                row[g] = Double.parseDouble(m.group(g + 1));
+            }
+            out.add(row);
+        }
+        return out;
+    }
+
+    @Test
+    void labelsAreEscaped() {
+        Diagram d = Diagrams.balance("<b>&\"'", "x", Tilt.LEVEL);
+        assertThat(d.svg()).contains("&lt;b&gt;&amp;&quot;&#39;").doesNotContain("<b>");
+        assertThat(SafeSvg.problems(d.svg())).isEmpty();
+    }
+
+    @Test
+    void badArgumentsAreRefused() {
+        assertThatThrownBy(() -> Diagrams.fractionStrip(0, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.fractionStrip(13, 1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.fractionStrip(4, 5)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.shadedShape(Shape.CIRCLE, 3, -1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.numberLine(5, 5, 1, List.of(), null))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.numberLine(0, 21, 1, List.of(), null))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.numberLine(0, 2, 4, List.of(9), null))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.numberLine(0, 2, 4, List.of(), -1))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.blockStack(List.of(11), null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.blockStack(List.of(1, 1, 1, 1, 1, 1, 1), null))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.blockStack(List.of(1, 2), List.of("a")))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.balance("a very long label", "x", Tilt.LEVEL))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.balance("x onload=1", "x", Tilt.LEVEL))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.balance(" ", "x", Tilt.LEVEL)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** The same samples the media repo's checker refuses (scholar-sprout-media/tools/checks.mjs). */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "<svg viewBox=\"0 0 1 1\"><script>alert(1)</script></svg>",
+        "<svg viewBox=\"0 0 1 1\"><foreignObject><div/></foreignObject></svg>",
+        "<svg viewBox=\"0 0 1 1\"><rect onclick=\"x()\"/></svg>",
+        "<!DOCTYPE svg><svg viewBox=\"0 0 1 1\"></svg>",
+        "<svg viewBox=\"0 0 1 1\"><image href=\"https://example.org/x.png\"/></svg>",
+        "<svg viewBox=\"0 0 1 1\"><use xlink:href=\"other.svg#a\"/></svg>",
+        "<svg viewBox=\"0 0 1 1\"><rect style=\"fill:url(https://example.org/p)\"/></svg>",
+        "<svg viewBox=\"0 0 1 1\"><style>@import 'x.css';</style></svg>",
+        "<svg width=\"1\"></svg>",
+        "<div><svg viewBox=\"0 0 1 1\"></svg></div>",
+    })
+    void unsafeSvgIsRefused(String svg) {
+        assertThat(SafeSvg.problems(svg)).isNotEmpty();
+        assertThatThrownBy(() -> new Diagram(svg, "x")).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void localLinksAreAllowedAndSizeIsLimited() {
+        assertThat(SafeSvg.problems("<svg viewBox=\"0 0 1 1\"><use href=\"#a\"/><rect fill=\"url(#g)\"/></svg>")).isEmpty();
+        String big = "<svg viewBox=\"0 0 1 1\">" + "<rect/>".repeat(SafeSvg.MAX_BYTES / 7 + 1) + "</svg>";
+        assertThat(SafeSvg.problems(big)).singleElement().asString().contains("limit");
+    }
+
+    @Test
+    void aDiagramNeedsAltText() {
+        String svg = Diagrams.fractionStrip(2, 1).svg();
+        assertThatThrownBy(() -> new Diagram(svg, " ")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Diagram(svg, null)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void numbersAreWrittenTheSameEverywhere() {
+        assertThat(Svg.num(3)).isEqualTo("3");
+        assertThat(Svg.num(37.5)).isEqualTo("37.5");
+        assertThat(Svg.num(1.0 / 3)).isEqualTo("0.33");
+        assertThat(Svg.num(-0.001)).isEqualTo("0");
+        assertThatThrownBy(() -> Svg.num(Double.NaN)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static int count(String text, String part) {
+        return text.split(Pattern.quote(part), -1).length - 1;
+    }
+}
