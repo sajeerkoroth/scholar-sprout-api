@@ -62,16 +62,19 @@ class DailyMixTest {
     static final String G3 = "child-g3";
     /**
      * Every playable skill up to Grade 2 on content-v0.2.0, in Daily Mix order (by code): ai/ay spelling and the
-     * Grade 2 chapter skills generated since docs#59 (M.NUM.ORDINAL, M.TIME.DURATION, M.MEAS.NONSTD and
-     * M.MEAS.CAPNONSTD are not in that pack). More than a Junior Mix has items.
+     * Grade 2 chapter skills generated since docs#59 (M.NUM.ORDINAL, M.TIME.DURATION, M.MEAS.NONSTD,
+     * M.MEAS.CAPNONSTD and M.GEO.DIRECTIONS are not in that pack). More than a Junior Mix has items.
      */
     static final List<String> G2_SKILLS = List.of(PracticeSessionTest.AI_AY, "M.ADD.2D", "M.ADD.2D.CARRY",
-        "M.ADD.MENTAL", "M.ADDSUB.MISSING", "M.ADDSUB.WORD1", "M.DIV.CONCEPT", "M.MEAS.COMPARE", "M.MONEY.BILLS",
-        "M.MONEY.COUNT", "M.MUL.CONCEPT", "M.NUM.COMPARE100", "M.NUM.PV100", "M.NUM.SKIP", "M.SUB.2D",
-        "M.SUB.2D.BORROW", "M.TIME.CALENDAR", "M.TIME.HOUR");
+        "M.ADD.MENTAL", "M.ADDSUB.MISSING", "M.ADDSUB.WORD1", "M.ALG.GROW", "M.ALG.REPEAT", "M.DATA.PICTO",
+        "M.DATA.SORT", "M.DIV.CONCEPT", "M.GEO.LINES", "M.GEO.SHAPES2D", "M.GEO.SHAPES3D", "M.MEAS.COMPARE",
+        "M.MONEY.BILLS", "M.MONEY.COUNT", "M.MUL.CONCEPT", "M.NUM.COMPARE100", "M.NUM.PV100", "M.NUM.SKIP",
+        "M.SUB.2D", "M.SUB.2D.BORROW", "M.TIME.CALENDAR", "M.TIME.HOUR");
     /** Every playable skill up to Grade 5 on content-v0.2.0, in Daily Mix order (by code). */
     static final List<String> G5_SKILLS = List.of(PracticeSessionTest.AI_AY, "M.ADD.2D", "M.ADD.2D.CARRY",
-        "M.ADD.MENTAL", "M.ADDSUB.MISSING", "M.ADDSUB.WORD1", "M.DIV.CONCEPT", "M.MEAS.COMPARE", "M.MONEY.BILLS",
+        "M.ADD.MENTAL", "M.ADDSUB.MISSING", "M.ADDSUB.WORD1", "M.ALG.GROW", "M.ALG.REPEAT", "M.DATA.PICTO",
+        "M.DATA.SORT", "M.DIV.CONCEPT", "M.GEO.LINES", "M.GEO.SHAPES2D", "M.GEO.SHAPES3D", "M.MEAS.COMPARE",
+        "M.MONEY.BILLS",
         "M.MONEY.COUNT", "M.MUL.CONCEPT", "M.MUL.FACTS.2-5-10", "M.MUL.FACTS.3-4", PracticeSessionTest.MUL,
         "M.NUM.COMPARE100", "M.NUM.PV100", "M.NUM.SKIP", "M.SUB.2D", "M.SUB.2D.BORROW", "M.TIME.CALENDAR",
         "M.TIME.HOUR");
@@ -237,9 +240,13 @@ class DailyMixTest {
         List<String> order = today(G5_SKILLS);
         assertThat((List<String>) JsonPath.read(started, "$.skills")).containsExactlyElementsOf(order);
         assertThat((Integer) JsonPath.read(started, "$.itemCount")).isEqualTo(DailyMix.EXPLORER_ITEMS);
-        List<String> skills = play(G5, JsonPath.read(started, "$.id"), G5_SKILLS.size() + 4);
+        // Fewer skills than items: every skill once in order, then the turns wrap round for the rest of the Mix.
+        int extra = DailyMix.EXPLORER_ITEMS - G5_SKILLS.size();
+        assertThat(extra).isPositive();
+        List<String> skills = play(G5, JsonPath.read(started, "$.id"), DailyMix.EXPLORER_ITEMS);
         assertThat(skills.subList(0, G5_SKILLS.size())).containsExactlyElementsOf(order);
-        assertThat(skills.subList(G5_SKILLS.size(), G5_SKILLS.size() + 4)).containsExactlyElementsOf(order.subList(0, 4));
+        assertThat(skills.subList(G5_SKILLS.size(), DailyMix.EXPLORER_ITEMS)).containsExactlyElementsOf(
+            order.subList(0, extra));
         // Each item's skill keeps its own working level and guardrail rows.
         assertThat(jdbc.sql("SELECT skill_code FROM learner.skill_level WHERE child_sub = ? ORDER BY skill_code")
             .param(G5).query(String.class).list()).containsExactlyElementsOf(G5_SKILLS);
@@ -281,6 +288,10 @@ class DailyMixTest {
         Set<String> served = new java.util.HashSet<>();
         for (int d = 0; open == null || d <= open.size() - DailyMix.JUNIOR_ITEMS; d++) {
             clock.now = PointsTest.WEDNESDAY.plus(java.time.Duration.ofDays(d));
+            // Only the rotation is under test: over this many days, skills played early would come due for
+            // review and leave the turn-taking list, so each day starts with no mastery yet; and every answer is
+            // right, so no Power-up takes a turn.
+            jdbc.sql("DELETE FROM learner.skill_mastery WHERE child_sub = ?").param(G3).update();
             String started = startMix(G3);
             List<String> skills = JsonPath.read(started, "$.skills");
             if (open == null) {
@@ -290,7 +301,7 @@ class DailyMixTest {
             assertThat(skills).containsExactlyInAnyOrderElementsOf(open);
             String id = JsonPath.read(started, "$.id");
             assertThat((Integer) JsonPath.read(started, "$.itemCount")).isEqualTo(DailyMix.JUNIOR_ITEMS);
-            List<String> played = play(G3, id, DailyMix.JUNIOR_ITEMS);
+            List<String> played = play(G3, id, DailyMix.JUNIOR_ITEMS, true);
             finish(G3, id);
             if (d == 0) {
                 assertThat(Set.copyOf(played)).hasSize(DailyMix.JUNIOR_ITEMS); // someone missed out on day one

@@ -1,5 +1,6 @@
 package org.scholarstride.scholarsprout.content.diagram;
 
+import java.util.Arrays;
 import java.util.List;
 
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,7 +19,8 @@ class DiagramController {
     record DiagramSample(Kind kind, Diagram diagram) {
     }
 
-    enum Kind { FRACTION_STRIP, SHADED_SHAPE, NUMBER_LINE, BLOCK_STACK, BALANCE, CLOCK }
+    enum Kind { FRACTION_STRIP, SHADED_SHAPE, NUMBER_LINE, BLOCK_STACK, BALANCE, CLOCK, FLAT_SHAPE, SHAPE_ROW, LINES,
+        PICTOGRAPH, PLAN }
 
     static final List<DiagramSample> SAMPLES = List.of(
         new DiagramSample(Kind.FRACTION_STRIP, Diagrams.fractionStrip(4, 1)),
@@ -34,9 +36,29 @@ class DiagramController {
         new DiagramSample(Kind.BALANCE, Diagrams.balance("apple", "2 cubes", Diagrams.Tilt.LEFT_DOWN)),
         new DiagramSample(Kind.CLOCK, Diagrams.clock(3)),
         new DiagramSample(Kind.CLOCK, Diagrams.clock(11)),
+        new DiagramSample(Kind.FLAT_SHAPE, Diagrams.flatShape(Diagrams.FlatShape.TRIANGLE)),
+        new DiagramSample(Kind.FLAT_SHAPE, Diagrams.flatShape(Diagrams.FlatShape.RECTANGLE)),
+        new DiagramSample(Kind.SHAPE_ROW, Diagrams.shapeRow(Arrays.asList(Diagrams.FlatShape.CIRCLE,
+            Diagrams.FlatShape.SQUARE, Diagrams.FlatShape.SQUARE, Diagrams.FlatShape.CIRCLE, Diagrams.FlatShape.SQUARE,
+            null))),
+        new DiagramSample(Kind.SHAPE_ROW, Diagrams.shapeRow(List.of(Diagrams.FlatShape.TRIANGLE,
+            Diagrams.FlatShape.CIRCLE, Diagrams.FlatShape.RECTANGLE, Diagrams.FlatShape.SQUARE,
+            Diagrams.FlatShape.TRIANGLE, Diagrams.FlatShape.CIRCLE, Diagrams.FlatShape.TRIANGLE,
+            Diagrams.FlatShape.RECTANGLE, Diagrams.FlatShape.TRIANGLE))),
+        new DiagramSample(Kind.LINES, Diagrams.lines(List.of(Diagrams.LineKind.SLANTING))),
+        new DiagramSample(Kind.LINES, Diagrams.lines(List.of(Diagrams.LineKind.VERTICAL, Diagrams.LineKind.CURVED,
+            Diagrams.LineKind.HORIZONTAL, Diagrams.LineKind.SLANTING))),
+        new DiagramSample(Kind.PICTOGRAPH, Diagrams.pictograph(List.of("mango", "banana", "guava"),
+            List.of(4, 7, 2))),
+        new DiagramSample(Kind.PLAN, Diagrams.plan(Arrays.asList("window", null, "clock", "shelf", "table",
+            "cupboard", null, "door", "plant"))),
         // The longest labels allowed, to check they still fit at phone width.
         new DiagramSample(Kind.BLOCK_STACK, Diagrams.blockStack(List.of(3, 7, 2),
             List.of("Monday", "Saturday", "Tuesday"))),
+        new DiagramSample(Kind.PICTOGRAPH, Diagrams.pictograph(List.of("WWWWWWWWWW", "kho-kho", "cricket",
+            "kabaddi", "hopscotch"), List.of(15, 0, 9, 12, 1))),
+        new DiagramSample(Kind.PLAN, Diagrams.plan(List.of("WWWWWWWWWW", "WWWWWWWWWW", "WWWWWWWWWW", "WWWWWWWWWW",
+            "WWWWWWWWWW", "WWWWWWWWWW", "WWWWWWWWWW", "WWWWWWWWWW", "WWWWWWWWWW"))),
         new DiagramSample(Kind.BALANCE, Diagrams.balance("WWWWWWWWWW", "10 marbles", Diagrams.Tilt.RIGHT_DOWN)));
 
     @GetMapping

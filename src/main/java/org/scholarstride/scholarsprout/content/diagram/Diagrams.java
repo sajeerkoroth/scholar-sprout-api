@@ -10,7 +10,8 @@ import org.scholarstride.scholarsprout.content.diagram.Svg.Fill;
 
 /**
  * Builders for the diagrams generators draw (docs#61): fraction strips, shaded shapes, number lines, block stacks,
- * balances and o'clock clock faces. Each returns a {@link Diagram} with alt text describing exactly what the picture shows, so a child using a
+ * balances and o'clock clock faces; and for the Grade 2 shapes, patterns, directions and data skills (docs#59) flat
+ * shapes, rows of shapes, lines, pictographs and room plans. Each returns a {@link Diagram} with alt text describing exactly what the picture shows, so a child using a
  * screen reader gets the same information; a generator must not rely on a picture to hide what its alt text says.
  * Sizes are in viewBox units; every diagram scales to the screen width. Bad arguments throw
  * {@link IllegalArgumentException}.
@@ -22,6 +23,25 @@ public final class Diagrams {
 
     /** Which way a balance leans: the heavier side is lower. */
     public enum Tilt { LEFT_DOWN, LEVEL, RIGHT_DOWN }
+
+    /** The flat shapes of the Grade 2 chapters (docs#59): circle, triangle, square and rectangle only. */
+    public enum FlatShape {
+        CIRCLE, TRIANGLE, SQUARE, RECTANGLE;
+
+        /** The shape's name in lower case, as children say it. */
+        public String word() {
+            return name().toLowerCase(java.util.Locale.ROOT);
+        }
+    }
+
+    /** The kinds of line in the Grade 2 lines chapter (docs#59): standing, sleeping, slanting or curved. */
+    public enum LineKind { VERTICAL, HORIZONTAL, SLANTING, CURVED }
+
+    /** Most shapes in a {@link #shapeRow}: two rows of six. */
+    public static final int MAX_SHAPES = 12;
+
+    /** Most icons in one row of a {@link #pictograph}: the Grade 2 chapter counts to about 15. */
+    public static final int MAX_ICONS = 15;
 
     /** Longest label on a balance pan or under a block stack. */
     public static final int MAX_LABEL = 10;
@@ -271,7 +291,222 @@ public final class Diagrams {
         return new Diagram(svg.build(alt), alt);
     }
 
+    /**
+     * One flat shape, drawn large. The alt text describes its sides and corners without naming it, so a child who
+     * cannot see the picture can still answer "which shape is this?".
+     */
+    public static Diagram flatShape(FlatShape shape) {
+        if (shape == null) {
+            throw new IllegalArgumentException("a flat shape is needed");
+        }
+        Svg svg = new Svg(240, 200);
+        drawShape(svg, shape, 120, 100, 160);
+        String alt = "A flat shape " + description(shape) + ".";
+        return new Diagram(svg.build(alt), alt);
+    }
+
+    /**
+     * 1–{@value #MAX_SHAPES} small flat shapes in rows of six, read from left to right and top to bottom; a null
+     * item is an empty box with a question mark (the next shape in a pattern).
+     */
+    public static Diagram shapeRow(List<FlatShape> items) {
+        if (items == null || items.isEmpty() || items.size() > MAX_SHAPES) {
+            throw new IllegalArgumentException("a shape row has 1–" + MAX_SHAPES + " shapes");
+        }
+        int perRow = 6;
+        int rows = (items.size() + perRow - 1) / perRow;
+        double cell = 56;
+        Svg svg = new Svg(Math.min(items.size(), perRow) * cell + 24, rows * cell + 24);
+        List<String> words = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            double cx = 12 + (i % perRow) * cell + cell / 2;
+            double cy = 12 + (i / perRow) * cell + cell / 2;
+            FlatShape s = items.get(i);
+            if (s == null) {
+                svg.rect(cx - 20, cy - 20, 40, 40, Fill.PAPER);
+                svg.text(cx, cy + 9, "?", 26, Anchor.MIDDLE);
+                words.add("a question mark");
+            } else {
+                drawShape(svg, s, cx, cy, 40);
+                words.add(s.word());
+            }
+        }
+        // No digits in this alt text: a question may ask how many of a shape there are.
+        String alt = (rows == 1 ? "Shapes from left to right: "
+            : "Shapes in two rows, from left to right and top to bottom: ") + join(words) + ".";
+        return new Diagram(svg.build(alt), alt);
+    }
+
+    /** 1–4 lines; more than one are labelled A, B, C, D from left to right. */
+    public static Diagram lines(List<LineKind> kinds) {
+        if (kinds == null || kinds.isEmpty() || kinds.size() > 4 || kinds.stream().anyMatch(k -> k == null)) {
+            throw new IllegalArgumentException("1–4 lines");
+        }
+        if (kinds.size() == 1) {
+            Svg svg = new Svg(240, 200);
+            drawLine(svg, kinds.get(0), 120, 100, 80);
+            String alt = capital(lineWords(kinds.get(0))) + ".";
+            return new Diagram(svg.build(alt), alt);
+        }
+        double box = 110;
+        Svg svg = new Svg(kinds.size() * box + 10, 170);
+        List<String> parts = new ArrayList<>();
+        for (int i = 0; i < kinds.size(); i++) {
+            double cx = 5 + i * box + box / 2;
+            svg.rect(cx - 50, 10, 100, 110, Fill.PAPER);
+            drawLine(svg, kinds.get(i), cx, 65, 40);
+            String letter = String.valueOf((char) ('A' + i));
+            svg.text(cx, 152, letter, 22, Anchor.MIDDLE);
+            parts.add("Line " + letter + " is " + lineWords(kinds.get(i)) + ".");
+        }
+        String alt = kinds.size() + " lines labelled " + join(letters(kinds.size())) + ". " + String.join(" ", parts);
+        return new Diagram(svg.build(alt), alt);
+    }
+
+    /**
+     * A pictograph where one circle stands for one thing (no scaled keys, as the Grade 2 chapter asks): one row per
+     * label (1–5 rows), with 0–{@value #MAX_ICONS} circles each, and a key under the rows.
+     */
+    public static Diagram pictograph(List<String> labels, List<Integer> counts) {
+        if (labels == null || counts == null || labels.isEmpty() || labels.size() > 5
+            || labels.size() != counts.size()) {
+            throw new IllegalArgumentException("a pictograph has 1–5 rows, one count per label");
+        }
+        labels.forEach(Diagrams::checkLabel);
+        for (int c : counts) {
+            if (c < 0 || c > MAX_ICONS) {
+                throw new IllegalArgumentException("a row has 0–" + MAX_ICONS + " circles, not " + c);
+            }
+        }
+        double labelSize = 18;
+        double labelWidth = 0;
+        for (String label : labels) {
+            labelWidth = Math.max(labelWidth, textWidth(label, labelSize));
+        }
+        double iconsLeft = 10 + labelWidth + 10;
+        double stride = 18;
+        double width = Math.max(320, iconsLeft + MAX_ICONS * stride + 10);
+        double row = 36;
+        Svg svg = new Svg(width, labels.size() * row + 56);
+        List<String> parts = new ArrayList<>();
+        for (int r = 0; r < labels.size(); r++) {
+            double y = 10 + r * row + row / 2;
+            svg.text(10, y + 6, labels.get(r), labelSize, Anchor.START);
+            for (int i = 0; i < counts.get(r); i++) {
+                svg.circle(iconsLeft + i * stride + stride / 2, y, 7, Fill.SHADE);
+            }
+            parts.add(labels.get(r) + ": " + count(counts.get(r), "circle"));
+        }
+        double keyY = 10 + labels.size() * row + 26;
+        svg.line(10, keyY - 22, width - 10, keyY - 22, 1);
+        svg.circle(20, keyY, 7, Fill.SHADE);
+        svg.text(36, keyY + 6, "stands for 1", 16, Anchor.START);
+        String alt = "A pictograph where each circle stands for 1. " + join(parts) + ".";
+        return new Diagram(svg.build(alt), alt);
+    }
+
+    /**
+     * A plan of a room seen from above: a 3 by 3 grid of short labels (row by row from the top; null or blank for
+     * an empty square), with N at the top, S at the bottom, W on the left and E on the right.
+     */
+    public static Diagram plan(List<String> cells) {
+        if (cells == null || cells.size() != 9) {
+            throw new IllegalArgumentException("a plan has 9 squares, 3 by 3");
+        }
+        // Squares fit the generator's longest label ("water pot") at full size, so the plan stays readable at phone width.
+        double cw = 104;
+        double ch = 64;
+        double left = 30;
+        double top = 34;
+        Svg svg = new Svg(left * 2 + 3 * cw, top * 2 + 3 * ch);
+        List<String> rows = new ArrayList<>();
+        List<String> names = List.of("Top row: ", "Middle row: ", "Bottom row: ");
+        for (int r = 0; r < 3; r++) {
+            List<String> row = new ArrayList<>();
+            for (int c = 0; c < 3; c++) {
+                String label = cells.get(r * 3 + c);
+                double x = left + c * cw;
+                double y = top + r * ch;
+                svg.rect(x, y, cw, ch, Fill.PAPER);
+                if (label == null || label.isBlank()) {
+                    row.add("empty");
+                } else {
+                    checkLabel(label);
+                    // Long labels shrink to fit their square, with 6 units to spare each side.
+                    double size = Math.min(PLAN_LABEL_SIZE, (cw - 12) / textWidth(label, 1));
+                    svg.text(x + cw / 2, y + ch / 2 + 6, label, size, Anchor.MIDDLE);
+                    row.add(label);
+                }
+            }
+            rows.add(names.get(r) + String.join(", ", row) + ".");
+        }
+        double midX = left + 1.5 * cw;
+        double midY = top + 1.5 * ch;
+        svg.text(midX, 24, "N", 22, Anchor.MIDDLE);
+        svg.text(midX, top + 3 * ch + 28, "S", 22, Anchor.MIDDLE);
+        svg.text(left / 2, midY + 8, "W", 22, Anchor.MIDDLE);
+        svg.text(left + 3 * cw + left / 2, midY + 8, "E", 22, Anchor.MIDDLE);
+        String alt = "A plan of a room seen from above, with north at the top, south at the bottom, west on the left "
+            + "and east on the right. " + String.join(" ", rows);
+        return new Diagram(svg.build(alt), alt);
+    }
+
+    /** Draws {@code shape} centred on (cx, cy), about {@code size} across. */
+    private static void drawShape(Svg svg, FlatShape shape, double cx, double cy, double size) {
+        double h = size / 2;
+        switch (shape) {
+            case CIRCLE -> svg.circle(cx, cy, h, Fill.SHADE);
+            case TRIANGLE -> svg.polygon(Fill.SHADE, cx, cy - h, cx - h * 1.1, cy + h, cx + h * 1.1, cy + h);
+            case SQUARE -> svg.rect(cx - h, cy - h, size, size, Fill.SHADE);
+            // Clearly longer than it is tall, so it is never mistaken for a square.
+            case RECTANGLE -> svg.rect(cx - h * 1.35, cy - h * 0.6, size * 1.35, size * 0.6, Fill.SHADE);
+        }
+    }
+
+    private static String description(FlatShape shape) {
+        return switch (shape) {
+            case CIRCLE -> "with one curved edge and no corners";
+            case TRIANGLE -> "with 3 straight sides and 3 corners";
+            case SQUARE -> "with 4 straight sides, all the same length, and 4 corners";
+            case RECTANGLE -> "with 4 straight sides, 2 long and 2 short, and 4 corners";
+        };
+    }
+
+    /** Draws a line of {@code kind} centred on (cx, cy), about {@code half} out from the centre each way. */
+    private static void drawLine(Svg svg, LineKind kind, double cx, double cy, double half) {
+        switch (kind) {
+            case VERTICAL -> svg.line(cx, cy - half, cx, cy + half, 5);
+            case HORIZONTAL -> svg.line(cx - half, cy, cx + half, cy, 5);
+            case SLANTING -> svg.line(cx - half * 0.7, cy + half * 0.8, cx + half * 0.7, cy - half * 0.8, 5);
+            case CURVED -> svg.curve(cx - half, cy + half * 0.5, cx, cy - half * 1.5, cx + half, cy + half * 0.5, 5);
+        }
+    }
+
+    private static String lineWords(LineKind kind) {
+        return switch (kind) {
+            case VERTICAL -> "a straight line going straight up and down";
+            case HORIZONTAL -> "a straight line lying flat from side to side";
+            case SLANTING -> "a straight line that leans to one side";
+            case CURVED -> "a line that bends like a bow";
+        };
+    }
+
+    private static List<String> letters(int n) {
+        List<String> letters = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            letters.add(String.valueOf((char) ('A' + i)));
+        }
+        return letters;
+    }
+
+    private static String capital(String text) {
+        return Character.toUpperCase(text.charAt(0)) + text.substring(1);
+    }
+
     private static final double PAN_LABEL_SIZE = 18;
+
+    /** Label size in a {@link #plan} square, unless the label needs smaller to fit. */
+    static final double PLAN_LABEL_SIZE = 16;
 
     /** Half the width of a pan: 44 at least, more when the label needs it (8 units of padding each side). */
     private static double panHalfWidth(String label) {

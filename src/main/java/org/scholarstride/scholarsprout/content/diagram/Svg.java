@@ -84,6 +84,15 @@ final class Svg {
         return this;
     }
 
+    /** An open curve from (x1, y1) to (x2, y2), bent towards the control point (cx, cy); never filled. */
+    Svg curve(double x1, double y1, double cx, double cy, double x2, double y2, double strokeWidth) {
+        body.append("<path d=\"M").append(num(x1)).append(' ').append(num(y1)).append(" Q").append(num(cx))
+            .append(' ').append(num(cy)).append(' ').append(num(x2)).append(' ').append(num(y2))
+            .append("\" fill=\"").append(Fill.NONE.css).append("\" stroke=\"").append(Fill.INK.css)
+            .append("\" stroke-width=\"").append(num(strokeWidth)).append("\" stroke-linecap=\"round\"/>");
+        return this;
+    }
+
     Svg text(double x, double y, String text, double size, Anchor anchor) {
         body.append("<text x=\"").append(num(x)).append("\" y=\"").append(num(y)).append("\" font-size=\"")
             .append(num(size)).append("\" text-anchor=\"").append(anchor.css).append("\" fill=\"")
