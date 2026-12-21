@@ -35,7 +35,8 @@ public class GeneratorRegistry {
     static final List<ChapterGenerator> CHAPTER_GENERATORS = List.of(new PlaceValue100Generator(),
         new Compare100Generator(), new OrdinalGenerator(), new SkipCountGenerator(), new MentalJumpGenerator(),
         new TwoDigitAddSubGenerator(), new MissingNumberGenerator(), new AddSubStoryGenerator(), new MoneyGenerator(),
-        new MulDivConceptGenerator(), new TimeGenerator(), new MeasureGenerator());
+        new MulDivConceptGenerator(), new TimeGenerator(), new MeasureGenerator(), new PatternGenerator(),
+        new SolidsGenerator(), new FlatShapesGenerator(), new DirectionsGenerator(), new DataGenerator());
     private static final Map<String, ItemGenerator> BY_SKILL = bySkill(CHAPTER_GENERATORS);
 
     GeneratorRegistry(JdbcClient jdbc, JsonMapper json) {

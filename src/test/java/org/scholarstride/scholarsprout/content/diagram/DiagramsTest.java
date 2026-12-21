@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -13,6 +15,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.scholarstride.scholarsprout.content.diagram.Diagrams.FlatShape;
+import org.scholarstride.scholarsprout.content.diagram.Diagrams.LineKind;
 import org.scholarstride.scholarsprout.content.diagram.Diagrams.Shape;
 import org.scholarstride.scholarsprout.content.diagram.Diagrams.Tilt;
 
@@ -43,6 +47,20 @@ class DiagramsTest {
         for (int h = 1; h <= 12; h++) {
             all.add(Diagrams.clock(h));
         }
+        for (FlatShape s : FlatShape.values()) {
+            all.add(Diagrams.flatShape(s));
+            all.add(Diagrams.shapeRow(List.of(s)));
+        }
+        all.add(Diagrams.shapeRow(Collections.nCopies(Diagrams.MAX_SHAPES, FlatShape.RECTANGLE)));
+        all.add(Diagrams.shapeRow(Arrays.asList(FlatShape.CIRCLE, null, FlatShape.TRIANGLE, null, FlatShape.SQUARE,
+            FlatShape.RECTANGLE, null)));
+        for (LineKind k : LineKind.values()) {
+            all.add(Diagrams.lines(List.of(k)));
+        }
+        all.add(Diagrams.lines(List.of(LineKind.CURVED, LineKind.CURVED, LineKind.VERTICAL, LineKind.SLANTING)));
+        all.add(Diagrams.pictograph(List.of("a"), List.of(0)));
+        all.add(Diagrams.pictograph(List.of("a", "b", "c", "d", "e"), List.of(15, 15, 15, 15, 15)));
+        all.add(Diagrams.plan(Arrays.asList(null, null, null, null, "x", null, null, null, null)));
         DiagramController.SAMPLES.forEach(s -> all.add(s.diagram()));
         return all.stream();
     }
@@ -76,6 +94,61 @@ class DiagramsTest {
             .isEqualTo("A balance with 3 kg on the left pan and ? on the right pan. The right side is lower.");
         assertThat(Diagrams.clock(4).alt()).isEqualTo("A clock face with the numbers 1 to 12. The short hour hand "
             + "points to 4 and the long minute hand points to 12.");
+    }
+
+    @Test
+    void altTextDescribesShapesLinesPictographsAndPlans() {
+        assertThat(Diagrams.flatShape(FlatShape.TRIANGLE).alt())
+            .isEqualTo("A flat shape with 3 straight sides and 3 corners.");
+        assertThat(Diagrams.flatShape(FlatShape.CIRCLE).alt()).isEqualTo("A flat shape with one curved edge and no corners.");
+        // A single shape is described, never named, so "which shape is this?" stays a question.
+        for (FlatShape s : FlatShape.values()) {
+            assertThat(Diagrams.flatShape(s).alt().toLowerCase()).doesNotContain(s.word());
+        }
+        assertThat(Diagrams.shapeRow(Arrays.asList(FlatShape.CIRCLE, FlatShape.SQUARE, null)).alt())
+            .isEqualTo("Shapes from left to right: circle, square and a question mark.");
+        assertThat(Diagrams.shapeRow(Collections.nCopies(7, FlatShape.TRIANGLE)).alt()).startsWith(
+            "Shapes in two rows, from left to right and top to bottom: triangle, triangle");
+        assertThat(Diagrams.lines(List.of(LineKind.SLANTING)).alt()).isEqualTo("A straight line that leans to one side.");
+        assertThat(Diagrams.lines(List.of(LineKind.VERTICAL, LineKind.CURVED)).alt()).isEqualTo("2 lines labelled A and B."
+            + " Line A is a straight line going straight up and down. Line B is a line that bends like a bow.");
+        assertThat(Diagrams.pictograph(List.of("mango", "guava"), List.of(4, 1)).alt())
+            .isEqualTo("A pictograph where each circle stands for 1. mango: 4 circles and guava: 1 circle.");
+        assertThat(Diagrams.plan(Arrays.asList("window", null, "clock", "shelf", "table", "cupboard", null, "door",
+            "plant")).alt()).isEqualTo("A plan of a room seen from above, with north at the top, south at the bottom,"
+            + " west on the left and east on the right. Top row: window, empty, clock. Middle row: shelf, table,"
+            + " cupboard. Bottom row: empty, door, plant.");
+    }
+
+    @Test
+    void shapesLinesAndIconsAreDrawnAsAsked() {
+        String row = Diagrams.shapeRow(Arrays.asList(FlatShape.CIRCLE, FlatShape.TRIANGLE, FlatShape.SQUARE, null))
+            .svg();
+        assertThat(count(row, "<circle")).isEqualTo(1);
+        assertThat(count(row, "<polygon")).isEqualTo(1);
+        assertThat(count(row, "<rect")).isEqualTo(2);
+        assertThat(count(row, ">?</text>")).isEqualTo(1);
+        // A rectangle is clearly wider than tall; a square is not.
+        List<double[]> rect = numbers(Diagrams.flatShape(FlatShape.RECTANGLE).svg(),
+            "<rect x=\"[-0-9.]+\" y=\"[-0-9.]+\" width=\"([-0-9.]+)\" height=\"([-0-9.]+)\"");
+        assertThat(rect.get(0)[0] / rect.get(0)[1]).isGreaterThan(2);
+        List<double[]> square = numbers(Diagrams.flatShape(FlatShape.SQUARE).svg(),
+            "<rect x=\"[-0-9.]+\" y=\"[-0-9.]+\" width=\"([-0-9.]+)\" height=\"([-0-9.]+)\"");
+        assertThat(square.get(0)[0]).isEqualTo(square.get(0)[1]);
+        assertThat(Diagrams.lines(List.of(LineKind.VERTICAL)).svg()).contains("x1=\"120\" y1=\"20\" x2=\"120\" y2=\"180\"");
+        assertThat(Diagrams.lines(List.of(LineKind.HORIZONTAL)).svg()).contains("x1=\"40\" y1=\"100\" x2=\"200\" y2=\"100\"");
+        assertThat(count(Diagrams.lines(List.of(LineKind.CURVED)).svg(), "<path")).isEqualTo(1);
+        String picto = Diagrams.pictograph(List.of("a", "b", "c"), List.of(3, 0, 5)).svg();
+        assertThat(count(picto, "<circle")).as("8 icons and 1 in the key").isEqualTo(9);
+        assertThat(viewBoxWidth(Diagrams.pictograph(List.of("W".repeat(Diagrams.MAX_LABEL)), List.of(15)).svg()))
+            .isLessThanOrEqualTo(Diagrams.MAX_WIDTH);
+        assertThat(viewBoxWidth(Diagrams.plan(Collections.nCopies(9, "W".repeat(Diagrams.MAX_LABEL))).svg()))
+            .isLessThanOrEqualTo(Diagrams.MAX_WIDTH);
+        String plan = Diagrams.plan(Arrays.asList("WWWWWWWWWW", "door", null, null, null, null, null, null, null)).svg();
+        List<double[]> sizes = numbers(plan, "font-size=\"([0-9.]+)\"[^>]*>(?:WWWWWWWWWW|door)<");
+        assertThat(sizes.get(0)[0]).as("a long label shrinks to fit its square")
+            .isLessThanOrEqualTo(92 / Diagrams.textWidth("WWWWWWWWWW", 1));
+        assertThat(sizes.get(1)[0]).as("a short label keeps its size").isEqualTo(Diagrams.PLAN_LABEL_SIZE);
     }
 
     @Test
@@ -190,6 +263,24 @@ class DiagramsTest {
         assertThatThrownBy(() -> Diagrams.balance(" ", "x", Tilt.LEVEL)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> Diagrams.clock(0)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> Diagrams.clock(13)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.flatShape(null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.shapeRow(List.of())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.shapeRow(Collections.nCopies(Diagrams.MAX_SHAPES + 1, FlatShape.SQUARE)))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.lines(List.of())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.lines(Collections.nCopies(5, LineKind.CURVED)))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.pictograph(List.of("a"), List.of(Diagrams.MAX_ICONS + 1)))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.pictograph(List.of("a", "b"), List.of(1)))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.pictograph(Collections.nCopies(6, "a"), Collections.nCopies(6, 1)))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.pictograph(List.of("a=b"), List.of(1)))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.plan(Collections.nCopies(8, "x"))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.plan(Collections.nCopies(9, "a very long label")))
+            .isInstanceOf(IllegalArgumentException.class);
     }
 
     /** The same samples the media repo's checker refuses (scholar-sprout-media/tools/checks.mjs). */

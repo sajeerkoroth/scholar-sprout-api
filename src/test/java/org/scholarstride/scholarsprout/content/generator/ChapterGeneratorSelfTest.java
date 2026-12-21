@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.scholarstride.scholarsprout.content.diagram.Diagrams;
 import org.scholarstride.scholarsprout.content.generator.GeneratedItem.Mcq;
 import org.scholarstride.scholarsprout.content.generator.GeneratedItem.NumberAnswer;
 import org.scholarstride.scholarsprout.content.generator.GeneratedItem.Option;
@@ -45,7 +46,22 @@ class ChapterGeneratorSelfTest {
         "position-word", "name-position", "after-position", "will-land", "fact-family", "times-sign",
         "month-order", "day-order", "date-to-day", "choose-unit", "end-time", "read-clock", "hand-points",
         "longest-path", "heavier-balance", "heaviest-of-three", "bigger-unit", "holds-more", "holds-most",
-        "bigger-cup");
+        "bigger-cup", "shape-pattern", "letter-pattern", "match-object", "name-solid", "face-shape", "odd-one-out",
+        "name-shape", "face-of-object", "curved-no-corner", "straight-vs-curved", "vertical", "horizontal", "slanting",
+        "left-right", "compass-directions", "which-table", "read-most", "read-least", "compare-two");
+
+    /** The Grade 2 shapes, patterns, directions and data skills of docs#59. */
+    static final Set<String> SHAPES_PATTERNS_DATA = Set.of("M.ALG.GROW", "M.ALG.REPEAT", "M.GEO.SHAPES3D",
+        "M.GEO.SHAPES2D", "M.GEO.LINES", "M.GEO.DIRECTIONS", "M.DATA.SORT", "M.DATA.PICTO");
+
+    /**
+     * Atoms whose picture is the data itself: a pattern with its shapes, labelled lines, a plan with its things, a
+     * pictograph with its rows. Their alt text must name what the picture shows, the answer among it, so only the
+     * hint is checked for giving the answer away.
+     */
+    static final Set<String> PICTURE_IS_THE_DATA = Set.of("shape-pattern", "straight-vs-curved", "vertical",
+        "horizontal", "slanting", "compass-directions", "read-count", "read-most", "read-least", "compare-two",
+        "how-many-more");
 
     // The test's own answer key for the calendar and for choosing a unit of time.
     static final List<String> MONTHS = List.of("January", "February", "March", "April", "May", "June", "July",
@@ -118,7 +134,7 @@ class ChapterGeneratorSelfTest {
         boolean choice = CHOICE_ATOMS.contains(item.atom());
         String answer = choice && item.atom().equals("fact-family") ? correctOption(item) : solve(skill, item);
         assertThat(revealed(item.hint(), answer)).as("hint gives away answer: " + where).isFalse();
-        if (item.diagram() != null) {
+        if (item.diagram() != null && !PICTURE_IS_THE_DATA.contains(item.atom())) {
             assertThat(revealed(item.diagram().alt(), answer)).as("picture gives away answer: " + where).isFalse();
         }
 
@@ -270,6 +286,64 @@ class ChapterGeneratorSelfTest {
                     }
                 }
             }
+            case "M.ALG.GROW" -> {
+                if (item.atom().equals("block-pattern")) {
+                    List<Integer> towers = ints(item.diagram().alt().replaceFirst("^3 stacks", ""));
+                    assertThat(towers).as("3 towers: " + where).hasSize(3);
+                    assertThat(towers.get(1) - towers.get(0)).as("grows by 1 to 3 blocks: " + where).isBetween(1, 3);
+                    break;
+                }
+                int step = growStep(item.stem());
+                switch (item.atom()) {
+                    case "add-same" -> assertThat(step).as("C04 adds 2 to 5: " + where).isBetween(2, 5);
+                    case "chart-pattern" -> assertThat(step).as("C03 jumps on the chart: " + where).isIn(3, 5, 7, 10);
+                    default -> assertThat(step).as("C03 counts back: " + where).isIn(-1, -2, -3, -5, -10);
+                }
+            }
+            case "M.ALG.REPEAT" -> {
+                List<String> seq = patternTokens(item);
+                assertThat(seq.size()).as(where).isLessThanOrEqualTo(Diagrams.MAX_SHAPES);
+                assertThat(period(seq)).as("a unit of up to 3: " + where).isBetween(2, 3);
+            }
+            case "M.GEO.SHAPES3D" -> {
+                for (String text : texts) {
+                    assertThat(text.toLowerCase()).as("faces, edges and corners only: " + where)
+                        .doesNotContainPattern("vertex|vertices|prism|pyramid|net\\b");
+                }
+            }
+            case "M.GEO.SHAPES2D", "M.DATA.SORT" -> {
+                for (String text : texts) {
+                    assertThat(text.toLowerCase()).as("circle, triangle, square, rectangle only: " + where)
+                        .doesNotContainPattern("pentagon|hexagon|oval|semicircle|polygon");
+                }
+                if (skill.equals("M.DATA.SORT") && !item.atom().equals("count-in-picture")) {
+                    Matcher list = Pattern.compile("said: (.+?)\\. (How many|Which table)").matcher(item.stem());
+                    assertThat(list.find()).as(where).isTrue();
+                    Map<String, Long> groups = Stream.of(list.group(1).split(", "))
+                        .collect(Collectors.groupingBy(w -> w, Collectors.counting()));
+                    assertThat(groups.size()).as("up to 5 groups: " + where).isLessThanOrEqualTo(5);
+                    assertThat(groups.values()).as("about 15 in a group: " + where).allMatch(c -> c <= 15);
+                }
+            }
+            case "M.GEO.LINES" -> {
+                for (String text : texts) {
+                    assertThat(text.toLowerCase()).as("no angles or parallel lines: " + where)
+                        .doesNotContainPattern("angle|parallel|perpendicular");
+                }
+            }
+            case "M.GEO.DIRECTIONS" -> {
+                for (String text : texts) {
+                    assertThat(text.toLowerCase()).as("four main directions only: " + where)
+                        .doesNotContainPattern("(north|south)[- ]?(east|west)");
+                }
+            }
+            case "M.DATA.PICTO" -> {
+                Map<String, Integer> rows = pictograph(item);
+                assertThat(rows.size()).as("up to 5 rows: " + where).isBetween(3, 5);
+                assertThat(rows.values()).as("about 15 in a row: " + where).allMatch(c -> c <= 15);
+                assertThat(item.diagram().alt()).as("one circle for one: " + where)
+                    .startsWith("A pictograph where each circle stands for 1. ");
+            }
             default -> {
             }
         }
@@ -284,6 +358,11 @@ class ChapterGeneratorSelfTest {
             case "M.TIME.HOUR" -> 12;
             case "M.TIME.DURATION" -> 31;
             case "M.TIME.CALENDAR" -> 62;
+            case "M.ALG.GROW" -> atom.equals("add-same") ? 30 : atom.equals("block-pattern") ? 20 : 100;
+            case "M.ALG.REPEAT", "M.GEO.SHAPES3D", "M.GEO.SHAPES2D" -> 12;
+            case "M.GEO.LINES", "M.GEO.DIRECTIONS" -> 0;
+            case "M.DATA.SORT" -> 15;
+            case "M.DATA.PICTO" -> 30;
             default -> atom.equals("carry-past-100") ? 110 : 100;
         };
     }
@@ -661,8 +740,379 @@ class ChapterGeneratorSelfTest {
                 assertThat(n).as(s).hasSize(2);
                 yield str(n.get(0) - n.get(1));
             }
+            case "M.ALG.GROW" -> {
+                if (atom.equals("block-pattern")) {
+                    assertThat(s).endsWith("How many blocks will the next tower have?");
+                    List<Integer> t = ints(item.diagram().alt().replaceFirst("^3 stacks", ""));
+                    assertThat(t.get(2) - t.get(1)).as("towers grow evenly: " + s).isEqualTo(t.get(1) - t.get(0));
+                    yield str(2 * t.get(2) - t.get(1));
+                }
+                String[] parts = growTerms(s);
+                int hidden = List.of(parts).indexOf("?");
+                assertThat(s.contains("What number comes next?")).as(s).isEqualTo(hidden == parts.length - 1);
+                yield str(Integer.parseInt(parts[hidden - 1]) + growStep(s));
+            }
+            case "M.ALG.REPEAT" -> {
+                List<String> seq = patternTokens(item);
+                int p = period(seq);
+                int hidden = seq.indexOf("?");
+                for (int i = hidden % p; i < seq.size(); i += p) {
+                    if (i != hidden) {
+                        yield seq.get(i);
+                    }
+                }
+                throw new AssertionError("no shown item in the hidden place's position of the unit: " + s);
+            }
+            case "M.GEO.SHAPES3D" -> switch (atom) {
+                case "match-object" -> {
+                    m = Pattern.compile("^(.+) looks like which solid shape\\?$").matcher(s);
+                    assertThat(m.matches()).as(s).isTrue();
+                    String object = m.group(1).substring(0, 1).toLowerCase() + m.group(1).substring(1);
+                    yield solidOf(object);
+                }
+                case "name-solid" -> {
+                    if (s.contains("every face is a square")) {
+                        yield "cube";
+                    }
+                    if (s.contains("long rectangles")) {
+                        yield "cuboid";
+                    }
+                    if (s.contains("2 flat round faces")) {
+                        yield "cylinder";
+                    }
+                    if (s.contains("just 1 corner")) {
+                        yield "cone";
+                    }
+                    assertThat(s).as(s).contains("curved all over");
+                    yield "sphere";
+                }
+                case "face-shape" -> {
+                    m = Pattern.compile(" puts (.+) on paper and traces round it\\.").matcher(s);
+                    assertThat(m.find()).as(s).isTrue();
+                    yield switch (m.group(1)) {
+                        case "a cube" -> "square";
+                        case "the long side of a cuboid" -> "rectangle";
+                        case "the end of a cylinder", "the flat bottom of a cone" -> "circle";
+                        default -> throw new AssertionError("unknown face: " + s);
+                    };
+                }
+                case "odd-one-out" -> {
+                    List<String> options = ((Mcq) item.body()).options().stream().map(Option::text).toList();
+                    Map<String, Long> solids = options.stream().collect(Collectors.groupingBy(
+                        ChapterGeneratorSelfTest::solidOf, Collectors.counting()));
+                    assertThat(solids).as("one odd solid: " + options).hasSize(2).containsValue(1L);
+                    yield options.stream().filter(o -> solids.get(solidOf(o)) == 1).findFirst().orElseThrow();
+                }
+                case "count-faces" -> "6";
+                case "count-edges" -> "12";
+                default -> {
+                    m = Pattern.compile("(?:does a|shaped like a) (cube|cuboid|cylinder|cone|sphere)\\b").matcher(s);
+                    assertThat(m.find()).as(s).isTrue();
+                    yield switch (m.group(1)) {
+                        case "cone" -> "1";
+                        case "cylinder", "sphere" -> "0";
+                        default -> "8";
+                    };
+                }
+            };
+            case "M.GEO.SHAPES2D" -> switch (atom) {
+                case "name-shape" -> shapeFromWords(item.diagram().alt());
+                case "face-of-object" -> {
+                    m = Pattern.compile(" traces round (.+) on paper\\.").matcher(s);
+                    assertThat(m.find()).as(s).isTrue();
+                    yield TRACED.get(m.group(1));
+                }
+                case "curved-no-corner" -> "circle";
+                default -> {
+                    m = Pattern.compile("^How many corners does a (\\w+) have\\?$").matcher(s);
+                    if (m.matches()) {
+                        yield str(CORNERS.get(m.group(1)));
+                    }
+                    m = Pattern.compile(" draws (?:2 (\\w+)s|a (\\w+) and a (\\w+))\\. How many corners are there in all\\?$")
+                        .matcher(s);
+                    assertThat(m.find()).as(s).isTrue();
+                    yield str(m.group(1) != null ? 2 * CORNERS.get(m.group(1))
+                        : CORNERS.get(m.group(2)) + CORNERS.get(m.group(3)));
+                }
+            };
+            case "M.GEO.LINES" -> {
+                if (s.equals("What kind of line is this?")) {
+                    yield kindWord(lineKind(item.diagram().alt()));
+                }
+                if ((m = Pattern.compile("^What kind of line does (.+) make\\?$").matcher(s)).matches()) {
+                    yield kindWord(EVERYDAY_LINES.get(m.group(1)));
+                }
+                m = Pattern.compile(" Which line is (straight|curved|standing \\(vertical\\)|sleeping \\(horizontal\\)"
+                    + "|slanting)\\?$").matcher(s);
+                assertThat(m.find()).as(s).isTrue();
+                String asked = m.group(1);
+                Matcher line = Pattern.compile("Line ([A-D]) is (.+?)\\.").matcher(item.diagram().alt());
+                List<String> found = new ArrayList<>();
+                while (line.find()) {
+                    String kind = kindWord(lineKind(line.group(2)));
+                    if (asked.equals("straight") ? !kind.equals("curved") : kind.equals(asked)) {
+                        found.add("Line " + line.group(1));
+                    }
+                }
+                assertThat(found).as("exactly one line of the kind: " + item.diagram().alt()).hasSize(1);
+                yield found.get(0);
+            }
+            case "M.GEO.DIRECTIONS" -> solveDirections(item);
+            case "M.DATA.SORT" -> switch (atom) {
+                case "count-in-list" -> {
+                    m = Pattern.compile("said: (.+)\\. How many children chose (.+)\\?$").matcher(s);
+                    assertThat(m.find()).as(s).isTrue();
+                    String asked = m.group(2);
+                    yield str((int) Stream.of(m.group(1).split(", ")).filter(asked::equals).count());
+                }
+                case "count-in-picture" -> {
+                    m = Pattern.compile("How many (\\w+)s are there\\?$").matcher(s);
+                    assertThat(m.find()).as(s).isTrue();
+                    String asked = m.group(1);
+                    yield str((int) patternTokens(item).stream().filter(asked::equals).count());
+                }
+                default -> {
+                    m = Pattern.compile("said: (.+)\\. Which table is right\\?$").matcher(s);
+                    assertThat(m.find()).as(s).isTrue();
+                    Map<String, Long> counts = Stream.of(m.group(1).split(", "))
+                        .collect(Collectors.groupingBy(w -> w, Collectors.counting()));
+                    List<String> right = ((Mcq) item.body()).options().stream().map(Option::text).filter(t -> {
+                        Map<String, Long> table = new java.util.HashMap<>();
+                        for (String row : t.split(" \\| ")) {
+                            String[] kv = row.split(": ");
+                            table.put(kv[0], Long.parseLong(kv[1]));
+                        }
+                        return table.equals(counts);
+                    }).toList();
+                    assertThat(right).as("exactly one right table: " + s).hasSize(1);
+                    yield right.get(0);
+                }
+            };
+            case "M.DATA.PICTO" -> {
+                Map<String, Integer> rows = pictograph(item);
+                if ((m = Pattern.compile("How many children chose (.+)\\?$").matcher(s)).find()
+                    && !s.contains("How many more")) {
+                    yield str(rows.get(m.group(1)));
+                }
+                if ((m = Pattern.compile("Which did the (most|fewest) children choose\\?$").matcher(s)).find()) {
+                    boolean most = m.group(1).equals("most");
+                    int best = most ? java.util.Collections.max(rows.values()) : java.util.Collections.min(rows.values());
+                    List<String> top = rows.entrySet().stream().filter(e -> e.getValue() == best).map(Map.Entry::getKey)
+                        .toList();
+                    assertThat(top).as("no tie: " + rows).hasSize(1);
+                    yield top.get(0);
+                }
+                if ((m = Pattern.compile("Did more children choose (.+) or (.+), or the same number\\?$").matcher(s))
+                    .find()) {
+                    int a = rows.get(m.group(1));
+                    int b = rows.get(m.group(2));
+                    yield a == b ? "the same number" : a > b ? m.group(1) : m.group(2);
+                }
+                m = Pattern.compile("How many more children chose (.+) than (.+)\\?$").matcher(s);
+                assertThat(m.find()).as(s).isTrue();
+                int diff = rows.get(m.group(1)) - rows.get(m.group(2));
+                assertThat(diff).as(s).isPositive();
+                yield str(diff);
+            }
             default -> throw new AssertionError("no solver for " + skill);
         };
+    }
+
+    /** A number pattern's terms as shown, "?" for the hidden one. */
+    private static String[] growTerms(String stem) {
+        Matcher m = Pattern.compile("(What number comes next|Which number is missing)\\? ([\\d?, ]+)$").matcher(stem);
+        assertThat(m.find()).as(stem).isTrue();
+        return m.group(2).split(", ");
+    }
+
+    /** The change from one term to the next, the same between every two shown neighbours. */
+    private static int growStep(String stem) {
+        String[] parts = growTerms(stem);
+        Integer step = null;
+        for (int i = 1; i < parts.length; i++) {
+            if (!parts[i].equals("?") && !parts[i - 1].equals("?")) {
+                int d = Integer.parseInt(parts[i]) - Integer.parseInt(parts[i - 1]);
+                assertThat(step == null || step == d).as("the same change each time: " + stem).isTrue();
+                step = d;
+            }
+        }
+        assertThat(step).as("two shown neighbours: " + stem).isNotNull();
+        return step;
+    }
+
+    // The test's own answer keys for the shapes and lines questions.
+
+    static final Map<String, String> SOLID_OF = Map.ofEntries(
+        Map.entry("a dice", "cube"), Map.entry("an ice cube", "cube"), Map.entry("a cube of paneer", "cube"),
+        Map.entry("a sugar cube", "cube"), Map.entry("a matchbox", "cuboid"), Map.entry("a brick", "cuboid"),
+        Map.entry("a thick book", "cuboid"), Map.entry("a chalk box", "cuboid"), Map.entry("a drum", "cylinder"),
+        Map.entry("a candle", "cylinder"), Map.entry("a round tin", "cylinder"), Map.entry("a pipe", "cylinder"),
+        Map.entry("an ice-cream cone", "cone"), Map.entry("a birthday cap", "cone"),
+        Map.entry("a mehendi cone", "cone"), Map.entry("a clown's hat", "cone"), Map.entry("a ball", "sphere"),
+        Map.entry("an orange", "sphere"), Map.entry("a laddoo", "sphere"), Map.entry("a marble", "sphere"));
+
+    static final Map<String, String> TRACED = Map.ofEntries(
+        Map.entry("a bottle cap", "circle"), Map.entry("a coin", "circle"), Map.entry("a bangle", "circle"),
+        Map.entry("a postcard", "rectangle"), Map.entry("the top of a matchbox", "rectangle"),
+        Map.entry("a ruler", "rectangle"), Map.entry("a carrom board", "square"),
+        Map.entry("a square paper napkin", "square"), Map.entry("a samosa", "triangle"),
+        Map.entry("half of a sandwich cut from corner to corner", "triangle"));
+
+    static final Map<String, Integer> CORNERS = Map.of("circle", 0, "triangle", 3, "square", 4, "rectangle", 4);
+
+    static final Map<String, String> EVERYDAY_LINES = Map.ofEntries(
+        Map.entry("a flagpole", "vertical"), Map.entry("a coconut tree that grows straight up", "vertical"),
+        Map.entry("the edge of an open door", "vertical"), Map.entry("the floor of a room", "horizontal"),
+        Map.entry("the top of a table", "horizontal"), Map.entry("a ruled line in a notebook", "horizontal"),
+        Map.entry("a slide in a park", "slanting"), Map.entry("a ladder leaning on a wall", "slanting"),
+        Map.entry("the roof of a tent", "slanting"));
+
+    private static String solidOf(String object) {
+        String solid = SOLID_OF.get(object);
+        assertThat(solid).as("known object: " + object).isNotNull();
+        return solid;
+    }
+
+    private static String shapeFromWords(String alt) {
+        if (alt.contains("one curved edge and no corners")) {
+            return "circle";
+        }
+        if (alt.contains("3 straight sides")) {
+            return "triangle";
+        }
+        if (alt.contains("all the same length")) {
+            return "square";
+        }
+        assertThat(alt).contains("2 long and 2 short");
+        return "rectangle";
+    }
+
+    /** A line's kind from its alt text: vertical, horizontal, slanting or curved. */
+    private static String lineKind(String words) {
+        String w = words.toLowerCase();
+        if (w.contains("straight up and down")) {
+            return "vertical";
+        }
+        if (w.contains("flat from side to side")) {
+            return "horizontal";
+        }
+        if (w.contains("leans to one side")) {
+            return "slanting";
+        }
+        assertThat(w).contains("bends");
+        return "curved";
+    }
+
+    private static String kindWord(String kind) {
+        return switch (kind) {
+            case "vertical" -> "standing (vertical)";
+            case "horizontal" -> "sleeping (horizontal)";
+            default -> kind;
+        };
+    }
+
+    /** A pattern's items in order, "?" for the hidden one: from the picture for shapes, the stem for letters. */
+    private static List<String> patternTokens(GeneratedItem item) {
+        String list;
+        if (item.diagram() != null) {
+            Matcher m = Pattern.compile("^Shapes (?:from left to right|in two rows, from left to right and top to "
+                + "bottom): (.+)\\.$").matcher(item.diagram().alt());
+            assertThat(m.matches()).as(item.diagram().alt()).isTrue();
+            list = m.group(1);
+        } else {
+            list = item.stem().substring(item.stem().lastIndexOf("? ") + 2);
+        }
+        return Stream.of(list.replace(" and ", ", ").split(", ")).map(t -> t.equals("a question mark") ? "?" : t)
+            .toList();
+    }
+
+    /** The shortest repeating unit (1–3) that fits every shown item; fails if none does. */
+    private static int period(List<String> seq) {
+        for (int p = 1; p <= 3; p++) {
+            boolean fits = true;
+            for (int i = p; i < seq.size() && fits; i++) {
+                String a = seq.get(i);
+                String b = seq.get(i - p);
+                fits = a.equals("?") || b.equals("?") || a.equals(b);
+            }
+            if (fits) {
+                return p;
+            }
+        }
+        throw new AssertionError("no repeating unit of up to 3 in " + seq);
+    }
+
+    /** Pictograph rows from the alt text: label to number of circles. */
+    private static Map<String, Integer> pictograph(GeneratedItem item) {
+        String alt = item.diagram().alt();
+        String prefix = "A pictograph where each circle stands for 1. ";
+        assertThat(alt).startsWith(prefix);
+        Map<String, Integer> rows = new java.util.LinkedHashMap<>();
+        for (String row : alt.substring(prefix.length(), alt.length() - 1).replace(" and ", ", ").split(", ")) {
+            Matcher m = Pattern.compile("^(.+): (\\d+) circles?$").matcher(row);
+            assertThat(m.matches()).as(row).isTrue();
+            rows.put(m.group(1), Integer.parseInt(m.group(2)));
+        }
+        return rows;
+    }
+
+    static final List<String> SIDES = List.of("in front of you", "on your right", "behind you", "on your left");
+    static final List<String> COMPASS = List.of("north", "east", "south", "west");
+
+    private static String solveDirections(GeneratedItem item) {
+        String s = item.stem();
+        Matcher m = Pattern.compile("^You stand in your classroom\\. (.+?) is in front of you, (.+?) is on your right, "
+            + "(.+?) is behind you and (.+?) is on your left\\. (.+?) What is (.+?) now\\?$").matcher(s);
+        if (m.matches()) {
+            List<String> around = List.of(m.group(1).substring(0, 1).toLowerCase() + m.group(1).substring(1),
+                m.group(2), m.group(3), m.group(4));
+            int turn = switch (m.group(5)) {
+                case "You turn to your right." -> 1;
+                case "You turn to your left." -> 3;
+                case "You turn around to face the other way.", "You turn to your right, and then to your right again.",
+                     "You turn to your left, and then to your left again." -> 2;
+                default -> throw new AssertionError("unknown turn: " + s);
+            };
+            // Turning right by a quarter brings what was on your right to the front, and so on round.
+            return around.get((SIDES.indexOf(m.group(6)) + turn) % 4);
+        }
+        m = Pattern.compile("^(\\w+) and (\\w+) stand face to face\\. \\1 holds a flag in the (right|left) hand\\. Where "
+            + "is the flag, as \\2 sees it\\?$").matcher(s);
+        if (m.matches()) {
+            return "on " + m.group(2) + "'s " + (m.group(3).equals("right") ? "left" : "right") + " side";
+        }
+        m = Pattern.compile("^(\\w+) stands facing (\\w+)\\. Which direction is (on \\1's right|behind \\1|on \\1's left)\\?$")
+            .matcher(s);
+        if (m.matches()) {
+            int faces = COMPASS.indexOf(m.group(2));
+            int side = m.group(3).endsWith("right") ? 1 : m.group(3).startsWith("behind") ? 2 : 3;
+            return COMPASS.get((faces + side) % 4);
+        }
+        List<String> cells = new ArrayList<>();
+        Matcher row = Pattern.compile("(?:Top|Middle|Bottom) row: ([^.]+)\\.").matcher(item.diagram().alt());
+        while (row.find()) {
+            cells.addAll(List.of(row.group(1).split(", ")));
+        }
+        assertThat(cells).hasSize(9);
+        assertThat(item.diagram().alt()).contains("north at the top, south at the bottom, west on the left and east on "
+            + "the right");
+        if ((m = Pattern.compile("What is just (north|east|south|west) of the (.+)\\?$").matcher(s)).find()) {
+            int from = cells.indexOf(m.group(2));
+            int dir = COMPASS.indexOf(m.group(1));
+            int r = from / 3 + (dir == 0 ? -1 : dir == 2 ? 1 : 0);
+            int c = from % 3 + (dir == 1 ? 1 : dir == 3 ? -1 : 0);
+            String there = cells.get(r * 3 + c);
+            assertThat(there).as(s).isNotEqualTo("empty");
+            return "the " + there;
+        }
+        m = Pattern.compile("In which direction is the (.+) from the (.+)\\?$").matcher(s);
+        assertThat(m.find()).as(s).isTrue();
+        int to = cells.indexOf(m.group(1));
+        int from = cells.indexOf(m.group(2));
+        int dr = to / 3 - from / 3;
+        int dc = to % 3 - from % 3;
+        assertThat(Math.abs(dr) + Math.abs(dc)).as("next squares: " + s).isEqualTo(1);
+        return dr == -1 ? "north" : dr == 1 ? "south" : dc == 1 ? "east" : "west";
     }
 
     /** The one option that is a true fact using the same three numbers as the given fact. */
@@ -726,6 +1176,7 @@ class ChapterGeneratorSelfTest {
             .collect(Collectors.toSet());
         Set<String> expected = new HashSet<>(NUMBER_STRAND);
         expected.addAll(MUL_TIME_MEASURE);
+        expected.addAll(SHAPES_PATTERNS_DATA);
         assertThat(served).isEqualTo(expected);
         for (String skill : MUL_TIME_MEASURE) {
             assertThat(registry.forSkill(skill)).as(skill).isPresent();
@@ -772,6 +1223,33 @@ class ChapterGeneratorSelfTest {
                 Map.of("atom", "heavier-balance"))).diagram().alt()).startsWith("A balance with ");
             assertThat(measure.generate(new GenRequest(seed, MeasureGenerator.NONSTD, 4,
                 Map.of("atom", "taller-by"))).diagram().alt()).startsWith("2 stacks of blocks");
+        }
+    }
+
+    @Test
+    void shapesLinesPlansAndPictographsComeWithTheirPictures() {
+        for (long seed = 0; seed < 50; seed++) {
+            assertThat(new PatternGenerator().generate(new GenRequest(seed, PatternGenerator.REPEAT, 2,
+                Map.of("atom", "shape-pattern"))).diagram().alt()).startsWith("Shapes ").contains("a question mark");
+            assertThat(new FlatShapesGenerator().generate(new GenRequest(seed, FlatShapesGenerator.SHAPES, 1,
+                Map.of("atom", "name-shape"))).diagram().alt()).startsWith("A flat shape with ");
+            assertThat(new FlatShapesGenerator().generate(new GenRequest(seed, FlatShapesGenerator.LINES, 2,
+                Map.of("atom", "slanting"))).diagram().alt()).startsWith("4 lines labelled A, B, C and D.");
+            assertThat(new DataGenerator().generate(new GenRequest(seed, DataGenerator.PICTO, 1,
+                Map.of("atom", "read-most"))).diagram().alt()).startsWith("A pictograph where each circle stands for 1.");
+            assertThat(new DirectionsGenerator().generate(new GenRequest(seed, DirectionsGenerator.SKILL, 1,
+                Map.of("atom", "compass-directions"))).diagram().alt()).startsWith("A plan of a room seen from above");
+        }
+    }
+
+    @Test
+    void solidsAreNeverNamedByTheirObject() {
+        SolidsGenerator gen = new SolidsGenerator();
+        for (long seed = 0; seed < 300; seed++) {
+            String stem = gen.generate(new GenRequest(seed, SolidsGenerator.SKILL, 1, Map.of("atom", "match-object")))
+                .stem();
+            String object = stem.substring(0, stem.indexOf(" looks like"));
+            assertThat(object.toLowerCase()).as(stem).doesNotContainPattern("cube|cuboid|cylinder|cone|sphere");
         }
     }
 
