@@ -100,8 +100,22 @@ public final class Diagrams {
      * dot; {@code askAt}, when not null, is a step marked with a question mark.
      */
     public static Diagram numberLine(int from, int to, int stepsPerUnit, List<Integer> dots, Integer askAt) {
+        return numberLine(from, to, stepsPerUnit, dots, askAt, 1);
+    }
+
+    /**
+     * As {@link #numberLine(int, int, int, List, Integer)}, with every whole worth {@code scale} (10, 100, 1,000…):
+     * {@code numberLine(45, 46, 10, …, 1000)} runs from 45,000 to 46,000 in steps of 100 (docs#60). Labels use
+     * Indian digit grouping. With a scale above 1, each step must be a whole number ({@code scale} divisible by
+     * {@code stepsPerUnit}), so the alt text names every marked place as a number.
+     */
+    public static Diagram numberLine(int from, int to, int stepsPerUnit, List<Integer> dots, Integer askAt,
+                                     int scale) {
         if (to <= from || stepsPerUnit < 1 || stepsPerUnit > 12) {
             throw new IllegalArgumentException("a number line needs from < to and 1–12 steps per unit");
+        }
+        if (scale < 1 || (scale > 1 && scale % stepsPerUnit != 0) || (long) to * scale > 99_999) {
+            throw new IllegalArgumentException("a scaled number line needs whole steps and numbers to 99,999");
         }
         long steps = ((long) to - from) * stepsPerUnit;
         if (steps > 20) {
@@ -127,7 +141,7 @@ public final class Diagrams {
             boolean whole = i % stepsPerUnit == 0;
             svg.line(x, y - (whole ? 10 : 6), x, y + (whole ? 10 : 6), 2);
             if (whole && (i / stepsPerUnit) % labelEvery == 0) {
-                svg.text(x, y + 36, Integer.toString(from + i / stepsPerUnit), 20, Anchor.MIDDLE);
+                svg.text(x, y + 36, grouped((from + i / stepsPerUnit) * scale), 20, Anchor.MIDDLE);
             }
         }
         for (int d : marked) {
@@ -136,17 +150,23 @@ public final class Diagrams {
         if (askAt != null) {
             svg.text(x0 + askAt * w, y - 18, "?", 24, Anchor.MIDDLE);
         }
-        StringBuilder alt = new StringBuilder("A number line from ").append(from).append(" to ").append(to);
-        if (stepsPerUnit > 1) {
+        StringBuilder alt = new StringBuilder("A number line from ").append(grouped(from * scale)).append(" to ")
+            .append(grouped(to * scale));
+        if (scale > 1) {
+            alt.append(" in steps of ").append(grouped(scale / stepsPerUnit));
+        } else if (stepsPerUnit > 1) {
             alt.append(", with each whole cut into ").append(stepsPerUnit).append(" equal steps");
         }
         alt.append('.');
         if (!marked.isEmpty()) {
-            alt.append(marked.size() == 1 ? " A dot is at " : " Dots are at ").append(places(marked, from,
-                stepsPerUnit)).append('.');
+            alt.append(marked.size() == 1 ? " A dot is at " : " Dots are at ").append(scale > 1
+                ? join(marked.stream().map(s -> grouped(from * scale + s * (scale / stepsPerUnit))).toList())
+                : places(marked, from, stepsPerUnit)).append('.');
         }
         if (askAt != null) {
-            alt.append(" A question mark is at ").append(place(askAt, from, stepsPerUnit)).append('.');
+            alt.append(" A question mark is at ").append(scale > 1
+                ? grouped(from * scale + askAt * (scale / stepsPerUnit))
+                : place(askAt, from, stepsPerUnit)).append('.');
         }
         String text = alt.toString();
         return new Diagram(svg.build(text), text);
@@ -592,6 +612,25 @@ public final class Diagrams {
             return Integer.toString(whole);
         }
         return count(rest, "step") + " after " + whole;
+    }
+
+    /**
+     * A whole number with Indian digit grouping: 4,560, 45,000, 1,20,000. Below 1,000 nothing changes, and below a
+     * lakh it is the same as international grouping.
+     */
+    public static String grouped(long n) {
+        String digits = Long.toString(Math.abs(n));
+        if (digits.length() <= 3) {
+            return Long.toString(n);
+        }
+        StringBuilder out = new StringBuilder(digits.substring(digits.length() - 3));
+        String rest = digits.substring(0, digits.length() - 3);
+        while (!rest.isEmpty()) {
+            int cut = Math.max(0, rest.length() - 2);
+            out.insert(0, rest.substring(cut) + ",");
+            rest = rest.substring(0, cut);
+        }
+        return (n < 0 ? "-" : "") + out;
     }
 
     private static String places(Set<Integer> steps, int from, int stepsPerUnit) {

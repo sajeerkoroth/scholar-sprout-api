@@ -2,6 +2,7 @@ package org.scholarstride.scholarsprout.practice;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -100,7 +101,8 @@ class PracticeItems {
             return Optional.of(ItemRef.ofStatic(atLevel.get().id(), atLevel.get().version(), seed, level));
         }
         Optional<ItemRef> generated = generators.forSkill(skill)
-            .map(g -> ItemRef.ofGenerated(g.id(), g.version(), seed, pinnedParams(g, seed, skill, level), level));
+            .map(g -> ItemRef.ofGenerated(g.id(), g.version(), seed,
+                merge(pinnedParams(g, seed, skill, level), gradeParams(g, childSub, skill)), level));
         if (generated.isPresent()) {
             return generated;
         }
@@ -115,8 +117,8 @@ class PracticeItems {
     Optional<ItemRef> refForAtom(String childSub, UUID sessionId, String skill, int slot, int level, String atom) {
         long seed = seed(childSub, sessionId, slot);
         return generators.forSkill(skill).flatMap(g -> {
-            Map<String, String> params = SPOKEN_WORD_GENERATORS.contains(g.id()) ? Map.of("word", atom)
-                : Map.of("atom", atom);
+            Map<String, String> params = merge(SPOKEN_WORD_GENERATORS.contains(g.id()) ? Map.of("word", atom)
+                : Map.of("atom", atom), gradeParams(g, childSub, skill));
             ItemRef ref = ItemRef.ofGenerated(g.id(), g.version(), seed, params, level);
             try {
                 GeneratedItem item = g.generate(new GenRequest(seed, skill, level, params));
@@ -125,6 +127,27 @@ class PracticeItems {
                 return Optional.empty();
             }
         });
+    }
+
+    /**
+     * The child's grade for a skill whose limits differ by grade (docs#60), stored with the item so grading rebuilds
+     * the same one; nothing for other skills, and nothing (no extra query) when the generator has one set of limits.
+     */
+    private Map<String, String> gradeParams(ItemGenerator g, String childSub, String skill) {
+        if (!g.usesGrade(skill)) {
+            return Map.of();
+        }
+        return jdbc.sql("SELECT grade FROM learner.child_profile WHERE child_sub = ?").param(childSub)
+            .query(Integer.class).optional().map(grade -> g.paramsFor(skill, grade)).orElse(Map.of());
+    }
+
+    private static Map<String, String> merge(Map<String, String> a, Map<String, String> b) {
+        if (b.isEmpty()) {
+            return a;
+        }
+        Map<String, String> all = new HashMap<>(a);
+        all.putAll(b);
+        return Map.copyOf(all);
     }
 
     /**

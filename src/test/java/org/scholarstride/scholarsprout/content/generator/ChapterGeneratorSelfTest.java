@@ -86,14 +86,28 @@ class ChapterGeneratorSelfTest {
     static final Pattern NUMBER = Pattern.compile("\\d+");
     static final Pattern RUPEES = Pattern.compile("₹(\\d+)");
 
+    /**
+     * Skills this test checks, with their default (lowest) grade's limits. The Grade 5 number strand (docs#60) has
+     * its own test, {@link Grade5NumberSelfTest}, which also checks every other grade of a skill.
+     */
+    static Stream<String> skillsHere(ChapterGenerator g) {
+        return g.skills().stream().filter(s -> !Grade5NumberSelfTest.OWN_SKILLS.contains(s));
+    }
+
+    static List<String> defaultAtoms(ChapterGenerator g, String skill) {
+        List<Integer> grades = g.grades(skill);
+        return grades.isEmpty() ? g.atoms(skill) : g.atoms(skill, grades.get(0));
+    }
+
     static Stream<Arguments> cases() {
-        return GeneratorRegistry.CHAPTER_GENERATORS.stream().flatMap(g -> g.skills().stream().flatMap(s ->
+        return GeneratorRegistry.CHAPTER_GENERATORS.stream().flatMap(g -> skillsHere(g).flatMap(s ->
             IntStream.rangeClosed(1, 5).mapToObj(d -> Arguments.of(g, s, d))));
     }
 
     static Stream<Arguments> atomCases() {
-        return GeneratorRegistry.CHAPTER_GENERATORS.stream().flatMap(g -> g.skills().stream().flatMap(s ->
-            g.atoms(s).stream().flatMap(a -> IntStream.rangeClosed(1, 5).mapToObj(d -> Arguments.of(g, s, a, d)))));
+        return GeneratorRegistry.CHAPTER_GENERATORS.stream().flatMap(g -> skillsHere(g).flatMap(s ->
+            defaultAtoms(g, s).stream().flatMap(a -> IntStream.rangeClosed(1, 5)
+                .mapToObj(d -> Arguments.of(g, s, a, d)))));
     }
 
     @ParameterizedTest(name = "{0} {1} difficulty {2}")
@@ -129,7 +143,7 @@ class ChapterGeneratorSelfTest {
         assertThat(item.generator().version()).isEqualTo(gen.version());
         assertThat(item.generator().seed()).isEqualTo(req.seed());
         assertThat(gen.generate(req)).as("deterministic: " + where).isEqualTo(item);
-        assertThat(gen.atoms(skill)).as(where).contains(item.atom());
+        assertThat(defaultAtoms(gen, skill)).as(where).contains(item.atom());
 
         boolean choice = CHOICE_ATOMS.contains(item.atom());
         String answer = choice && item.atom().equals("fact-family") ? correctOption(item) : solve(skill, item);
@@ -1177,6 +1191,7 @@ class ChapterGeneratorSelfTest {
         Set<String> expected = new HashSet<>(NUMBER_STRAND);
         expected.addAll(MUL_TIME_MEASURE);
         expected.addAll(SHAPES_PATTERNS_DATA);
+        expected.addAll(Grade5NumberSelfTest.SKILLS);
         assertThat(served).isEqualTo(expected);
         for (String skill : MUL_TIME_MEASURE) {
             assertThat(registry.forSkill(skill)).as(skill).isPresent();

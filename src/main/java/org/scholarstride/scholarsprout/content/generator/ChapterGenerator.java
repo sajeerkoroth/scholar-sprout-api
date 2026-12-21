@@ -5,6 +5,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.SplittableRandom;
 
+import org.scholarstride.scholarsprout.content.diagram.Diagrams;
+
 /**
  * Base for the Exam Prep chapter-skill generators (docs#59). Each skill has named atoms (one kind of question, such
  * as {@code carry-ten}); the difficulty picks an atom and its number range unless the request names one with
@@ -64,23 +66,92 @@ abstract class ChapterGenerator implements ItemGenerator {
         return list;
     }
 
+    /**
+     * The grades whose chapter limits this generator has for {@code skill}, lowest first, when there are two or more
+     * (docs#60: {@code M.ADDSUB.MISSING} has Grade 2 and Grade 5 limits). Empty, the default, means one set of
+     * limits and no {@code grade} param. A request without {@code grade} gets the lowest grade's limits, so items
+     * served before a skill had two grades rebuild unchanged.
+     */
+    public List<Integer> grades(String skill) {
+        return List.of();
+    }
+
+    /** The atoms this generator makes for {@code skill} with {@code grade}'s limits; by default the same for all. */
+    public List<String> atoms(String skill, int grade) {
+        return atoms(skill);
+    }
+
+    @Override
+    public boolean usesGrade(String skill) {
+        return grades(skill).size() > 1;
+    }
+
+    /** The highest of the skill's grades not above the child's, else the lowest; stored only when not the lowest. */
+    @Override
+    public Map<String, String> paramsFor(String skill, int childGrade) {
+        List<Integer> grades = grades(skill);
+        if (grades.size() < 2) {
+            return Map.of();
+        }
+        int band = grades.get(0);
+        for (int g : grades) {
+            if (g <= childGrade) {
+                band = g;
+            }
+        }
+        return band == grades.get(0) ? Map.of() : Map.of("grade", Integer.toString(band));
+    }
+
+    /** The grade whose limits a request gets: its {@code grade} param, else the lowest; 0 for a one-grade skill. */
+    final int gradeOf(GenRequest req) {
+        List<Integer> grades = grades(req.skill());
+        if (grades.isEmpty()) {
+            return 0;
+        }
+        String given = req.params().get("grade");
+        if (given == null) {
+            return grades.get(0);
+        }
+        int grade;
+        try {
+            grade = Integer.parseInt(given);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("grade " + given + " is not a number");
+        }
+        if (!grades.contains(grade)) {
+            throw new IllegalArgumentException(req.skill() + " has no grade " + grade + " limits, only " + grades);
+        }
+        return grade;
+    }
+
     @Override
     public final GeneratedItem generate(GenRequest req) {
-        List<String> known = atoms(req.skill());
+        int grade = gradeOf(req);
+        List<String> known = atoms(req.skill(), grade);
         SplittableRandom rng = new SplittableRandom(req.seed());
         String atom = req.params().get("atom");
         if (atom == null) {
-            atom = pickAtom(req.skill(), req.difficulty(), rng);
+            atom = pickAtom(req.skill(), grade, req.difficulty(), rng);
         } else if (!known.contains(atom)) {
             throw new IllegalArgumentException("atom " + atom + " is not one of " + req.skill() + "'s " + known);
         }
-        return question(req.skill(), atom, req.difficulty(), rng).toItem(this, req, rng);
+        return question(req.skill(), grade, atom, req.difficulty(), rng).toItem(this, req, rng);
     }
 
     /** The atom a request with no {@code atom} param gets at this difficulty. */
     protected abstract String pickAtom(String skill, int difficulty, SplittableRandom rng);
 
     protected abstract Question question(String skill, String atom, int difficulty, SplittableRandom rng);
+
+    /** As {@link #pickAtom(String, int, SplittableRandom)} with a grade's limits; generators with grades override. */
+    protected String pickAtom(String skill, int grade, int difficulty, SplittableRandom rng) {
+        return pickAtom(skill, difficulty, rng);
+    }
+
+    /** As {@link #question(String, String, int, SplittableRandom)} with a grade's limits. */
+    protected Question question(String skill, int grade, String atom, int difficulty, SplittableRandom rng) {
+        return question(skill, atom, difficulty, rng);
+    }
 
     // Helpers shared by the generators.
 
@@ -91,6 +162,11 @@ abstract class ChapterGenerator implements ItemGenerator {
 
     static <T> T pick(SplittableRandom rng, List<T> list) {
         return list.get(rng.nextInt(list.size()));
+    }
+
+    /** A whole number as children see it in Grade 5: 45,678 (Indian grouping; below 1,000 unchanged). */
+    static String n(int number) {
+        return Diagrams.grouped(number);
     }
 
     /** {@code 1 ten}, {@code 3 tens}. */

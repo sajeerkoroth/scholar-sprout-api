@@ -88,6 +88,19 @@ class DiagramsTest {
                 + " A question mark is at 2 steps after 1.");
         assertThat(Diagrams.numberLine(0, 10, 1, List.of(7, 3), null).alt())
             .isEqualTo("A number line from 0 to 10. Dots are at 3 and 7.");
+        assertThat(Diagrams.numberLine(45, 46, 10, List.of(7), null, 1000).alt())
+            .isEqualTo("A number line from 45,000 to 46,000 in steps of 100. A dot is at 45,700.");
+        assertThat(Diagrams.numberLine(456, 457, 10, List.of(3), 8, 10).alt())
+            .isEqualTo("A number line from 4,560 to 4,570 in steps of 1. A dot is at 4,563. A question mark is at "
+                + "4,568.");
+        assertThat(Diagrams.numberLine(45, 46, 10, List.of(7), null, 1000).svg()).contains(">45,000<", ">46,000<");
+        assertThatThrownBy(() -> Diagrams.numberLine(45, 46, 3, List.of(), null, 1000))
+            .as("steps of 333⅓ are not whole").isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.numberLine(99, 100, 10, List.of(), null, 1000))
+            .as("past 99,999").isInstanceOf(IllegalArgumentException.class);
+        assertThat(Diagrams.grouped(999)).isEqualTo("999");
+        assertThat(Diagrams.grouped(45_078)).isEqualTo("45,078");
+        assertThat(Diagrams.grouped(120_000)).isEqualTo("1,20,000");
         assertThat(Diagrams.blockStack(List.of(4, 1), List.of("A", "B")).alt())
             .isEqualTo("2 stacks of blocks, from left to right: 4 blocks (A) and 1 block (B).");
         assertThat(Diagrams.balance("3 kg", "?", Tilt.RIGHT_DOWN).alt())

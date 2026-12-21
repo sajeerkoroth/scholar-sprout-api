@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.SplittableRandom;
 
 import org.scholarstride.scholarsprout.content.diagram.Diagram;
+import org.scholarstride.scholarsprout.content.diagram.Diagrams;
 import org.scholarstride.scholarsprout.content.generator.GeneratedItem.GeneratorRef;
 import org.scholarstride.scholarsprout.content.generator.GeneratedItem.Mcq;
 import org.scholarstride.scholarsprout.content.generator.GeneratedItem.NumberAnswer;
@@ -16,7 +17,8 @@ import org.scholarstride.scholarsprout.content.generator.GeneratedItem.Option;
  * One question a {@link ChapterGenerator} made, before the difficulty picks its format.
  * <ul>
  *   <li>A number question (answer is a whole number): MCQ with 3 options at difficulty 1, MCQ with 4 at 2,
- *       typed NUMBER from 3.</li>
+ *       typed NUMBER from 3. Options of 1,000 and up show digit grouping (45,678, docs#60); a typed answer may
+ *       be grouped or not.</li>
  *   <li>A choice question (answer is words, a list or one of the numbers shown): always MCQ, 3 options at
  *       difficulty 1 and up to 4 from 2.</li>
  * </ul>
@@ -73,9 +75,9 @@ record Question(String atom, String stem, String hint, String explanation, Diagr
                 throw new IllegalStateException(gen.id() + ": " + atom + " has too few wrong answers for " + stem);
             }
             List<Option> options = new ArrayList<>();
-            options.add(new Option(Integer.toString(answer), true, null));
+            options.add(new Option(Diagrams.grouped(answer), true, null));
             for (int w : own.subList(0, count - 1)) {
-                options.add(new Option(Integer.toString(w), false, mistakes.get(w)));
+                options.add(new Option(Diagrams.grouped(w), false, mistakes.get(w)));
             }
             MulFacts69Generator.shuffle(options, rng);
             body = new Mcq(List.copyOf(options));
@@ -93,6 +95,6 @@ record Question(String atom, String stem, String hint, String explanation, Diagr
     /** The stem as it is read aloud: signs as words. */
     static String spoken(String stem) {
         return stem.replace(" + ", " plus ").replace(" − ", " minus ").replace(" × ", " times ").replace(" = ?", " equals what?")
-            .replaceAll("₹(\\d+)", "$1 rupees");
+            .replaceAll("₹(\\d+(?:,\\d+)*)", "$1 rupees");
     }
 }
