@@ -70,6 +70,8 @@ class DiagramsTest {
         all.add(Diagrams.squareGrid(1, 1, List.of(Diagrams.Cell.EMPTY)));
         all.add(Diagrams.squareGrid(Diagrams.MAX_GRID, Diagrams.MAX_GRID,
             Collections.nCopies(Diagrams.MAX_GRID * Diagrams.MAX_GRID, Diagrams.Cell.FULL)));
+        all.add(Diagrams.fractionWall(List.of(new Diagrams.Strip(1, 0), new Diagrams.Strip(12, 12))));
+        all.add(Diagrams.fractionWall(Collections.nCopies(Diagrams.MAX_STRIPS, new Diagrams.Strip(5, 2))));
         DiagramController.SAMPLES.forEach(s -> all.add(s.diagram()));
         return all.stream();
     }
@@ -344,6 +346,22 @@ class DiagramsTest {
             + "1 half-shaded square; row 2: none shaded.");
         assertThat(count(grid.svg(), "<rect")).isEqualTo(6);
         assertThat(count(grid.svg(), "<polygon")).isEqualTo(1);
+    }
+
+    @Test
+    void fractionWallsSayWhatTheyShow() {
+        Diagram wall = Diagrams.fractionWall(List.of(new Diagrams.Strip(3, 1), new Diagrams.Strip(6, 0)));
+        assertThat(wall.alt()).isEqualTo("2 strips of the same length, one under another. From the top, strip 1 is "
+            + "cut into 3 equal parts, with 1 part shaded; strip 2 is cut into 6 equal parts, with no parts shaded.");
+        assertThat(count(wall.svg(), "<rect")).isEqualTo(9);
+        assertThatThrownBy(() -> Diagrams.fractionWall(List.of(new Diagrams.Strip(3, 1))))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.fractionWall(Collections.nCopies(5, new Diagrams.Strip(3, 1))))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.fractionWall(List.of(new Diagrams.Strip(3, 1), new Diagrams.Strip(13, 1))))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.fractionWall(List.of(new Diagrams.Strip(3, 4), new Diagrams.Strip(3, 1))))
+            .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

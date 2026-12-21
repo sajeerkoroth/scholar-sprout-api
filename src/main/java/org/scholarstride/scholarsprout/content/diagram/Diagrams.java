@@ -69,6 +69,45 @@ public final class Diagrams {
         return new Diagram(svg.build(alt), alt);
     }
 
+    /** One strip of a {@link #fractionWall}: cut into {@code parts} equal parts (1–12), the first {@code shaded} shaded. */
+    public record Strip(int parts, int shaded) {
+    }
+
+    /** Most strips in a {@link #fractionWall}. */
+    public static final int MAX_STRIPS = 4;
+
+    /**
+     * Strips of the same length (the same whole) one under another, each cut into its own number of equal parts with
+     * the first parts shaded, like fraction-kit pieces laid against a whole (chapter NCERT.MM5.C02 O1, O2, O5, O6).
+     * 2–{@value #MAX_STRIPS} strips. The alt text gives each strip's parts and shaded parts from the top, which is what
+     * the picture shows.
+     */
+    public static Diagram fractionWall(List<Strip> strips) {
+        if (strips == null || strips.size() < 2 || strips.size() > MAX_STRIPS
+            || strips.stream().anyMatch(java.util.Objects::isNull)) {
+            throw new IllegalArgumentException("a fraction wall has 2–" + MAX_STRIPS + " strips");
+        }
+        double x0 = 10;
+        double height = 40;
+        double gap = 12;
+        Svg svg = new Svg(320, 20 + strips.size() * height + (strips.size() - 1) * gap);
+        List<String> parts = new ArrayList<>();
+        for (int r = 0; r < strips.size(); r++) {
+            Strip s = strips.get(r);
+            checkParts(s.parts(), s.shaded());
+            double w = 300.0 / s.parts();
+            double y = 10 + r * (height + gap);
+            for (int i = 0; i < s.parts(); i++) {
+                svg.rect(x0 + i * w, y, w, height, i < s.shaded() ? Fill.SHADE : Fill.PAPER);
+            }
+            parts.add("strip " + (r + 1) + " is cut into " + count(s.parts(), "equal part") + ", with "
+                + shadedPhrase(s.shaded()));
+        }
+        String alt = strips.size() + " strips of the same length, one under another. From the top, "
+            + String.join("; ", parts) + ".";
+        return new Diagram(svg.build(alt), alt);
+    }
+
     /** A circle or rectangle cut into {@code parts} equal parts (1–12), {@code shaded} of them shaded. */
     public static Diagram shadedShape(Shape shape, int parts, int shaded) {
         checkParts(parts, shaded);

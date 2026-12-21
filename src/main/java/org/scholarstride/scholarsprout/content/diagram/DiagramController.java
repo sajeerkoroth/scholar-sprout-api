@@ -20,7 +20,7 @@ class DiagramController {
     }
 
     enum Kind { FRACTION_STRIP, SHADED_SHAPE, NUMBER_LINE, BLOCK_STACK, BALANCE, CLOCK, FLAT_SHAPE, SHAPE_ROW, LINES,
-        PICTOGRAPH, PLAN, RULER, SQUARE_GRID }
+        PICTOGRAPH, PLAN, RULER, SQUARE_GRID, FRACTION_WALL }
 
     static final List<DiagramSample> SAMPLES = List.of(
         new DiagramSample(Kind.FRACTION_STRIP, Diagrams.fractionStrip(4, 1)),
@@ -61,6 +61,11 @@ class DiagramController {
         // The most squares a grid may have, to check it still reads at phone width.
         new DiagramSample(Kind.SQUARE_GRID, Diagrams.squareGrid(12, 12, java.util.Collections.nCopies(144,
             Diagrams.Cell.HALF))),
+        new DiagramSample(Kind.FRACTION_WALL, Diagrams.fractionWall(List.of(new Diagrams.Strip(3, 1),
+            new Diagrams.Strip(6, 2)))),
+        // The most strips and the smallest parts, to check they still read at phone width.
+        new DiagramSample(Kind.FRACTION_WALL, Diagrams.fractionWall(List.of(new Diagrams.Strip(1, 1),
+            new Diagrams.Strip(4, 3), new Diagrams.Strip(8, 5), new Diagrams.Strip(12, 7)))),
         // The longest labels allowed, to check they still fit at phone width.
         new DiagramSample(Kind.BLOCK_STACK, Diagrams.blockStack(List.of(3, 7, 2),
             List.of("Monday", "Saturday", "Tuesday"))),
