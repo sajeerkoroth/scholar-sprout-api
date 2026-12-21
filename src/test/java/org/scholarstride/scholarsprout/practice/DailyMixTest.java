@@ -68,16 +68,16 @@ class DailyMixTest {
     static final List<String> G2_SKILLS = List.of(PracticeSessionTest.AI_AY, "M.ADD.2D", "M.ADD.2D.CARRY",
         "M.ADD.MENTAL", "M.ADDSUB.MISSING", "M.ADDSUB.WORD1", "M.ALG.GROW", "M.ALG.REPEAT", "M.DATA.PICTO",
         "M.DATA.SORT", "M.DIV.CONCEPT", "M.GEO.LINES", "M.GEO.SHAPES2D", "M.GEO.SHAPES3D", "M.MEAS.COMPARE",
-        "M.MONEY.BILLS", "M.MONEY.COUNT", "M.MUL.CONCEPT", "M.NUM.COMPARE100", "M.NUM.PV100", "M.NUM.SKIP",
-        "M.SUB.2D", "M.SUB.2D.BORROW", "M.TIME.CALENDAR", "M.TIME.HOUR");
+        "M.MONEY.BILLS", "M.MONEY.COUNT", "M.MUL.CONCEPT", "M.NUM.COMPARE100", "M.NUM.EVENODD", "M.NUM.PV100",
+        "M.NUM.SKIP", "M.SUB.2D", "M.SUB.2D.BORROW", "M.TIME.CALENDAR", "M.TIME.HOUR");
     /** Every playable skill up to Grade 5 on content-v0.2.0, in Daily Mix order (by code). */
     static final List<String> G5_SKILLS = List.of(PracticeSessionTest.AI_AY, "M.ADD.2D", "M.ADD.2D.CARRY",
-        "M.ADD.MENTAL", "M.ADDSUB.MISSING", "M.ADDSUB.WORD1", "M.ALG.GROW", "M.ALG.REPEAT", "M.DATA.PICTO",
-        "M.DATA.SORT", "M.DIV.CONCEPT", "M.GEO.LINES", "M.GEO.SHAPES2D", "M.GEO.SHAPES3D", "M.MEAS.COMPARE",
-        "M.MONEY.BILLS",
-        "M.MONEY.COUNT", "M.MUL.CONCEPT", "M.MUL.FACTS.2-5-10", "M.MUL.FACTS.3-4", PracticeSessionTest.MUL,
-        "M.NUM.COMPARE100", "M.NUM.PV100", "M.NUM.SKIP", "M.SUB.2D", "M.SUB.2D.BORROW", "M.TIME.CALENDAR",
-        "M.TIME.HOUR");
+        "M.ADD.BIG", "M.ADD.MENTAL", "M.ADDSUB.MISSING", "M.ADDSUB.WORD1", "M.ADDSUB.WORD2", "M.ALG.GROW",
+        "M.ALG.REPEAT", "M.DATA.PICTO", "M.DATA.SORT", "M.DIV.CONCEPT", "M.GEO.LINES", "M.GEO.SHAPES2D",
+        "M.GEO.SHAPES3D", "M.MEAS.COMPARE", "M.MONEY.BILLS", "M.MONEY.COUNT", "M.MUL.CONCEPT",
+        "M.MUL.FACTS.2-5-10", "M.MUL.FACTS.3-4", PracticeSessionTest.MUL, "M.NUM.COMPARE100", "M.NUM.ESTIMATE",
+        "M.NUM.EVENODD", "M.NUM.PV100", "M.NUM.PV10K", "M.NUM.ROUND", "M.NUM.SKIP", "M.SUB.2D", "M.SUB.2D.BORROW",
+        "M.SUB.BIG", "M.TIME.CALENDAR", "M.TIME.HOUR");
     /** Wednesday 2026-12-16, 23:50 in Doha. */
     static final Instant LATE_WEDNESDAY = Instant.parse("2026-12-16T20:50:00Z");
     /** Thursday 2026-12-17, 00:05 in Doha: the next Asia/Qatar day, though still Wednesday in UTC. */
@@ -234,24 +234,24 @@ class DailyMixTest {
     }
 
     @Test
-    void grade5ChildGetsEveryPlayableSkillTakingTurnsInThirtyItems() throws Exception {
+    void grade5ChildGetsTodaysFirstThirtyPlayableSkillsOnceEach() throws Exception {
         // The times-table prerequisites (docs#32) are generated, so they are playable on any pack (Grade 3 skills).
         String started = startMix(G5);
         List<String> order = today(G5_SKILLS);
         assertThat((List<String>) JsonPath.read(started, "$.skills")).containsExactlyElementsOf(order);
         assertThat((Integer) JsonPath.read(started, "$.itemCount")).isEqualTo(DailyMix.EXPLORER_ITEMS);
-        // Fewer skills than items: every skill once in order, then the turns wrap round for the rest of the Mix.
-        int extra = DailyMix.EXPLORER_ITEMS - G5_SKILLS.size();
-        assertThat(extra).isPositive();
+        // More skills than items since docs#60: today's first 30 skills once each, in order; the rotation (docs#76)
+        // starts the next day one skill further, so every skill gets turns.
+        assertThat(G5_SKILLS.size()).isGreaterThan(DailyMix.EXPLORER_ITEMS);
         List<String> skills = play(G5, JsonPath.read(started, "$.id"), DailyMix.EXPLORER_ITEMS);
-        assertThat(skills.subList(0, G5_SKILLS.size())).containsExactlyElementsOf(order);
-        assertThat(skills.subList(G5_SKILLS.size(), DailyMix.EXPLORER_ITEMS)).containsExactlyElementsOf(
-            order.subList(0, extra));
+        List<String> served = order.subList(0, DailyMix.EXPLORER_ITEMS);
+        assertThat(skills).containsExactlyElementsOf(served);
         // Each item's skill keeps its own working level and guardrail rows.
+        List<String> sorted = served.stream().sorted().toList();
         assertThat(jdbc.sql("SELECT skill_code FROM learner.skill_level WHERE child_sub = ? ORDER BY skill_code")
-            .param(G5).query(String.class).list()).containsExactlyElementsOf(G5_SKILLS);
+            .param(G5).query(String.class).list()).containsExactlyElementsOf(sorted);
         assertThat(jdbc.sql("SELECT DISTINCT skill_code FROM learner.attempt ORDER BY skill_code")
-            .query(String.class).list()).containsExactlyElementsOf(G5_SKILLS);
+            .query(String.class).list()).containsExactlyElementsOf(sorted);
     }
 
     @Test

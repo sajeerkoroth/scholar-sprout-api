@@ -31,12 +31,14 @@ public class GeneratorRegistry {
     private final ItemGenerator mulFacts = new MulFacts69Generator();
     private final Map<String, Optional<ItemGenerator>> cache = new ConcurrentHashMap<>();
 
-    /** Exam Prep chapter-skill generators (docs#59), one per skill. */
+    /** Exam Prep chapter-skill generators (docs#59, docs#60), one per skill. */
     static final List<ChapterGenerator> CHAPTER_GENERATORS = List.of(new PlaceValue100Generator(),
         new Compare100Generator(), new OrdinalGenerator(), new SkipCountGenerator(), new MentalJumpGenerator(),
         new TwoDigitAddSubGenerator(), new MissingNumberGenerator(), new AddSubStoryGenerator(), new MoneyGenerator(),
         new MulDivConceptGenerator(), new TimeGenerator(), new MeasureGenerator(), new PatternGenerator(),
-        new SolidsGenerator(), new FlatShapesGenerator(), new DirectionsGenerator(), new DataGenerator());
+        new SolidsGenerator(), new FlatShapesGenerator(), new DirectionsGenerator(), new DataGenerator(),
+        new PlaceValue10kGenerator(), new RoundingGenerator(), new BigAddSubGenerator(), new EstimateGenerator(),
+        new EvenOddGenerator(), new AddSubWord2Generator());
     private static final Map<String, ItemGenerator> BY_SKILL = bySkill(CHAPTER_GENERATORS);
 
     GeneratorRegistry(JdbcClient jdbc, JsonMapper json) {

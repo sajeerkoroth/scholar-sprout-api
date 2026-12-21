@@ -411,6 +411,28 @@ class PracticeSessionTest {
     }
 
     @Test
+    void aSkillWithLimitsPerGradeStoresTheChildsGradeWithTheItem() throws Exception {
+        String missing = "M.ADDSUB.MISSING";
+        UUID session = UUID.randomUUID();
+        ItemRef g5 = items.refFor("child-g5", session, missing, 0, 3, Set.of()).orElseThrow();
+        assertThat(g5.params()).containsEntry("grade", "5");
+        assertThat(items.refFor("child-g2", session, missing, 0, 3, Set.of()).orElseThrow().params())
+            .as("Grade 2 limits are the default, so Grade 2 items look as they did before docs#60").isEmpty();
+        assertThat(items.refFor("child-g5", session, "M.NUM.PV10K", 0, 3, Set.of()).orElseThrow().params())
+            .as("a skill with one set of limits stores no grade").isEmpty();
+        assertThat(items.refForAtom("child-g5", session, missing, 0, 3, "complement").orElseThrow().params())
+            .containsEntry("atom", "complement").containsEntry("grade", "5");
+        assertThat(items.refForAtom("child-g2", session, missing, 0, 3, "complement"))
+            .as("a Grade 5 atom is not served with Grade 2 limits").isEmpty();
+
+        // A Grade 5 session serves 3- to 5-digit numbers and grades them against the item it served.
+        String id = start("child-g5", missing);
+        playRight("child-g5", id, 4);
+        assertThat(jdbc.sql("SELECT count(*) FROM learner.attempt WHERE session_id = ?::uuid AND correct")
+            .param(id).query(Integer.class).single()).isEqualTo(4);
+    }
+
+    @Test
     void spellingItemsPinTheirWordSoAWordListChangeCannotSwapIt() throws Exception {
         String id = start("child-g2", AI_AY);
         next("child-g2", id);
