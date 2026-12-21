@@ -40,7 +40,7 @@ public class GeneratorRegistry {
         new PlaceValue10kGenerator(), new RoundingGenerator(), new BigAddSubGenerator(), new EstimateGenerator(),
         new EvenOddGenerator(), new AddSubWord2Generator(), new LengthGenerator(), new ConvertGenerator(),
         new WeightCapacityGenerator(), new AreaPerimeterGenerator(), new ElapsedTimeGenerator(),
-        new MulDivWordGenerator());
+        new MulDivWordGenerator(), new MultiplyGenerator(), new DivideGenerator(), new FactorsGenerator());
     private static final Map<String, ItemGenerator> BY_SKILL = bySkill(CHAPTER_GENERATORS);
 
     GeneratorRegistry(JdbcClient jdbc, JsonMapper json) {
