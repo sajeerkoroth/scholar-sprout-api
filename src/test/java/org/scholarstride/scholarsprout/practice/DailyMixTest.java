@@ -72,17 +72,19 @@ class DailyMixTest {
         "M.MEAS.LEN", "M.MONEY.BILLS", "M.MONEY.COUNT", "M.MUL.CONCEPT", "M.NUM.COMPARE100", "M.NUM.EVENODD", "M.NUM.PV100",
         "M.NUM.SKIP", "M.SUB.2D", "M.SUB.2D.BORROW", "M.TIME.CALENDAR", "M.TIME.HOUR");
     /**
-     * Every playable skill up to Grade 5 on content-v0.2.0, in Daily Mix order (by code), with the measurement and
-     * time skills generated since docs#60.
+     * Every playable skill up to Grade 5 on content-v0.2.0, in Daily Mix order (by code), with the measurement, time,
+     * multiplication, division, factors and primes skills generated since docs#60.
      */
     static final List<String> G5_SKILLS = List.of(PracticeSessionTest.AI_AY, "M.ADD.2D", "M.ADD.2D.CARRY",
         "M.ADD.BIG", "M.ADD.MENTAL", "M.ADDSUB.MISSING", "M.ADDSUB.WORD1", "M.ADDSUB.WORD2", "M.ALG.GROW",
-        "M.ALG.REPEAT", "M.DATA.PICTO", "M.DATA.SORT", "M.DIV.CONCEPT", "M.GEO.LINES", "M.GEO.SHAPES2D",
-        "M.GEO.SHAPES3D", "M.MEAS.AREA", "M.MEAS.CAPACITY", "M.MEAS.COMPARE", "M.MEAS.CONVERT", "M.MEAS.LEN",
-        "M.MEAS.PERIM", "M.MEAS.WEIGHT", "M.MONEY.BILLS", "M.MONEY.COUNT", "M.MUL.CONCEPT",
-        "M.MUL.FACTS.2-5-10", "M.MUL.FACTS.3-4", PracticeSessionTest.MUL, "M.MULDIV.WORD", "M.NUM.COMPARE100", "M.NUM.ESTIMATE",
-        "M.NUM.EVENODD", "M.NUM.PV100", "M.NUM.PV10K", "M.NUM.ROUND", "M.NUM.SKIP", "M.SUB.2D", "M.SUB.2D.BORROW",
-        "M.SUB.BIG", "M.TIME.CALENDAR", "M.TIME.ELAPSED", "M.TIME.HOUR");
+        "M.ALG.REPEAT", "M.DATA.PICTO", "M.DATA.SORT", "M.DIV.2D", "M.DIV.CONCEPT", "M.DIV.FACTS", "M.DIV.LONG",
+        "M.DIV.REMAINDER", "M.ENR.PRIMES", "M.GEO.LINES", "M.GEO.SHAPES2D", "M.GEO.SHAPES3D", "M.MEAS.AREA",
+        "M.MEAS.CAPACITY", "M.MEAS.COMPARE", "M.MEAS.CONVERT", "M.MEAS.LEN", "M.MEAS.PERIM", "M.MEAS.WEIGHT",
+        "M.MONEY.BILLS", "M.MONEY.COUNT", "M.MUL.2D1D", "M.MUL.2D2D", "M.MUL.BY10-100", "M.MUL.CONCEPT",
+        "M.MUL.FACTS.2-5-10", "M.MUL.FACTS.3-4", PracticeSessionTest.MUL, "M.MULDIV.WORD", "M.NUM.COMPARE100",
+        "M.NUM.DIVRULES", "M.NUM.ESTIMATE", "M.NUM.EVENODD", "M.NUM.FACTORS", "M.NUM.PV100", "M.NUM.PV10K",
+        "M.NUM.ROUND", "M.NUM.SKIP", "M.SUB.2D", "M.SUB.2D.BORROW", "M.SUB.BIG", "M.TIME.CALENDAR", "M.TIME.ELAPSED",
+        "M.TIME.HOUR");
     /** Wednesday 2026-12-16, 23:50 in Doha. */
     static final Instant LATE_WEDNESDAY = Instant.parse("2026-12-16T20:50:00Z");
     /** Thursday 2026-12-17, 00:05 in Doha: the next Asia/Qatar day, though still Wednesday in UTC. */
