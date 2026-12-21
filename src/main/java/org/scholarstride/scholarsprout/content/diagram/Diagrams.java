@@ -11,7 +11,8 @@ import org.scholarstride.scholarsprout.content.diagram.Svg.Fill;
 /**
  * Builders for the diagrams generators draw (docs#61): fraction strips, shaded shapes, number lines, block stacks,
  * balances and o'clock clock faces; and for the Grade 2 shapes, patterns, directions and data skills (docs#59) flat
- * shapes, rows of shapes, lines, pictographs and room plans. Each returns a {@link Diagram} with alt text describing exactly what the picture shows, so a child using a
+ * shapes, rows of shapes, lines, pictographs and room plans; and for the Grade 5 measurement skills (docs#60) rulers and
+ * square grids. Each returns a {@link Diagram} with alt text describing exactly what the picture shows, so a child using a
  * screen reader gets the same information; a generator must not rely on a picture to hide what its alt text says.
  * Sizes are in viewBox units; every diagram scales to the screen width. Bad arguments throw
  * {@link IllegalArgumentException}.
@@ -468,6 +469,106 @@ public final class Diagrams {
         svg.text(left + 3 * cw + left / 2, midY + 8, "E", 22, Anchor.MIDDLE);
         String alt = "A plan of a room seen from above, with north at the top, south at the bottom, west on the left "
             + "and east on the right. " + String.join(" ", rows);
+        return new Diagram(svg.build(alt), alt);
+    }
+
+    /** Longest ruler drawn: 15 cm with centimetre marks only, 10 cm with millimetre marks (docs#60). */
+    public static final int MAX_RULER_CM = 15;
+    public static final int MAX_RULER_CM_WITH_MM = 10;
+
+    /**
+     * A ruler from 0 to {@code cm} centimetres, numbered at every centimetre, with millimetre marks when {@code mm}
+     * is true, and a strip lying along it from {@code startMm} to {@code endMm} (millimetres from 0). Without
+     * millimetre marks the strip starts and ends on whole centimetres. For measuring a length (chapter NCERT.MM5.C05
+     * O4).
+     */
+    public static Diagram ruler(int cm, boolean mm, int startMm, int endMm) {
+        int max = mm ? MAX_RULER_CM_WITH_MM : MAX_RULER_CM;
+        if (cm < 2 || cm > max) {
+            throw new IllegalArgumentException("a ruler is 2–" + max + " cm long, not " + cm);
+        }
+        if (startMm < 0 || endMm <= startMm || endMm > cm * 10) {
+            throw new IllegalArgumentException("the strip must lie on the ruler, from " + startMm + " to " + endMm);
+        }
+        if (!mm && (startMm % 10 != 0 || endMm % 10 != 0)) {
+            throw new IllegalArgumentException("without millimetre marks the strip starts and ends on whole cm");
+        }
+        double left = 24;
+        double unit = 420.0 / cm;
+        double top = 70;
+        Svg svg = new Svg(left * 2 + 420, 150);
+        // The strip lies just above the ruler, so its ends line up with the marks.
+        svg.rect(left + startMm * unit / 10, 30, (endMm - startMm) * unit / 10, 26, Fill.ACCENT);
+        svg.rect(left - 12, top, 420 + 24, 70, Fill.PAPER);
+        for (int i = 0; i <= cm * 10; i++) {
+            if (!mm && i % 10 != 0) {
+                continue;
+            }
+            double x = left + i * unit / 10;
+            double len = i % 10 == 0 ? 22 : i % 5 == 0 ? 15 : 9;
+            svg.line(x, top, x, top + len, i % 10 == 0 ? 2 : 1);
+            if (i % 10 == 0) {
+                svg.text(x, top + 46, Integer.toString(i / 10), 18, Anchor.MIDDLE);
+            }
+        }
+        svg.text(left + 420, top + 64, "cm", 14, Anchor.END);
+        String alt = "A ruler marked in centimetres from 0 to " + cm
+            + (mm ? ", with 10 small millimetre marks in each centimetre" : "") + ". A strip lies along it from "
+            + rulerPlace(startMm) + " to " + rulerPlace(endMm) + ".";
+        return new Diagram(svg.build(alt), alt);
+    }
+
+    /** Where a ruler reading is, in words: {@code the 4 cm mark}, or {@code 7 small marks after the 4 cm mark}. */
+    private static String rulerPlace(int mm) {
+        String mark = "the " + mm / 10 + " cm mark";
+        return mm % 10 == 0 ? mark : count(mm % 10, "small mark") + " after " + mark;
+    }
+
+    /** A square of a {@link #squareGrid}: empty, shaded, or half shaded (cut corner to corner). */
+    public enum Cell { EMPTY, FULL, HALF }
+
+    /** Most squares across or down a {@link #squareGrid}. */
+    public static final int MAX_GRID = 12;
+
+    /**
+     * A grid of {@code cols} by {@code rows} equal squares (1–{@value #MAX_GRID} each way), {@code cells} given row by
+     * row from the top. A half-shaded square is cut corner to corner with its lower-left half shaded. For areas by
+     * counting squares (chapter NCERT.MM5.C11 O2, O3). The alt text gives each row's shaded and half-shaded squares,
+     * which is what the picture shows.
+     */
+    public static Diagram squareGrid(int cols, int rows, List<Cell> cells) {
+        if (cols < 1 || cols > MAX_GRID || rows < 1 || rows > MAX_GRID) {
+            throw new IllegalArgumentException("a grid is 1–" + MAX_GRID + " squares each way");
+        }
+        if (cells == null || cells.size() != cols * rows || cells.stream().anyMatch(java.util.Objects::isNull)) {
+            throw new IllegalArgumentException("a grid needs one cell for each of its " + cols * rows + " squares");
+        }
+        double size = Math.min(36, 440.0 / cols);
+        double margin = 10;
+        Svg svg = new Svg(margin * 2 + cols * size, margin * 2 + rows * size);
+        List<String> parts = new ArrayList<>();
+        for (int r = 0; r < rows; r++) {
+            int full = 0;
+            int half = 0;
+            for (int c = 0; c < cols; c++) {
+                double x = margin + c * size;
+                double y = margin + r * size;
+                Cell cell = cells.get(r * cols + c);
+                svg.rect(x, y, size, size, cell == Cell.FULL ? Fill.SHADE : Fill.PAPER);
+                if (cell == Cell.HALF) {
+                    svg.polygon(Fill.SHADE, x, y, x, y + size, x + size, y + size);
+                }
+                full += cell == Cell.FULL ? 1 : 0;
+                half += cell == Cell.HALF ? 1 : 0;
+            }
+            String row = full == 0 && half == 0 ? "none shaded"
+                : full == 0 ? count(half, "half-shaded square")
+                : half == 0 ? count(full, "shaded square")
+                : count(full, "shaded square") + " and " + count(half, "half-shaded square");
+            parts.add("row " + (r + 1) + ": " + row);
+        }
+        String alt = "A grid of " + cols + " by " + rows + " equal squares. From the top, " + String.join("; ", parts)
+            + ".";
         return new Diagram(svg.build(alt), alt);
     }
 

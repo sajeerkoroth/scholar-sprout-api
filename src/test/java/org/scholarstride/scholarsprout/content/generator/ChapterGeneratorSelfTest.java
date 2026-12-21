@@ -91,7 +91,8 @@ class ChapterGeneratorSelfTest {
      * its own test, {@link Grade5NumberSelfTest}, which also checks every other grade of a skill.
      */
     static Stream<String> skillsHere(ChapterGenerator g) {
-        return g.skills().stream().filter(s -> !Grade5NumberSelfTest.OWN_SKILLS.contains(s));
+        return g.skills().stream().filter(s -> !Grade5NumberSelfTest.OWN_SKILLS.contains(s)
+            && !Grade5MeasureTimeSelfTest.SKILLS.contains(s));
     }
 
     static List<String> defaultAtoms(ChapterGenerator g, String skill) {
@@ -1192,6 +1193,7 @@ class ChapterGeneratorSelfTest {
         expected.addAll(MUL_TIME_MEASURE);
         expected.addAll(SHAPES_PATTERNS_DATA);
         expected.addAll(Grade5NumberSelfTest.SKILLS);
+        expected.addAll(Grade5MeasureTimeSelfTest.SKILLS);
         assertThat(served).isEqualTo(expected);
         for (String skill : MUL_TIME_MEASURE) {
             assertThat(registry.forSkill(skill)).as(skill).isPresent();
@@ -1299,7 +1301,7 @@ class ChapterGeneratorSelfTest {
     @Test
     void differentSeedsGiveVariety() {
         for (ChapterGenerator gen : GeneratorRegistry.CHAPTER_GENERATORS) {
-            for (String skill : gen.skills()) {
+            for (String skill : skillsHere(gen).toList()) {
                 Set<String> stems = new HashSet<>();
                 for (long s = 0; s < 200; s++) {
                     stems.add(gen.generate(new GenRequest(s, skill, 3)).stem());

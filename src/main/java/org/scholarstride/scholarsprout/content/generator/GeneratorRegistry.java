@@ -38,7 +38,9 @@ public class GeneratorRegistry {
         new MulDivConceptGenerator(), new TimeGenerator(), new MeasureGenerator(), new PatternGenerator(),
         new SolidsGenerator(), new FlatShapesGenerator(), new DirectionsGenerator(), new DataGenerator(),
         new PlaceValue10kGenerator(), new RoundingGenerator(), new BigAddSubGenerator(), new EstimateGenerator(),
-        new EvenOddGenerator(), new AddSubWord2Generator());
+        new EvenOddGenerator(), new AddSubWord2Generator(), new LengthGenerator(), new ConvertGenerator(),
+        new WeightCapacityGenerator(), new AreaPerimeterGenerator(), new ElapsedTimeGenerator(),
+        new MulDivWordGenerator());
     private static final Map<String, ItemGenerator> BY_SKILL = bySkill(CHAPTER_GENERATORS);
 
     GeneratorRegistry(JdbcClient jdbc, JsonMapper json) {

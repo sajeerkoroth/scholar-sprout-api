@@ -61,6 +61,15 @@ class DiagramsTest {
         all.add(Diagrams.pictograph(List.of("a"), List.of(0)));
         all.add(Diagrams.pictograph(List.of("a", "b", "c", "d", "e"), List.of(15, 15, 15, 15, 15)));
         all.add(Diagrams.plan(Arrays.asList(null, null, null, null, "x", null, null, null, null)));
+        for (int cm = 2; cm <= Diagrams.MAX_RULER_CM; cm++) {
+            all.add(Diagrams.ruler(cm, false, 0, cm * 10));
+        }
+        for (int cm = 2; cm <= Diagrams.MAX_RULER_CM_WITH_MM; cm++) {
+            all.add(Diagrams.ruler(cm, true, 3, cm * 10 - 1));
+        }
+        all.add(Diagrams.squareGrid(1, 1, List.of(Diagrams.Cell.EMPTY)));
+        all.add(Diagrams.squareGrid(Diagrams.MAX_GRID, Diagrams.MAX_GRID,
+            Collections.nCopies(Diagrams.MAX_GRID * Diagrams.MAX_GRID, Diagrams.Cell.FULL)));
         DiagramController.SAMPLES.forEach(s -> all.add(s.diagram()));
         return all.stream();
     }
@@ -320,6 +329,36 @@ class DiagramsTest {
         assertThat(SafeSvg.problems("<svg viewBox=\"0 0 1 1\"><use href=\"#a\"/><rect fill=\"url(#g)\"/></svg>")).isEmpty();
         String big = "<svg viewBox=\"0 0 1 1\">" + "<rect/>".repeat(SafeSvg.MAX_BYTES / 7 + 1) + "</svg>";
         assertThat(SafeSvg.problems(big)).singleElement().asString().contains("limit");
+    }
+
+    @Test
+    void rulersAndGridsSayWhatTheyShow() {
+        Diagram ruler = Diagrams.ruler(10, true, 20, 67);
+        assertThat(ruler.alt()).isEqualTo("A ruler marked in centimetres from 0 to 10, with 10 small millimetre marks "
+            + "in each centimetre. A strip lies along it from the 2 cm mark to 7 small marks after the 6 cm mark.");
+        assertThat(count(ruler.svg(), "<line")).as("101 marks").isEqualTo(101);
+        assertThat(count(Diagrams.ruler(15, false, 0, 90).svg(), "<line")).as("16 cm marks").isEqualTo(16);
+        Diagram grid = Diagrams.squareGrid(3, 2, List.of(Diagrams.Cell.FULL, Diagrams.Cell.HALF, Diagrams.Cell.EMPTY,
+            Diagrams.Cell.EMPTY, Diagrams.Cell.EMPTY, Diagrams.Cell.EMPTY));
+        assertThat(grid.alt()).isEqualTo("A grid of 3 by 2 equal squares. From the top, row 1: 1 shaded square and "
+            + "1 half-shaded square; row 2: none shaded.");
+        assertThat(count(grid.svg(), "<rect")).isEqualTo(6);
+        assertThat(count(grid.svg(), "<polygon")).isEqualTo(1);
+    }
+
+    @Test
+    void badRulersAndGridsAreRefused() {
+        assertThatThrownBy(() -> Diagrams.ruler(11, true, 0, 50)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.ruler(16, false, 0, 50)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.ruler(10, false, 0, 45)).as("mm reading on a cm ruler")
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.ruler(5, true, 30, 30)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.ruler(5, true, 0, 51)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.squareGrid(13, 1, Collections.nCopies(13, Diagrams.Cell.FULL)))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.squareGrid(2, 2, List.of(Diagrams.Cell.FULL)))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.squareGrid(1, 1, null)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
