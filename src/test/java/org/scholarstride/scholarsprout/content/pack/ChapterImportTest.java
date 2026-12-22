@@ -1,9 +1,10 @@
 package org.scholarstride.scholarsprout.content.pack;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.scholarstride.scholarsprout.content.pack.ContentPackImportTest.done;
+import static org.scholarstride.scholarsprout.content.pack.ContentPackImportTest.failedWith;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -104,9 +105,9 @@ class ChapterImportTest {
     @Test
     @Order(3)
     void importsChaptersAndListsThemByNumber() throws Exception {
-        importPack("content-v8.0.0").andExpect(status().isOk())
-            .andExpect(jsonPath("$.alreadyImported").value(false))
-            .andExpect(jsonPath("$.counts.chapters").value(5));
+        importPack("content-v8.0.0").andExpect(done())
+            .andExpect(jsonPath("$.result.alreadyImported").value(false))
+            .andExpect(jsonPath("$.result.counts.chapters").value(5));
 
         chapters(5, "MATHS")
             .andExpect(jsonPath("$[*].code", org.hamcrest.Matchers.contains("NCERT.TB5.C01", "NCERT.TB5.C02",
@@ -129,9 +130,9 @@ class ChapterImportTest {
     @Order(4)
     void importingTheSamePackAgainIsANoOp() throws Exception {
         List<String> before = rowVersions();
-        importPack("content-v8.0.0").andExpect(status().isOk())
-            .andExpect(jsonPath("$.alreadyImported").value(true))
-            .andExpect(jsonPath("$.counts.chapters").value(5));
+        importPack("content-v8.0.0").andExpect(done())
+            .andExpect(jsonPath("$.result.alreadyImported").value(true))
+            .andExpect(jsonPath("$.result.counts.chapters").value(5));
         assertThat(rowVersions()).hasSize(10).isEqualTo(before);
     }
 
@@ -141,7 +142,7 @@ class ChapterImportTest {
         List<String> before = rowVersions();
         // Unknown skill, two subjects, no title, a skill without outcomes.
         for (String tag : List.of("content-v8.2.0", "content-v8.3.0", "content-v8.5.0", "content-v8.6.0")) {
-            importPack(tag).andExpect(status().isUnprocessableContent());
+            importPack(tag).andExpect(failedWith("PACK_CORRUPT"));
         }
         assertThat(rowVersions()).isEqualTo(before);
     }
@@ -149,7 +150,7 @@ class ChapterImportTest {
     @Test
     @Order(6)
     void aNewPackUpdatesAndRetiresChaptersButNeverDeletesThem() throws Exception {
-        importPack("content-v8.1.0").andExpect(status().isOk());
+        importPack("content-v8.1.0").andExpect(done());
         chapters(5, "MATHS")
             .andExpect(jsonPath("$[*].title", org.hamcrest.Matchers.contains("Bigger Numbers", "Shapes")));
         assertThat(skillsOf("NCERT.TB5.C01")).containsExactly("M.TEST.TWO [\"O1\", \"O2\"]");
@@ -161,23 +162,23 @@ class ChapterImportTest {
     @Test
     @Order(7)
     void aPackFromBeforeChaptersStillImports() throws Exception {
-        importPack("content-v8.4.0").andExpect(status().isOk()).andExpect(jsonPath("$.counts.chapters").value(0));
+        importPack("content-v8.4.0").andExpect(done()).andExpect(jsonPath("$.result.counts.chapters").value(0));
         assertThat(jdbc.sql("SELECT count(*) FROM content.chapter").query(Long.class).single()).isEqualTo(5);
     }
 
     @Test
     @Order(8)
     void anActivePackWhoseChaptersWereNeverStoredIsImportedAgain() throws Exception {
-        importPack("content-v8.0.0").andExpect(status().isOk());
+        importPack("content-v8.0.0").andExpect(done());
         // As if an API from before chapters had imported the pack.
         jdbc.sql("DELETE FROM content.chapter").update();
-        importPack("content-v8.0.0").andExpect(status().isOk()).andExpect(jsonPath("$.alreadyImported").value(false));
+        importPack("content-v8.0.0").andExpect(done()).andExpect(jsonPath("$.result.alreadyImported").value(false));
         chapters(5, "MATHS").andExpect(jsonPath("$.length()").value(3));
-        importPack("content-v8.0.0").andExpect(jsonPath("$.alreadyImported").value(true));
+        importPack("content-v8.0.0").andExpect(jsonPath("$.result.alreadyImported").value(true));
     }
 
     private ResultActions importPack(String tag) throws Exception {
-        return mvc.perform(post("/api/v1/admin/content-packs/" + tag + "/import").with(ContentPackImportTest.as("ADMIN")));
+        return ContentPackImportTest.importPack(mvc, tag);
     }
 
     private ResultActions chapters(int grade, String subject) throws Exception {
