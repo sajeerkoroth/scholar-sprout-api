@@ -92,9 +92,13 @@ record Question(String atom, String stem, String hint, String explanation, Diagr
             new GeneratorRef(gen.id(), gen.version(), req.seed(), req.params()), atom, diagram);
     }
 
-    /** The stem as it is read aloud: signs as words. */
+    /** The stem as it is read aloud: signs as words, and fractions as words (3/4 as "3 quarters", docs#60). */
     static String spoken(String stem) {
-        return stem.replace(" + ", " plus ").replace(" − ", " minus ").replace(" × ", " times ").replace(" = ?", " equals what?")
+        boolean fractions = Fractions.hasFraction(stem);
+        String text = fractions ? Fractions.spoken(stem) : stem;
+        text = text.replace(" + ", " plus ").replace(" − ", " minus ").replace(" × ", " times ").replace(" = ?", " equals what?")
             .replaceAll("₹(\\d+(?:,\\d+)*)", "$1 rupees");
+        return fractions ? text.replace(" = ", " equals ").replace(" > ", " is more than ").replace(" < ", " is less than ")
+            : text;
     }
 }
