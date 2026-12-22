@@ -9,20 +9,24 @@ import java.util.stream.Collectors;
 
 import org.scholarstride.scholarsprout.content.diagram.Diagrams;
 import org.scholarstride.scholarsprout.content.diagram.Diagrams.FlatShape;
+import org.scholarstride.scholarsprout.content.diagram.Diagrams.Pointing;
 import org.scholarstride.scholarsprout.content.diagram.ShapeDiagrams;
 
 /**
  * Patterns for Grade 2 (chapters NCERT.JM2.C03 and NCERT.JM2.C04). Scope from the cards: repeating patterns with
- * units of up to 3 shapes or letters (C04); number patterns adding the same number each time, up to 30 (C04);
+ * units of up to 3 shapes or letters, or 4 for a triangle making quarter turns (C04); rows of shapes that grow by the
+ * same number and letter pairs that move one letter on (C04); number patterns adding the same number, up to 50 (C04);
  * counting back by 1, 2, 3, 5 and 10, patterns on the 100-chart with jumps of 3, 5, 7 and 10, and growing block
  * patterns of up to 3 steps, all within 1–100 (C03). Skills and atoms:
  * <ul>
- *   <li>{@code M.ALG.GROW}: {@code add-same} (C04, up to 30), {@code chart-pattern}, {@code decreasing-pattern},
+ *   <li>{@code M.ALG.GROW}: {@code add-same} (C04, up to 50), {@code chart-pattern}, {@code decreasing-pattern},
  *       {@code block-pattern} (with a picture of 3 block towers). Difficulty: 1 adding the same and block towers;
- *       2 adds counting back; 3 and up adds the 100-chart, and from 4 the missing number can be in the middle.</li>
- *   <li>{@code M.ALG.REPEAT}: {@code shape-pattern} (with a picture), {@code letter-pattern}. Difficulty: 1 units
- *       of 2 (circle, square); 2 adds units of 3 with one shape twice; 3 adds units of 3 different shapes; from 4
- *       the missing one can be in the middle.</li>
+ *       2 adds counting back; 3 and up adds the 100-chart and adding up to 10 each time, and from 4 the missing
+ *       number can be in the middle.</li>
+ *   <li>{@code M.ALG.REPEAT}: {@code shape-pattern} (with a picture), {@code letter-pattern},
+ *       {@code growing-shape-pattern} and {@code turning-pattern} (with pictures), {@code letter-sequence} (AB, BC,
+ *       CD). Difficulty: 1 units of 2 (circle, square); 2 adds units of 3 with one shape twice, growing rows and
+ *       letter pairs; 3 adds units of 3 different shapes and turning; from 4 the missing one can be in the middle.</li>
  * </ul>
  * {@code M.ALG.GROW} also has Grade 5 limits (chapter NCERT.MM5.C04 O5, docs#60): patterns in sums of consecutive
  * numbers, called "numbers that come one after another". Atoms: {@code consecutive-next-sum} (3 + 4 + 5 = 12,
@@ -56,7 +60,8 @@ final class PatternGenerator extends ChapterGenerator {
         super("patterns-grade2", Map.of(
             GROW, List.of("add-same", "chart-pattern", "decreasing-pattern", "block-pattern", "consecutive-next-sum",
                 "consecutive-sum", "consecutive-middle"),
-            REPEAT, List.of("shape-pattern", "letter-pattern", "weave-rule", "weave-missing", "weave-row", "weave-count")),
+            REPEAT, List.of("shape-pattern", "letter-pattern", "growing-shape-pattern", "letter-sequence",
+                "turning-pattern", "weave-rule", "weave-missing", "weave-row", "weave-count")),
             LABELS);
     }
 
@@ -65,7 +70,10 @@ final class PatternGenerator extends ChapterGenerator {
         Map.entry("chart-pattern", "patterns on the 100 chart"),
         Map.entry("decreasing-pattern", "patterns that count back"),
         Map.entry("block-pattern", "growing block patterns"), Map.entry("shape-pattern", "shape patterns"),
-        Map.entry("letter-pattern", "letter patterns"), Map.entry("consecutive-next-sum", "patterns in sums"),
+        Map.entry("letter-pattern", "letter patterns"),
+        Map.entry("growing-shape-pattern", "growing shape patterns"),
+        Map.entry("letter-sequence", "letter pairs that move on"),
+        Map.entry("turning-pattern", "patterns that turn"), Map.entry("consecutive-next-sum", "patterns in sums"),
         Map.entry("consecutive-sum", "adding numbers in a row the quick way"),
         Map.entry("consecutive-middle", "finding the middle number from a total"),
         Map.entry("weave-rule", "weaving rules"), Map.entry("weave-missing", "filling gaps in a weaving design"),
@@ -75,7 +83,9 @@ final class PatternGenerator extends ChapterGenerator {
         "block-pattern");
     private static final List<String> GROW5_ATOMS = List.of("consecutive-next-sum", "consecutive-sum",
         "consecutive-middle");
-    private static final List<String> REPEAT_ATOMS = List.of("shape-pattern", "letter-pattern");
+    /** In the order they open: two at difficulty 1, four at 2, all from 3. */
+    private static final List<String> REPEAT_ATOMS = List.of("shape-pattern", "letter-pattern",
+        "growing-shape-pattern", "letter-sequence", "turning-pattern");
     private static final List<String> REPEAT5_ATOMS = List.of("weave-rule", "weave-missing", "weave-row", "weave-count");
 
     @Override
@@ -121,7 +131,7 @@ final class PatternGenerator extends ChapterGenerator {
     @Override
     protected String pickAtom(String skill, int d, SplittableRandom rng) {
         if (skill.equals(REPEAT)) {
-            return pick(rng, REPEAT_ATOMS);
+            return pick(rng, REPEAT_ATOMS.subList(0, d == 1 ? 2 : d == 2 ? 4 : 5));
         }
         return switch (d) {
             case 1 -> pick(rng, List.of("add-same", "block-pattern"));
@@ -138,6 +148,9 @@ final class PatternGenerator extends ChapterGenerator {
             case "decreasing-pattern" -> decreasing(rng);
             case "block-pattern" -> blocks(rng);
             case "shape-pattern" -> shapePattern(d, rng);
+            case "growing-shape-pattern" -> growingShapes(rng);
+            case "letter-sequence" -> letterSequence(d, rng);
+            case "turning-pattern" -> turning(d, rng);
             default -> letterPattern(d, rng);
         };
     }
@@ -177,13 +190,17 @@ final class PatternGenerator extends ChapterGenerator {
                 + Math.abs(step) + " = " + answer + ".");
     }
 
+    /** C04: patterns that add the same number go up to 50. */
+    private static final int SAME_LIMIT = 50;
+
     private static Question addSame(int d, SplittableRandom rng) {
-        int step = between(rng, 2, 5);
+        int step = between(rng, 2, d <= 2 ? 5 : 10);
         int count = 5;
-        int start = between(rng, 1, Math.min(9, 30 - (count - 1) * step));
+        int start = between(rng, 1, Math.min(9, SAME_LIMIT - (count - 1) * step));
         List<Integer> terms = terms(start, step, count);
         int hidden = d >= 4 && rng.nextBoolean() ? between(rng, 2, count - 2) : count - 1;
-        return numberPattern("add-same", pick(rng, NAMES) + " makes a number pattern.", terms, hidden, step, 30);
+        return numberPattern("add-same", pick(rng, NAMES) + " makes a number pattern.", terms, hidden, step,
+            SAME_LIMIT);
     }
 
     private static Question chartPattern(int d, SplittableRandom rng) {
@@ -387,6 +404,85 @@ final class PatternGenerator extends ChapterGenerator {
         return Question.choice("letter-pattern", stem, answer, wrongFromPattern(used, letters, answer, s -> s),
             "Find the part that repeats, then say the pattern out loud.",
             "The part that repeats is " + unitWords + ", so the missing letter is " + answer + ".");
+    }
+
+    /** Three rows of one shape, each longer than the last by the same number; the child finds the next row. */
+    private static Question growingShapes(SplittableRandom rng) {
+        int step = between(rng, 1, 3);
+        int first = between(rng, 1, Diagrams.MAX_ROW_SHAPES - 2 * step);
+        List<Integer> rows = List.of(first, first + step, first + 2 * step);
+        int last = rows.get(2);
+        int answer = last + step;
+        FlatShape shape = pick(rng, List.of(FlatShape.values()));
+        Mistakes m = new Mistakes(answer, 0, 20).add(last + 1, ErrorTags.WRONG_STEP)
+            .add(answer + step, ErrorTags.WRONG_STEP).add(last, ErrorTags.WRONG_STEP)
+            .add(rows.get(0) + rows.get(1) + last, ErrorTags.COUNTED_ALL);
+        Question q = Question.number("growing-shape-pattern", pick(rng, NAMES) + " stamps rows of " + shape.word()
+                + "s. The rows grow in a pattern. How many " + shape.word() + "s will the next row have?", answer, m,
+            "Count how many each row adds to the one above it.",
+            "Each row has " + step + " more than the one above, so the next has " + last + " + " + step + " = " + answer
+                + ".");
+        return q.withDiagram(Diagrams.shapeSteps(shape, rows));
+    }
+
+    /** Pairs of neighbouring letters, each pair one letter on: AB, BC, CD. */
+    private static Question letterSequence(int d, SplittableRandom rng) {
+        int count = between(rng, 4, 5);
+        int start;
+        do {
+            // Leaves room for the wrong answer one pair too far.
+            start = between(rng, 0, 24 - count);
+        } while (hasPair(start, count, 'H') || hasPair(start, count, 'N'));
+        int hidden = d >= 4 && rng.nextBoolean() ? between(rng, 1, count - 2) : count - 1;
+        List<String> shown = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            shown.add(i == hidden ? "?" : letters(start + i, start + i + 1));
+        }
+        int at = start + hidden;
+        String answer = letters(at, at + 1);
+        Map<String, String> wrong = new LinkedHashMap<>();
+        wrong.put(letters(at - 1, at), ErrorTags.WRONG_STEP);
+        wrong.put(letters(at + 1, at + 2), ErrorTags.WRONG_STEP);
+        wrong.put(letters(at, at + 2), ErrorTags.WRONG_STEP);
+        wrong.put(letters(at + 1, at), ErrorTags.WRONG_DIRECTION);
+        return Question.choice("letter-sequence", pick(rng, LETTER_MAKERS).replace("{n}", pick(rng, NAMES))
+                + " Which letters go where the question mark is? " + String.join(", ", shown), answer, wrong,
+            "Look at the first letter of each pair. Say the alphabet to see how it moves.",
+            "Each pair moves one letter on, so after " + letters(at - 1, at) + " comes " + answer + ".");
+    }
+
+    /** Whether the pairs include the one starting with {@code letter}: HI and NO would be read aloud as words. */
+    private static boolean hasPair(int start, int count, char letter) {
+        int at = letter - 'A';
+        return at >= start && at < start + count;
+    }
+
+    private static String letters(int first, int second) {
+        return "" + (char) ('A' + first) + (char) ('A' + second);
+    }
+
+    /** A triangle making a quarter turn each time, either way round, so it repeats after four. */
+    private static Question turning(int d, SplittableRandom rng) {
+        List<Pointing> ways = List.of(Pointing.values());
+        int first = rng.nextInt(4);
+        int turn = rng.nextBoolean() ? 1 : 3;
+        int length = between(rng, 6, 8);
+        int hidden = d >= 4 && rng.nextBoolean() ? between(rng, 4, length - 2) : length - 1;
+        List<Pointing> full = new ArrayList<>();
+        for (int i = 0; i < length; i++) {
+            full.add(ways.get((first + i * turn) % 4));
+        }
+        List<Pointing> row = new ArrayList<>(full);
+        row.set(hidden, null);
+        Pointing answer = full.get(hidden);
+        String unit = full.subList(0, 4).stream().map(Pointing::word).collect(Collectors.joining(", "));
+        return Question.choice("turning-pattern", pick(rng, NAMES) + " stamps a triangle again and again, turning it the "
+                + "same way each time. Which way does the triangle point where the question mark is?", answer.word(),
+            wrongFromPattern(ways, ways, answer, Pointing::word),
+            "Follow the tip of the triangle and see how it turns each time.",
+            "The triangle points " + unit + ", and then starts again. After " + full.get(hidden - 1).word() + " it points "
+                + answer.word() + ".")
+            .withDiagram(Diagrams.turningRow(row));
     }
 
     // Weaving (Grade 5)

@@ -1,6 +1,7 @@
 package org.scholarstride.scholarsprout.content.diagram;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -35,11 +36,24 @@ public final class Diagrams {
         }
     }
 
+    /** Which way a triangle's tip points, clockwise from the top (docs#59 turning patterns). */
+    public enum Pointing {
+        UP, RIGHT, DOWN, LEFT;
+
+        /** The direction in lower case, as children say it. */
+        public String word() {
+            return name().toLowerCase(java.util.Locale.ROOT);
+        }
+    }
+
     /** The kinds of line in the Grade 2 lines chapter (docs#59): standing, sleeping, slanting or curved. */
     public enum LineKind { VERTICAL, HORIZONTAL, SLANTING, CURVED }
 
     /** Most shapes in a {@link #shapeRow}: two rows of six. */
     public static final int MAX_SHAPES = 12;
+
+    /** Most shapes in one row of {@link #shapeSteps}. */
+    public static final int MAX_ROW_SHAPES = 7;
 
     /** Most icons in one row of a {@link #pictograph}: the Grade 2 chapter counts to about 15. */
     public static final int MAX_ICONS = 15;
@@ -394,6 +408,63 @@ public final class Diagrams {
         // No digits in this alt text: a question may ask how many of a shape there are.
         String alt = (rows == 1 ? "Shapes from left to right: "
             : "Shapes in two rows, from left to right and top to bottom: ") + join(words) + ".";
+        return new Diagram(svg.build(alt), alt);
+    }
+
+    /** 2–4 rows of one shape, a row for each step of a growing pattern, each with 1–{@value #MAX_ROW_SHAPES} shapes. */
+    public static Diagram shapeSteps(FlatShape shape, List<Integer> counts) {
+        if (shape == null || counts == null || counts.size() < 2 || counts.size() > 4
+            || counts.stream().anyMatch(c -> c == null || c < 1 || c > MAX_ROW_SHAPES)) {
+            throw new IllegalArgumentException("2–4 rows of 1–" + MAX_ROW_SHAPES + " shapes");
+        }
+        double cell = 56;
+        Svg svg = new Svg(Collections.max(counts) * cell + 24, counts.size() * cell + 24);
+        for (int r = 0; r < counts.size(); r++) {
+            for (int i = 0; i < counts.get(r); i++) {
+                drawShape(svg, shape, 12 + i * cell + cell / 2, 12 + r * cell + cell / 2, 36);
+            }
+        }
+        String alt = "Rows of " + shape.word() + "s from top to bottom. The number in each row: "
+            + join(counts.stream().map(String::valueOf).toList()) + ".";
+        return new Diagram(svg.build(alt), alt);
+    }
+
+    /**
+     * 1–{@value #MAX_SHAPES} narrow triangles in rows of six, each pointing its own way; a null item is an empty box
+     * with a question mark.
+     */
+    public static Diagram turningRow(List<Pointing> items) {
+        if (items == null || items.isEmpty() || items.size() > MAX_SHAPES) {
+            throw new IllegalArgumentException("a turning row has 1–" + MAX_SHAPES + " triangles");
+        }
+        int perRow = 6;
+        int rows = (items.size() + perRow - 1) / perRow;
+        double cell = 56;
+        Svg svg = new Svg(Math.min(items.size(), perRow) * cell + 24, rows * cell + 24);
+        List<String> words = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            double cx = 12 + (i % perRow) * cell + cell / 2;
+            double cy = 12 + (i / perRow) * cell + cell / 2;
+            Pointing p = items.get(i);
+            if (p == null) {
+                svg.rect(cx - 20, cy - 20, 40, 40, Fill.PAPER);
+                svg.text(cx, cy + 9, "?", 26, Anchor.MIDDLE);
+                words.add("a question mark");
+                continue;
+            }
+            // Much longer than it is wide, so its tip is plain whichever way it points.
+            double tip = 21;
+            double half = 11;
+            switch (p) {
+                case UP -> svg.polygon(Fill.SHADE, cx, cy - tip, cx - half, cy + tip, cx + half, cy + tip);
+                case RIGHT -> svg.polygon(Fill.SHADE, cx + tip, cy, cx - tip, cy - half, cx - tip, cy + half);
+                case DOWN -> svg.polygon(Fill.SHADE, cx, cy + tip, cx - half, cy - tip, cx + half, cy - tip);
+                case LEFT -> svg.polygon(Fill.SHADE, cx - tip, cy, cx + tip, cy - half, cx + tip, cy + half);
+            }
+            words.add(p.word());
+        }
+        String alt = "Which way each triangle points, from left to right" + (rows == 1 ? ": " : " and top to bottom: ")
+            + join(words) + ".";
         return new Diagram(svg.build(alt), alt);
     }
 

@@ -54,6 +54,11 @@ class DiagramsTest {
         all.add(Diagrams.shapeRow(Collections.nCopies(Diagrams.MAX_SHAPES, FlatShape.RECTANGLE)));
         all.add(Diagrams.shapeRow(Arrays.asList(FlatShape.CIRCLE, null, FlatShape.TRIANGLE, null, FlatShape.SQUARE,
             FlatShape.RECTANGLE, null)));
+        for (FlatShape s : FlatShape.values()) {
+            all.add(Diagrams.shapeSteps(s, List.of(1, 3, 5, Diagrams.MAX_ROW_SHAPES)));
+        }
+        all.add(Diagrams.turningRow(Collections.nCopies(Diagrams.MAX_SHAPES, Diagrams.Pointing.LEFT)));
+        all.add(Diagrams.turningRow(Arrays.asList(Diagrams.Pointing.UP, null, Diagrams.Pointing.DOWN)));
         for (LineKind k : LineKind.values()) {
             all.add(Diagrams.lines(List.of(k)));
         }
