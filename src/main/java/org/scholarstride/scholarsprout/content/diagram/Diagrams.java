@@ -11,8 +11,8 @@ import org.scholarstride.scholarsprout.content.diagram.Svg.Fill;
 /**
  * Builders for the diagrams generators draw (docs#61): fraction strips, shaded shapes, number lines, block stacks,
  * balances and o'clock clock faces; and for the Grade 2 shapes, patterns, directions and data skills (docs#59) flat
- * shapes, rows of shapes, lines, pictographs and room plans; and for the Grade 5 measurement skills (docs#60) rulers and
- * square grids. Each returns a {@link Diagram} with alt text describing exactly what the picture shows, so a child using a
+ * shapes, rows of shapes, lines, pictographs and room plans; and for the Grade 5 skills (docs#60) rulers, square
+ * grids, fraction walls, bar graphs and scaled pictographs. Each returns a {@link Diagram} with alt text describing exactly what the picture shows, so a child using a
  * screen reader gets the same information; a generator must not rely on a picture to hide what its alt text says.
  * Sizes are in viewBox units; every diagram scales to the screen width. Bad arguments throw
  * {@link IllegalArgumentException}.
@@ -465,6 +465,137 @@ public final class Diagrams {
         return new Diagram(svg.build(alt), alt);
     }
 
+    /** Most icons in one row of a scaled {@link #pictograph(List, List, int, String)}. */
+    public static final int MAX_SCALED_ICONS = 12;
+
+    /**
+     * A pictograph with a scaled key (chapter NCERT.MM5.C15): each circle stands for {@code scale} (2–10)
+     * {@code things}, and a row may end in half a circle when the scale is even. {@code halfIcons} counts each row in
+     * half circles, so 7 is 3 and a half circles; 1–6 rows of up to {@value #MAX_SCALED_ICONS} circles.
+     */
+    public static Diagram pictograph(List<String> labels, List<Integer> halfIcons, int scale, String things) {
+        if (labels == null || halfIcons == null || labels.isEmpty() || labels.size() > MAX_ROWS
+            || labels.size() != halfIcons.size()) {
+            throw new IllegalArgumentException("a pictograph has 1–" + MAX_ROWS + " rows, one count per label");
+        }
+        labels.forEach(Diagrams::checkLabel);
+        checkTitle(things);
+        if (scale < 2 || scale > 10) {
+            throw new IllegalArgumentException("a circle stands for 2–10, not " + scale);
+        }
+        for (int h : halfIcons) {
+            if (h < 0 || h > 2 * MAX_SCALED_ICONS) {
+                throw new IllegalArgumentException("a row has 0–" + MAX_SCALED_ICONS + " circles, not half of " + h);
+            }
+            if (h % 2 != 0 && scale % 2 != 0) {
+                throw new IllegalArgumentException("half circles need an even scale, not " + scale);
+            }
+        }
+        double labelSize = 18;
+        double labelWidth = 0;
+        for (String label : labels) {
+            labelWidth = Math.max(labelWidth, textWidth(label, labelSize));
+        }
+        int most = (halfIcons.stream().mapToInt(Integer::intValue).max().orElseThrow() + 1) / 2;
+        double r = 10;
+        double stride = 25;
+        double iconsLeft = 10 + labelWidth + 10;
+        String key = "stands for " + scale + " " + things;
+        double width = Math.max(Math.max(320, iconsLeft + most * stride + 10), 42 + textWidth(key, 18) + 10);
+        double row = 36;
+        Svg svg = new Svg(width, labels.size() * row + 60);
+        List<String> parts = new ArrayList<>();
+        for (int i = 0; i < labels.size(); i++) {
+            double y = 10 + i * row + row / 2;
+            svg.text(10, y + 6, labels.get(i), labelSize, Anchor.START);
+            int whole = halfIcons.get(i) / 2;
+            boolean half = halfIcons.get(i) % 2 != 0;
+            for (int k = 0; k < whole; k++) {
+                svg.circle(iconsLeft + k * stride + stride / 2, y, r, Fill.SHADE);
+            }
+            if (half) {
+                svg.sector(iconsLeft + whole * stride + stride / 2, y, r, 0.5, 1, Fill.SHADE);
+            }
+            parts.add(labels.get(i) + ": " + (!half ? count(whole, "circle")
+                : whole == 0 ? "half a circle" : whole + " and a half circles"));
+        }
+        double keyY = 10 + labels.size() * row + 28;
+        svg.line(10, keyY - 22, width - 10, keyY - 22, 1);
+        svg.circle(22, keyY, r, Fill.SHADE);
+        svg.text(42, keyY + 6, key, 18, Anchor.START);
+        String alt = "A pictograph where each circle stands for " + scale + " " + things + ". " + join(parts) + ".";
+        return new Diagram(svg.build(alt), alt);
+    }
+
+    /** Most rows of a scaled pictograph and most bars of a {@link #barGraph}: the Grade 5 card's 6 categories. */
+    public static final int MAX_ROWS = 6;
+
+    /** Most steps on the axis of a {@link #barGraph}. */
+    public static final int MAX_BAR_STEPS = 12;
+
+    /**
+     * A vertical bar graph (chapter NCERT.MM5.C15): 1–6 labelled bars, an axis marked from 0 in equal steps of
+     * {@code step} with a line across at each, and {@code axisTitle} above it saying what the axis counts. Every
+     * value is a whole number of steps, so each bar ends on a line. The axis goes one step past the tallest bar.
+     */
+    public static Diagram barGraph(String axisTitle, List<String> labels, List<Integer> values, int step) {
+        if (labels == null || values == null || labels.isEmpty() || labels.size() > MAX_ROWS
+            || labels.size() != values.size()) {
+            throw new IllegalArgumentException("a bar graph has 1–" + MAX_ROWS + " bars, one value per label");
+        }
+        labels.forEach(Diagrams::checkLabel);
+        checkTitle(axisTitle);
+        if (step < 1) {
+            throw new IllegalArgumentException("the axis goes up in steps of 1 or more, not " + step);
+        }
+        int tallest = 0;
+        for (int v : values) {
+            if (v < 0 || v % step != 0 || v / step >= MAX_BAR_STEPS) {
+                throw new IllegalArgumentException("a bar is 0–" + (MAX_BAR_STEPS - 1) + " steps of " + step
+                    + " high, not " + v);
+            }
+            tallest = Math.max(tallest, v / step);
+        }
+        int steps = tallest + 1;
+        double size = 18;
+        double column = 60;
+        for (String label : labels) {
+            column = Math.max(column, textWidth(label, size) + 8);
+        }
+        double left = 16 + textWidth(grouped((long) steps * step), size);
+        // At least 320 wide, so a graph of few bars is not blown up on a phone.
+        column = Math.max(column, (320 - left - 10) / labels.size());
+        double width = Math.max(left + labels.size() * column + 10, 20 + textWidth(axisTitle, size));
+        if (width > MAX_WIDTH) {
+            throw new IllegalArgumentException("the labels are too long for " + labels.size() + " bars");
+        }
+        double top = 44;
+        double stepHeight = 24;
+        double bottom = top + steps * stepHeight;
+        double right = left + labels.size() * column;
+        Svg svg = new Svg(width, bottom + 34);
+        svg.text(10, 22, axisTitle, size, Anchor.START);
+        for (int i = 0; i <= steps; i++) {
+            double y = bottom - i * stepHeight;
+            svg.line(left, y, right, y, i == 0 ? 3 : 0.75);
+            svg.text(left - 8, y + 6, grouped((long) i * step), size, Anchor.END);
+        }
+        svg.line(left, top, left, bottom, 3);
+        List<String> parts = new ArrayList<>();
+        for (int i = 0; i < labels.size(); i++) {
+            double h = (double) values.get(i) / step * stepHeight;
+            double cx = left + i * column + column / 2;
+            if (h > 0) {
+                svg.rect(cx - 18, bottom - h, 36, h, Fill.SHADE);
+            }
+            svg.text(cx, bottom + 24, labels.get(i), size, Anchor.MIDDLE);
+            parts.add(labels.get(i) + ": " + grouped(values.get(i)));
+        }
+        String alt = "A bar graph. The axis is labelled " + axisTitle + " and goes up in steps of " + step + ", from 0 to "
+            + grouped((long) steps * step) + ". " + join(parts) + ".";
+        return new Diagram(svg.build(alt), alt);
+    }
+
     /**
      * A plan of a room seen from above: a 3 by 3 grid of short labels (row by row from the top; null or blank for
      * an empty square), with N at the top, S at the bottom, W on the left and E on the right.
@@ -733,6 +864,15 @@ public final class Diagrams {
         }
         if (label.chars().anyMatch(c -> c < 0x20 || c == '=')) {
             throw new IllegalArgumentException("a label has no control characters or '='");
+        }
+    }
+
+    private static void checkTitle(String title) {
+        if (title == null || title.isBlank() || title.length() > 30) {
+            throw new IllegalArgumentException("a title or key has 1–30 characters");
+        }
+        if (title.chars().anyMatch(c -> c < 0x20 || c == '=')) {
+            throw new IllegalArgumentException("a title or key has no control characters or '='");
         }
     }
 

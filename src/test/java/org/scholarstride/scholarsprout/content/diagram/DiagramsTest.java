@@ -72,6 +72,9 @@ class DiagramsTest {
             Collections.nCopies(Diagrams.MAX_GRID * Diagrams.MAX_GRID, Diagrams.Cell.FULL)));
         all.add(Diagrams.fractionWall(List.of(new Diagrams.Strip(1, 0), new Diagrams.Strip(12, 12))));
         all.add(Diagrams.fractionWall(Collections.nCopies(Diagrams.MAX_STRIPS, new Diagrams.Strip(5, 2))));
+        all.add(Diagrams.pictograph(Collections.nCopies(Diagrams.MAX_ROWS, "W".repeat(6)),
+            Collections.nCopies(Diagrams.MAX_ROWS, 2 * Diagrams.MAX_SCALED_ICONS - 1), 10, "two-wheelers"));
+        all.add(Diagrams.barGraph("x", List.of("a"), List.of(0), 1));
         DiagramController.SAMPLES.forEach(s -> all.add(s.diagram()));
         return all.stream();
     }
@@ -173,6 +176,40 @@ class DiagramsTest {
         assertThat(sizes.get(0)[0]).as("a long label shrinks to fit its square")
             .isLessThanOrEqualTo(92 / Diagrams.textWidth("WWWWWWWWWW", 1));
         assertThat(sizes.get(1)[0]).as("a short label keeps its size").isEqualTo(Diagrams.PLAN_LABEL_SIZE);
+    }
+
+    @Test
+    void scaledPictographsAndBarGraphsDrawWhatTheyDescribe() {
+        Diagram picto = Diagrams.pictograph(List.of("car", "doll", "ball"), List.of(7, 4, 1), 10, "toys");
+        assertThat(picto.alt()).isEqualTo("A pictograph where each circle stands for 10 toys. car: 3 and a half circles,"
+            + " doll: 2 circles and ball: half a circle.");
+        assertThat(count(picto.svg(), "<circle")).as("5 whole icons and 1 in the key").isEqualTo(6);
+        assertThat(count(picto.svg(), "<path")).as("2 half icons").isEqualTo(2);
+
+        Diagram bars = Diagrams.barGraph("Number of toys", List.of("car", "doll", "ball"), List.of(15, 5, 0), 5);
+        assertThat(bars.alt()).isEqualTo("A bar graph. The axis is labelled Number of toys and goes up in steps of 5,"
+            + " from 0 to 20. car: 15, doll: 5 and ball: 0.");
+        assertThat(numbers(bars.svg(), "<rect[^>]* height=\"([0-9.]+)\"").stream().map(h -> h[0]).toList())
+            .as("3 steps, 1 step and no bar").containsExactly(72.0, 24.0);
+        assertThat(count(bars.svg(), "<line")).as("5 lines across and the axis").isEqualTo(6);
+    }
+
+    @Test
+    void refusesPictographsAndBarGraphsItCannotDraw() {
+        assertThatThrownBy(() -> Diagrams.pictograph(List.of("a"), List.of(3), 5, "toys")).as("half of an odd scale")
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.pictograph(List.of("a"), List.of(2), 1, "toys"))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.pictograph(List.of("a"), List.of(2 * Diagrams.MAX_SCALED_ICONS + 1), 2, "toys"))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.barGraph("Toys", List.of("a"), List.of(7), 5)).as("between two lines")
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.barGraph("Toys", List.of("a"), List.of(Diagrams.MAX_BAR_STEPS), 1))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.barGraph("Toys", List.of("a", "b"), List.of(1), 1))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Diagrams.barGraph("Toys", Collections.nCopies(6, "W".repeat(10)),
+            Collections.nCopies(6, 1), 1)).as("too wide for a phone").isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

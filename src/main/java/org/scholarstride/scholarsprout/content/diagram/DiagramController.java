@@ -20,7 +20,7 @@ class DiagramController {
     }
 
     enum Kind { FRACTION_STRIP, SHADED_SHAPE, NUMBER_LINE, BLOCK_STACK, BALANCE, CLOCK, FLAT_SHAPE, SHAPE_ROW, LINES,
-        PICTOGRAPH, PLAN, RULER, SQUARE_GRID, FRACTION_WALL }
+        PICTOGRAPH, PLAN, RULER, SQUARE_GRID, FRACTION_WALL, BAR_GRAPH }
 
     static final List<DiagramSample> SAMPLES = List.of(
         new DiagramSample(Kind.FRACTION_STRIP, Diagrams.fractionStrip(4, 1)),
@@ -66,6 +66,13 @@ class DiagramController {
         // The most strips and the smallest parts, to check they still read at phone width.
         new DiagramSample(Kind.FRACTION_WALL, Diagrams.fractionWall(List.of(new Diagrams.Strip(1, 1),
             new Diagrams.Strip(4, 3), new Diagrams.Strip(8, 5), new Diagrams.Strip(12, 7)))),
+        new DiagramSample(Kind.PICTOGRAPH, Diagrams.pictograph(List.of("car", "doll", "ball"), List.of(7, 4, 3), 10,
+            "toys")),
+        new DiagramSample(Kind.BAR_GRAPH, Diagrams.barGraph("Number of toys", List.of("car", "doll", "ball"),
+            List.of(35, 20, 15), 5)),
+        // The most bars and steps, to check they still read at phone width.
+        new DiagramSample(Kind.BAR_GRAPH, Diagrams.barGraph("Two-wheelers", List.of("Mon", "Tue", "Wed", "Thu",
+            "Fri", "Sat"), List.of(20, 110, 40, 0, 70, 90), 10)),
         // The longest labels allowed, to check they still fit at phone width.
         new DiagramSample(Kind.BLOCK_STACK, Diagrams.blockStack(List.of(3, 7, 2),
             List.of("Monday", "Saturday", "Tuesday"))),

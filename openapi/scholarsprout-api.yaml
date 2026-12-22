@@ -904,7 +904,7 @@ components:
         kind:
           type: string
           enum: [FRACTION_STRIP, SHADED_SHAPE, NUMBER_LINE, BLOCK_STACK, BALANCE, CLOCK, FLAT_SHAPE, SHAPE_ROW,
-                 LINES, PICTOGRAPH, PLAN, RULER, SQUARE_GRID, FRACTION_WALL]
+                 LINES, PICTOGRAPH, PLAN, RULER, SQUARE_GRID, FRACTION_WALL, BAR_GRAPH]
         diagram:
           $ref: "#/components/schemas/Diagram"
     MediaRef:

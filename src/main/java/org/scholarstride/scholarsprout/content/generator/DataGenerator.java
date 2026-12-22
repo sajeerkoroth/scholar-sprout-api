@@ -20,6 +20,8 @@ import org.scholarstride.scholarsprout.content.diagram.Diagrams.FlatShape;
  *       {@code how-many-more}, each with a pictograph of 3 rows (4 from difficulty 2, 5 from 4); rows hold up to 8
  *       circles at difficulty 1 and up to 15 from 2.</li>
  * </ul>
+ * {@code M.DATA.PICTO} also has Grade 5 limits (chapter NCERT.MM5.C15, docs#60): keys of 2, 3, 5 and 10 and half
+ * icons, made by {@link GraphGenerator}. A request without {@code grade} gets Grade 2's.
  */
 final class DataGenerator extends ChapterGenerator {
 
@@ -42,14 +44,49 @@ final class DataGenerator extends ChapterGenerator {
     private static final List<String> NAMES = List.of("Asha", "Ravi", "Meena", "Arjun", "Priya", "Kabir", "Zoya",
         "Tenzin");
 
+    private static final List<String> PICTO_ATOMS = List.of("read-count", "read-most", "read-least", "compare-two",
+        "how-many-more");
+
     DataGenerator() {
         super("data-grade2", Map.of(
             SORT, List.of("count-in-list", "count-in-picture", "which-table"),
-            PICTO, List.of("read-count", "read-most", "read-least", "compare-two", "how-many-more")), Map.of(
+            PICTO, both(PICTO_ATOMS, GraphGenerator.PICTO_ATOMS)), labels());
+    }
+
+    private static Map<String, String> labels() {
+        Map<String, String> labels = new LinkedHashMap<>(Map.of(
             "count-in-list", "counting one group in a list", "count-in-picture", "counting shapes in a picture",
             "which-table", "making a table", "read-count", "reading a pictograph", "read-most", "finding the most",
             "read-least", "finding the least", "compare-two", "comparing two rows", "how-many-more",
             "how many more"));
+        labels.putAll(GraphGenerator.PICTO_LABELS);
+        return labels;
+    }
+
+    private static List<String> both(List<String> a, List<String> b) {
+        List<String> all = new ArrayList<>(a);
+        all.addAll(b);
+        return List.copyOf(all);
+    }
+
+    @Override
+    public List<Integer> grades(String skill) {
+        return skill.equals(PICTO) ? List.of(2, 5) : List.of();
+    }
+
+    @Override
+    public List<String> atoms(String skill, int grade) {
+        return !skill.equals(PICTO) ? atoms(skill) : grade >= 5 ? GraphGenerator.PICTO_ATOMS : PICTO_ATOMS;
+    }
+
+    @Override
+    protected String pickAtom(String skill, int grade, int d, SplittableRandom rng) {
+        return grade >= 5 ? GraphGenerator.pickPictoAtom(d, rng) : pickAtom(skill, d, rng);
+    }
+
+    @Override
+    protected Question question(String skill, int grade, String atom, int d, SplittableRandom rng) {
+        return grade >= 5 ? GraphGenerator.pictoQuestion(atom, d, rng) : question(skill, atom, d, rng);
     }
 
     @Override
@@ -60,7 +97,7 @@ final class DataGenerator extends ChapterGenerator {
         return switch (d) {
             case 1 -> pick(rng, List.of("read-count", "read-most", "read-least"));
             case 2 -> pick(rng, List.of("read-count", "read-most", "read-least", "compare-two"));
-            default -> pick(rng, atoms(PICTO));
+            default -> pick(rng, PICTO_ATOMS);
         };
     }
 
