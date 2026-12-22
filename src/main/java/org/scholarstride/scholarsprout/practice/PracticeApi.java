@@ -28,7 +28,8 @@ final class PracticeApi {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record PracticeSession(UUID id, Kind kind, String skillCode, List<String> skills, Integer itemCount,
-                           ExamQuest.Phase questPhase, String status, OffsetDateTime startedAt, ServedItem item) {
+                           Integer answered, ExamQuest.Phase questPhase, String status, OffsetDateTime startedAt,
+                           ServedItem item) {
     }
 
     /** Matches {@code PlacementStart}. */
