@@ -144,7 +144,8 @@ class PracticeService {
                 """).params(id, childSub, skillCode, check == null ? null : String.join(",", check)).update();
         SessionRow row = lock(childSub, id);
         ServedItem first = serve(row).orElse(null);
-        return new PracticeSession(id, Kind.SKILL, skillCode, null, null, null, row.status(), row.startedAt(), first);
+        return new PracticeSession(id, Kind.SKILL, skillCode, null, null, null, null, row.status(), row.startedAt(),
+            first);
     }
 
     /** Starts a Daily Mix (docs#16) on the child's focus skills, or every playable skill up to their grade. */
@@ -161,7 +162,7 @@ class PracticeService {
                 plan.slotPlan() == null ? null : String.join(",", plan.slotPlan())).update();
         SessionRow row = lock(childSub, id);
         ServedItem first = serve(row).orElse(null);
-        return new PracticeSession(id, Kind.DAILY_MIX, null, plan.skills(), plan.itemCount(), null,
+        return new PracticeSession(id, Kind.DAILY_MIX, null, plan.skills(), plan.itemCount(), null, null,
             row.status(), row.startedAt(), first);
     }
 
@@ -187,7 +188,8 @@ class PracticeService {
         }
         UUID id = existing.or(() -> questOf(childSub, today)).orElseThrow();
         SessionRow row = lock(childSub, id);
-        if (answered(id) >= row.itemCount()) {
+        int answered = answered(id);
+        if (answered >= row.itemCount()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Today's exam quest is done");
         }
         if (!ACTIVE.equals(row.status())) { // stopped early: the same quest goes on
@@ -196,7 +198,7 @@ class PracticeService {
         }
         row = inChosenChapters(lock(childSub, id), coming);
         ServedItem first = serve(row).orElse(null);
-        return new PracticeSession(id, Kind.EXAM, null, row.skills(), row.itemCount(),
+        return new PracticeSession(id, Kind.EXAM, null, row.skills(), row.itemCount(), answered,
             ExamQuest.Phase.valueOf(row.questPhase()), row.status(), row.startedAt(), first);
     }
 
@@ -270,7 +272,8 @@ class PracticeService {
         }
         SessionRow row = lock(childSub, id);
         ServedItem first = serve(row).orElse(null);
-        return new PracticeSession(id, Kind.PLACEMENT, null, null, null, null, row.status(), row.startedAt(), first);
+        return new PracticeSession(id, Kind.PLACEMENT, null, null, null, null, null, row.status(), row.startedAt(),
+            first);
     }
 
     private int grade(String childSub) {

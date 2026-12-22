@@ -305,11 +305,18 @@ class ExamQuestTest {
         mvc.perform(post("/api/v1/sessions").with(child(KID)).contentType(MediaType.APPLICATION_JSON)
             .content("{\"kind\":\"EXAM\",\"skillCode\":\"" + FACTS34 + "\"}")).andExpect(status().isBadRequest());
 
-        String id = JsonPath.read(startedBody("EXAM"), "$.id");
+        String first = startedBody("EXAM");
+        assertThat(JsonPath.<Integer>read(first, "$.answered")).isZero();
+        String id = JsonPath.read(first, "$.id");
         play(id, 2);
         finish(id).andExpect(jsonPath("$.complete").value(false)).andExpect(jsonPath("$.bonusPoints").value(0));
         start("EXAM").andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(id))
-            .andExpect(jsonPath("$.status").value("ACTIVE")).andExpect(jsonPath("$.item.slot").value(2));
+            .andExpect(jsonPath("$.status").value("ACTIVE")).andExpect(jsonPath("$.item.slot").value(2))
+            .andExpect(jsonPath("$.answered").value(2));
+        // docs#66: stopping on an open item skips its slot, so the slot runs ahead of the answers.
+        finish(id);
+        start("EXAM").andExpect(status().isCreated()).andExpect(jsonPath("$.item.slot").value(3))
+            .andExpect(jsonPath("$.answered").value(2));
 
         jdbc.sql("UPDATE learner.practice_session SET item_count = 3").update();
         play(id, 1);

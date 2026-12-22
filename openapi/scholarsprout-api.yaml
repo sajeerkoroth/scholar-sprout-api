@@ -1552,6 +1552,12 @@ components:
         itemCount:
           type: integer
           description: Daily Mix and exam quest only, the answers that complete it
+        answered:
+          type: integer
+          minimum: 0
+          description: |
+            Exam quest only (docs#66), the answers given so far out of itemCount: 0 on a new quest, more on a resumed
+            one. An item's slot is not this count, because stopping on an open item skips its slot.
         questPhase:
           $ref: "#/components/schemas/QuestPhase"
         status:
