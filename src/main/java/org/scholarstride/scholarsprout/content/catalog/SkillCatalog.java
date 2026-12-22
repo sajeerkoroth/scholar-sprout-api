@@ -39,7 +39,8 @@ public class SkillCatalog {
         return new Catalog(grade, skills);
     }
 
-    static String subject(String code) {
+    /** The subject a skill code belongs to, by its first letter. */
+    public static String subject(String code) {
         return switch (code.charAt(0)) {
             case 'M' -> "MATHS";
             case 'E' -> "ENGLISH";
