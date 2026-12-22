@@ -125,7 +125,8 @@ class Grade5TurnsMapsSelfTest {
             + where).isTrue();
         switch (item.body()) {
             case Mcq mcq -> {
-                assertThat(mcq.options().size()).as(where).isBetween(3, d == 1 ? 3 : 4);
+                assertThat(mcq.options().size()).as(where).isBetween(3,
+                    d == 1 ? ListedChoicesTest.atDifficulty1(item.atom()) : 4);
                 assertThat(mcq.options().stream().filter(Option::correct).map(Option::text)).as(where)
                     .containsExactly(answer);
                 assertThat(mcq.options().stream().map(Option::text)).as(where).doesNotHaveDuplicates();

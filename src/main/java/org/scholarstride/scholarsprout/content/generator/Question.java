@@ -20,16 +20,17 @@ import org.scholarstride.scholarsprout.content.generator.GeneratedItem.Option;
  *       typed NUMBER from 3. Options of 1,000 and up show digit grouping (45,678, docs#60); a typed answer may
  *       be grouped or not.</li>
  *   <li>A choice question (answer is words, a list or one of the numbers shown): always MCQ, 3 options at
- *       difficulty 1 and up to 4 from 2.</li>
+ *       difficulty 1 and up to 4 from 2. When the question itself names the choices ({@link #offerAll}), every
+ *       one of them is an option at every difficulty.</li>
  * </ul>
  */
 record Question(String atom, String stem, String hint, String explanation, Diagram diagram,
                 int answer, Map<Integer, String> mistakes, int specific,
-                String choice, Map<String, String> wrong) {
+                String choice, Map<String, String> wrong, boolean offerAll) {
 
     static Question number(String atom, String stem, int answer, Mistakes mistakes, String hint, String explanation) {
         return new Question(atom, stem, hint, explanation, null, answer, mistakes.all(), mistakes.specificCount(),
-            null, Map.of());
+            null, Map.of(), false);
     }
 
     /** @param wrong wrong options with their error tags, in the order they should be preferred */
@@ -37,11 +38,16 @@ record Question(String atom, String stem, String hint, String explanation, Diagr
                            String explanation) {
         Map<String, String> copy = new LinkedHashMap<>(wrong);
         copy.remove(answer);
-        return new Question(atom, stem, hint, explanation, null, 0, Map.of(), 0, answer, copy);
+        return new Question(atom, stem, hint, explanation, null, 0, Map.of(), 0, answer, copy, false);
     }
 
     Question withDiagram(Diagram picture) {
-        return new Question(atom, stem, hint, explanation, picture, answer, mistakes, specific, choice, wrong);
+        return new Question(atom, stem, hint, explanation, picture, answer, mistakes, specific, choice, wrong, offerAll);
+    }
+
+    /** For a stem that names its choices ("Which is even: 87; 23; 16 or 43?"): offers them all, never only three. */
+    Question offeringAll() {
+        return new Question(atom, stem, hint, explanation, diagram, answer, mistakes, specific, choice, wrong, true);
     }
 
     GeneratedItem toItem(ItemGenerator gen, GenRequest req, SplittableRandom rng) {
@@ -51,7 +57,7 @@ record Question(String atom, String stem, String hint, String explanation, Diagr
         if (choice != null) {
             List<String> pool = new ArrayList<>(wrong.keySet());
             MulFacts69Generator.shuffle(pool, rng);
-            int count = Math.min(d == 1 ? 3 : 4, 1 + pool.size());
+            int count = offerAll ? 1 + pool.size() : Math.min(d == 1 ? 3 : 4, 1 + pool.size());
             if (count < 3) {
                 throw new IllegalStateException(gen.id() + ": " + atom + " has fewer than 2 wrong options");
             }

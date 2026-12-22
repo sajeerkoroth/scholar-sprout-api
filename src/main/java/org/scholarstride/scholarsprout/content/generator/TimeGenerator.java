@@ -278,7 +278,7 @@ final class TimeGenerator extends ChapterGenerator {
         return Question.choice("choose-unit", sentence + " Does it take a few minutes, hours, days or months?", unit,
             wrong,
             "Think about how long it really takes: is it quick, or does it take a long time?",
-            "It takes a few " + unit + ".");
+            "It takes a few " + unit + ".").offeringAll();
     }
 
     private static Question hoursBetween(int d, SplittableRandom rng) {
