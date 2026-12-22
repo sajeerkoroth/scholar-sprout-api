@@ -137,7 +137,7 @@ final class EvenOddGenerator extends ChapterGenerator {
             + " or " + n(list.get(3));
         return Question.choice("odd-or-even", "Which number is " + kind(answer) + ": " + shown + "?", n(answer), wrong,
             "Look only at the ones digit. A number is even when its ones digit is 0, 2, 4, 6 or 8.",
-            n(answer) + " ends in " + answer % 10 + ", so it is " + kind(answer) + ".");
+            n(answer) + " ends in " + answer % 10 + ", so it is " + kind(answer) + ".").offeringAll();
     }
 
     private static Question sum(String atom, boolean g5, SplittableRandom rng) {

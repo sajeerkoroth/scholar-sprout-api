@@ -147,7 +147,7 @@ class Grade5NumberSelfTest {
         List<String> shown = new ArrayList<>();
         switch (item.body()) {
             case Mcq mcq -> {
-                int expected = d == 1 ? 3 : 4;
+                int expected = d == 1 ? ListedChoicesTest.atDifficulty1(item.atom()) : 4;
                 if (choice) {
                     assertThat(mcq.options().size()).as(where).isBetween(3, expected);
                 } else {

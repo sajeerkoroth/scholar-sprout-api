@@ -239,7 +239,8 @@ final class PlaceValue10kGenerator extends ChapterGenerator {
         return Question.choice("compare-5digit", "Which number is the " + (largest ? "largest" : "smallest") + ": "
                 + shown + "?", n(answer), wrong,
             "First count the digits: a number with more digits is bigger. With the same number of digits, compare "
-                + "from the left.", n(answer) + " is the " + (largest ? "largest" : "smallest") + ".");
+                + "from the left.", n(answer) + " is the " + (largest ? "largest" : "smallest") + ".")
+            .offeringAll();
     }
 
     /** A number between two 5-digit numbers 100 apart (outcome O7). */

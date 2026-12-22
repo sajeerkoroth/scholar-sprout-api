@@ -481,7 +481,7 @@ final class MapsGenerator extends ChapterGenerator {
                     + ". Which line has the fewest stops?", answer, wrong,
                 "Count the small stations between " + from + " and " + change + " on each line.",
                 "On " + answer + " there " + (between.get(best) == 1 ? "is only 1 station" : "are only " + between.get(best)
-                    + " stations") + " in between, fewer than on the others.").withDiagram(picture);
+                    + " stations") + " in between, fewer than on the others.").offeringAll().withDiagram(picture);
         }
         if (form == 1) {
             int line = rng.nextInt(3);

@@ -86,7 +86,7 @@ final class Compare100Generator extends ChapterGenerator {
         return Question.choice(sameTens ? "compare-ones" : "compare-tens",
             "Which number is the " + word + ": " + join(shown) + "?", Integer.toString(answer), wrong,
             "Look at the tens first. If the tens are the same, look at the ones.",
-            answer + " is the " + word + ": compare the tens first, then the ones.");
+            answer + " is the " + word + ": compare the tens first, then the ones.").offeringAll();
     }
 
     private static Question beforeAfter(SplittableRandom rng) {
