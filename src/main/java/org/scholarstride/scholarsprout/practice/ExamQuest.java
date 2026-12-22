@@ -14,6 +14,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.scholarstride.scholarsprout.exam.ExamPace;
 import org.scholarstride.scholarsprout.exam.ExamSeasons.QuestSubject;
 import org.scholarstride.scholarsprout.mastery.Forgetting;
 import org.scholarstride.scholarsprout.mastery.Forgetting.State;
@@ -26,7 +27,7 @@ import org.springframework.stereotype.Component;
  * Plans the day's exam quest (docs#64): which skills and facts fill its slots, and how many items it has. Only skills
  * of the chosen chapters are planned, so nothing else can be served.
  * <ul>
- *   <li>Phases per exam, by days left: LEARNING; REVISION in the last {@value #REVISION_PERCENT}% of the days since the
+ *   <li>Phases per exam, by days left: LEARNING; REVISION in the last {@value ExamPace#REVISION_PERCENT}% of the days since the
  *       subject joined the season (or as soon as every skill is mastered); EXAM_EVE the day before; WARM_UP on the day. An exam
  *       today, else an exam tomorrow, takes the whole quest; otherwise subjects share it by work left ÷ days left.</li>
  *   <li>Learning: every day starts enough new skills, in chapter order, to have started them all before revision; the
@@ -45,7 +46,6 @@ class ExamQuest {
     /** Matches {@code QuestPhase} in the contract. */
     enum Phase { LEARNING, REVISION, EXAM_EVE, WARM_UP }
 
-    static final int REVISION_PERCENT = 30;
     static final int WARM_UP_ITEMS = 5;
     static final int JUNIOR_MINUTES = 20;
     static final int EXPLORER_MINUTES = 30;
@@ -135,13 +135,8 @@ class ExamQuest {
         return ChronoUnit.DAYS.between(today, s.examDate());
     }
 
-    /** Days at the end of a plan of {@code total} days that revise; the exam eve is the last of them. */
-    static long revisionDays(long total) {
-        return Math.max(1, total * REVISION_PERCENT / 100);
-    }
-
     private static long revisionDays(QuestSubject s) {
-        return revisionDays(ChronoUnit.DAYS.between(s.from(), s.examDate()));
+        return ExamPace.revisionDays(ChronoUnit.DAYS.between(s.from(), s.examDate()));
     }
 
     private static Phase phase(QuestSubject s, LocalDate today, Map<String, Rating> ratings, Instant now) {

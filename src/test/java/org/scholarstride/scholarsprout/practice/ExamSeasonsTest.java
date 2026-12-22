@@ -346,6 +346,25 @@ class ExamSeasonsTest {
     }
 
     @Test
+    void onlyTheParentSeesTheRiskAndOnlyUntilTheExam() throws Exception {
+        String exam = "$.seasons[0].subjects[0]";
+        create(season(subject("MATHS", "2026-12-26", ONE, TWO))).andExpect(status().isCreated()) // 7 days, then 3
+            .andExpect(jsonPath("$.subjects[0].behind").value(false))
+            .andExpect(jsonPath("$.subjects[0].chapters[0].notReady").value(false));
+        seed(FACTS34, false);
+        clock.now = clock.now.plus(Duration.ofDays(4)); // pace 57, average 50
+        parentSees("/exam-seasons").andExpect(jsonPath(exam + ".behind").value(false));
+        clock.now = clock.now.plus(Duration.ofDays(3)); // revision starts
+        parentSees("/exam-seasons").andExpect(jsonPath(exam + ".behind").value(true))
+            .andExpect(jsonPath(exam + ".chapters[*].notReady", contains(false, true)));
+        childSees("exam-seasons").andExpect(jsonPath("$..behind").isEmpty())
+            .andExpect(jsonPath("$..notReady").isEmpty());
+        clock.now = clock.now.plus(Duration.ofDays(4)); // the day after the exam
+        parentSees("/exam-seasons").andExpect(jsonPath("$.seasons[0].status").value("FINISHED"))
+            .andExpect(jsonPath("$..behind").isEmpty()).andExpect(jsonPath("$..notReady").isEmpty());
+    }
+
+    @Test
     void unmasteredSkillsAreCarriedOverAfterTheExamDayUntilMastered() throws Exception {
         String id = created(subject("MATHS", "2026-12-20", ONE, TWO), subject("ENGLISH", "2026-12-23", "NCERT.TE5.C01"));
         seed(FACTS69, true);
