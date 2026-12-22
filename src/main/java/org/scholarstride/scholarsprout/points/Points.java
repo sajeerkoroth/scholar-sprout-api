@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
  *       uses the hint on one; that answer earns as usual. Kept per child and skill in learner.points_guard, across
  *       sessions, so starting a new session does not reset it.</li>
  *   <li>A completed Daily Mix: 30, once per Asia/Qatar day per child (docs#16).</li>
+ *   <li>An exam prepared on schedule: 50, once per exam (docs#64; ExamSeasons decides when).</li>
  *   <li>At most 200 a day on the Asia/Qatar calendar day; an award that would pass it is cut to what is left.</li>
  * </ul>
  * Awards go to the append-only learner.points_ledger; totals are always summed from it.
@@ -38,10 +39,11 @@ public class Points {
     static final int REVIEW = 4;
     static final int AFTER_HINT = 1;
     static final int DAILY_MIX = 30;
+    static final int ON_SCHEDULE = 50;
     static final long MIN_ANSWER_MS = 2000;
     static final int WRONG_IN_A_ROW_LOCK = 3;
 
-    public enum Reason { ITEM_FIRST_TRY, ITEM_AFTER_HINT, ITEM_REVIEW, DAILY_MIX_COMPLETE }
+    public enum Reason { ITEM_FIRST_TRY, ITEM_AFTER_HINT, ITEM_REVIEW, DAILY_MIX_COMPLETE, EXAM_ON_SCHEDULE }
 
     /** A decided award for one answer; {@code points} may be 0, and then nothing is written. */
     public record Award(Reason reason, int points) {
@@ -119,6 +121,17 @@ public class Points {
             return 0;
         }
         Award award = new Award(Reason.DAILY_MIX_COMPLETE, capped(childSub, DAILY_MIX));
+        record(childSub, sessionId, null, award);
+        return award.points();
+    }
+
+    /**
+     * The on-schedule bonus for one exam (docs#64): {@value #ON_SCHEDULE} points, cut by the daily cap like any award.
+     * Returns the points written; 0 when the cap is reached, and then nothing is written. The caller pays each exam once.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int onScheduleBonus(String childSub, UUID sessionId) {
+        Award award = new Award(Reason.EXAM_ON_SCHEDULE, capped(childSub, ON_SCHEDULE));
         record(childSub, sessionId, null, award);
         return award.points();
     }

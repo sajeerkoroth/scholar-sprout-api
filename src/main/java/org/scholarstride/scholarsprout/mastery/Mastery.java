@@ -6,8 +6,10 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.OptionalDouble;
+import java.util.OptionalLong;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -126,6 +128,18 @@ public class Mastery {
         return jdbc.sql("SELECT skill_code, NULL AS atom, " + COLUMNS
                 + " FROM learner.skill_mastery WHERE child_sub = ? ORDER BY skill_code")
             .param(childSub).query(Mastery::rating).list();
+    }
+
+    /** The middle of the child's median answer times on these skills, or on every skill when they have none there. */
+    public OptionalLong medianAnswerMs(String childSub, Collection<String> skills) {
+        Long median = jdbc.sql("""
+                SELECT coalesce(
+                  percentile_cont(0.5) WITHIN GROUP (ORDER BY median_answer_ms) FILTER (WHERE skill_code IN (:skills)),
+                  percentile_cont(0.5) WITHIN GROUP (ORDER BY median_answer_ms))::bigint AS median
+                FROM learner.skill_mastery WHERE child_sub = :child AND median_answer_ms IS NOT NULL
+                """).param("skills", skills).param("child", childSub)
+            .query((rs, i) -> rs.getObject("median", Long.class)).list().getFirst();
+        return median == null ? OptionalLong.empty() : OptionalLong.of(median);
     }
 
     /** The child's atom ratings, sorted by skill code, then atom. */

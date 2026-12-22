@@ -3,10 +3,13 @@ package org.scholarstride.scholarsprout.practice;
 import java.util.List;
 import java.util.Optional;
 
+import org.scholarstride.scholarsprout.mastery.Forgetting;
+
 /**
  * Planned slots of a session (docs#35), stored in learner.practice_session.slot_plan: per slot from 0 either
  * {@code ROLE:skill_code} or {@code ""} for the session's own turn-taking. A slot past the end, or a planned skill
- * with nothing left to serve, falls back to turn-taking as a PRACTICE item.
+ * with nothing left to serve, falls back to turn-taking as a PRACTICE item. An entry may name one fact of the skill
+ * ({@code ROLE:skill_code@atom}, docs#64); when that fact cannot be made, any item of the skill is served.
  */
 final class SlotPlan {
 
@@ -26,10 +29,14 @@ final class SlotPlan {
     }
 
     /** One planned slot; {@code hintFirst} opens the item with its hint shown (refresher, Power-up start). */
-    record Planned(Role role, String skillCode, boolean hintFirst) {
+    record Planned(Role role, String skillCode, String atom, boolean hintFirst) {
+
+        Planned(Role role, String skillCode, boolean hintFirst) {
+            this(role, skillCode, null, hintFirst);
+        }
 
         String encode() {
-            return role.name() + (hintFirst ? "+HINT" : "") + ":" + skillCode;
+            return role.name() + (hintFirst ? "+HINT" : "") + ":" + skillCode + (atom == null ? "" : "@" + atom);
         }
 
         static Optional<Planned> decode(String entry) {
@@ -40,11 +47,32 @@ final class SlotPlan {
             String head = entry.substring(0, colon);
             boolean hint = head.endsWith("+HINT");
             Role role = Role.valueOf(hint ? head.substring(0, head.length() - 5) : head);
-            return Optional.of(new Planned(role, entry.substring(colon + 1), hint));
+            String skill = entry.substring(colon + 1);
+            int at = skill.indexOf('@');
+            return Optional.of(at < 0 ? new Planned(role, skill, hint)
+                : new Planned(role, skill.substring(0, at), skill.substring(at + 1), hint));
         }
     }
 
     static final String TURN = "";
+
+    /** Whether an entry can name this atom: plans are stored and read back as a comma-separated list. */
+    static boolean storable(String atom) {
+        return !atom.contains(",");
+    }
+
+    /**
+     * A slot for a skill as the child stands on it: a skill that needs a review gets one ({@code earlier} counts its
+     * slots before this one), a Rusty one opening with the hint; any other slot is ordinary practice.
+     */
+    static Planned forState(Forgetting.State state, String skill, String atom, int earlier) {
+        Role role = earlier >= Forgetting.SKILL_REVIEW_ITEMS ? Role.PRACTICE : switch (state) {
+            case DUE -> Role.REVIEW;
+            case RUSTY, RELEARNING -> Role.REFRESHER;
+            case NEW, LEARNING, MASTERED -> Role.PRACTICE;
+        };
+        return new Planned(role, skill, atom, role == Role.REFRESHER && earlier == 0);
+    }
 
     private SlotPlan() {
     }

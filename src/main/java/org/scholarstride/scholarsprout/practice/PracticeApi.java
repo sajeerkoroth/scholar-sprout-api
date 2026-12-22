@@ -19,16 +19,16 @@ final class PracticeApi {
     private PracticeApi() {
     }
 
-    /** SKILL: one skill, open-ended (docs#13). DAILY_MIX: mixed skills, a fixed number of items (docs#16). */
-    enum Kind { SKILL, DAILY_MIX, PLACEMENT }
+    /** SKILL: one skill, open-ended (docs#13). DAILY_MIX: mixed skills, a fixed number of items (docs#16). EXAM: the day's exam quest (docs#64). */
+    enum Kind { SKILL, DAILY_MIX, PLACEMENT, EXAM }
 
-    /** kind defaults to SKILL; skillCode is required for SKILL and not allowed for DAILY_MIX. */
+    /** kind defaults to SKILL; skillCode is required for SKILL and not allowed for DAILY_MIX and EXAM. */
     record SessionStart(Kind kind, String skillCode) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record PracticeSession(UUID id, Kind kind, String skillCode, List<String> skills, Integer itemCount,
-                           String status, OffsetDateTime startedAt, ServedItem item) {
+                           ExamQuest.Phase questPhase, String status, OffsetDateTime startedAt, ServedItem item) {
     }
 
     /** Matches {@code PlacementStart}. */

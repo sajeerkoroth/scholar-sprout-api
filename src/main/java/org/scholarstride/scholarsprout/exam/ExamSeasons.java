@@ -3,12 +3,15 @@ package org.scholarstride.scholarsprout.exam;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -48,6 +51,9 @@ public class ExamSeasons {
 
     private static final Logger log = LoggerFactory.getLogger(ExamSeasons.class);
 
+    /** On schedule: quests completed on this share of the days from the exam's plan start to its eve (docs#64). */
+    static final int ON_SCHEDULE_PERCENT = 80;
+
     /** Catches a mistyped year. */
     static final int MAX_YEARS_AHEAD = 2;
 
@@ -67,7 +73,7 @@ public class ExamSeasons {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record ChapterProgress(String code, String book, int number, String title, String sourceUrl, Integer progress,
-                           int skillsMastered, int skillsInApp, List<String> notInApp,
+                           Instant readyAt, int skillsMastered, int skillsInApp, List<String> notInApp,
                            List<OutcomeProgress> outcomes) {
     }
 
@@ -81,13 +87,18 @@ public class ExamSeasons {
     record CarryOverSkill(String skillCode, String title, String subject, Forgetting.State state, int mastery) {
     }
 
+    /** One exam still to come, for the exam quest (docs#64); its playable skills are in chapter order, each once. */
+    public record QuestSubject(UUID seasonId, Subject subject, LocalDate from, LocalDate examDate,
+                               List<String> skills) {
+    }
+
     private record SeasonRow(UUID id, String name, String status, boolean examMode) {
         boolean archived() {
             return "ARCHIVED".equals(status);
         }
     }
 
-    private record SubjectRow(UUID seasonId, Subject subject, LocalDate examDate, boolean settled) {
+    private record SubjectRow(UUID seasonId, Subject subject, LocalDate examDate, LocalDate planFrom, boolean settled) {
     }
 
     private record Season(SeasonRow row, List<SubjectRow> subjects, Map<Subject, List<String>> chapters) {
@@ -107,8 +118,10 @@ public class ExamSeasons {
     private final ChapterCatalog catalog;
     private final PracticeItems items;
     private final Mastery mastery;
+    private final Points points;
 
-    ExamSeasons(JdbcClient jdbc, ChapterCatalog catalog, PracticeItems items, Mastery mastery) {
+    ExamSeasons(JdbcClient jdbc, ChapterCatalog catalog, PracticeItems items, Mastery mastery, Points points) {
+        this.points = points;
         this.jdbc = jdbc;
         this.catalog = catalog;
         this.items = items;
@@ -117,6 +130,7 @@ public class ExamSeasons {
 
     ExamOverview overview(String childSub, boolean withArchived) {
         settle(childSub);
+        award(childSub, unbadged(childSub, null)); // skills mastered before the season was made
         List<Season> seasons = seasons(childSub).stream().filter(s -> withArchived || !s.row().archived()).toList();
         return new ExamOverview(seasons.stream().anyMatch(s -> s.examMode(today())), views(childSub, seasons));
     }
@@ -142,7 +156,7 @@ public class ExamSeasons {
         } catch (DuplicateKeyException e) { // two requests at once
             throw conflict("This child already has an active exam season");
         }
-        plans.forEach(p -> insert(id, p));
+        plans.forEach(p -> insert(id, p, today()));
         return view(child.childSub(), id);
     }
 
@@ -168,7 +182,9 @@ public class ExamSeasons {
             .params(name.strip(), Timestamp.from(mastery.now()), seasonId).update();
         jdbc.sql("DELETE FROM learner.exam_subject WHERE season_id = ? AND carried_over_at IS NULL")
             .param(seasonId).update();
-        open.forEach(p -> insert(seasonId, p));
+        Map<Subject, LocalDate> planFrom = season.subjects().stream()
+            .collect(Collectors.toMap(SubjectRow::subject, SubjectRow::planFrom));
+        open.forEach(p -> insert(seasonId, p, planFrom.getOrDefault(p.subject(), today())));
         return view(child.childSub(), seasonId);
     }
 
@@ -220,6 +236,126 @@ public class ExamSeasons {
                 .param("codes", byMastered.get(true).stream().map(CarryOverSkill::skillCode).toList()).update();
         }
         return new CarryOver(byMastered.get(false));
+    }
+
+    // ---- exam quest (docs#64) -----------------------------------------------------------------------------
+
+    /** Whether the child's Daily Mix gives way to the exam quest now; as {@link Season#examMode}, in one query. */
+    public boolean examModeOn(String childSub) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM learner.exam_season s JOIN learner.exam_subject x ON x.season_id = s.id
+                  WHERE s.child_sub = ? AND s.status = 'ACTIVE' AND s.exam_mode AND x.exam_date >= ?)
+                """).params(childSub, today()).query(Boolean.class).single();
+    }
+
+    /** The exams from today on, by date, or empty when exam mode is off. */
+    public Optional<List<QuestSubject>> coming(String childSub) {
+        return seasons(childSub).stream().filter(s -> s.examMode(today())).findFirst()
+            .map(s -> s.subjects().stream().filter(x -> !x.examDate().isBefore(today()))
+                .map(x -> new QuestSubject(s.row().id(), x.subject(), x.planFrom(), x.examDate(),
+                    items.playableAmong(catalog.mapped(s.chapters().getOrDefault(x.subject(), List.of())).values()
+                        .stream().flatMap(c -> c.skills().stream()).map(MappedSkill::code).distinct().toList())))
+                .toList());
+    }
+
+    /** The open carry-over skills, those never practised or practised longest ago first. */
+    public List<String> carryOverSkills(String childSub) {
+        List<String> open = carryOver(childSub).skills().stream().map(CarryOverSkill::skillCode).toList();
+        Map<String, Instant> last = mastery.skills(childSub).stream().filter(r -> r.attempts() > 0)
+            .collect(Collectors.toMap(Mastery.Rating::skillCode, r -> r.memory().lastPractisedAt()));
+        return open.stream().sorted(Comparator.comparing((String c) -> last.getOrDefault(c, Instant.MIN))
+            .thenComparing(Comparator.naturalOrder())).toList();
+    }
+
+    /**
+     * Marks the quest completed and pays the on-schedule bonus of every coming exam that has now had a completed quest
+     * on {@value #ON_SCHEDULE_PERCENT}% of its days, once per exam. An exam is
+     * coming if it is after {@code questDay}: the last answer may arrive just past midnight. Call it inside the completing answer's transaction.
+     */
+    public void questCompleted(String childSub, UUID sessionId, LocalDate questDay) {
+        Timestamp now = Timestamp.from(mastery.now());
+        jdbc.sql("UPDATE learner.practice_session SET quest_completed_at = ? WHERE id = ?")
+            .params(now, sessionId).update();
+        for (Season season : seasons(childSub)) {
+            if (season.status(questDay) != Status.ACTIVE) {
+                continue;
+            }
+            for (SubjectRow exam : season.subjects()) {
+                long days = ChronoUnit.DAYS.between(exam.planFrom(), exam.examDate());
+                if (!exam.examDate().isAfter(questDay) || completedQuests(childSub, exam.planFrom(), exam.examDate())
+                        < Math.ceilDiv(days * ON_SCHEDULE_PERCENT, 100L) || bonusPaid(childSub, exam)) {
+                    continue;
+                }
+                if (points.onScheduleBonus(childSub, sessionId) > 0) {
+                    jdbc.sql("""
+                            INSERT INTO learner.exam_bonus (season_id, subject, child_sub, exam_date, session_id, earned_at)
+                            VALUES (?, ?, ?, ?, ?, ?)
+                            """).params(exam.seasonId(), exam.subject().name(), childSub, exam.examDate(), sessionId, now)
+                        .update();
+                }
+            }
+        }
+    }
+
+    private long completedQuests(String childSub, LocalDate from, LocalDate examDate) {
+        return jdbc.sql("""
+                SELECT count(*) FROM learner.practice_session WHERE child_sub = ? AND kind = 'EXAM'
+                  AND quest_completed_at IS NOT NULL AND quest_day >= ? AND quest_day < ?
+                """).params(childSub, from, examDate).query(Long.class).single();
+    }
+
+    /** Paid for this exam, even if its date moved since, or for the same exam in a season since archived. */
+    private boolean bonusPaid(String childSub, SubjectRow exam) {
+        return jdbc.sql("""
+                SELECT count(*) FROM learner.exam_bonus
+                WHERE child_sub = ? AND subject = ? AND (season_id = ? OR exam_date = ?)
+                """).params(childSub, exam.subject().name(), exam.seasonId(), exam.examDate())
+            .query(Long.class).single() > 0;
+    }
+
+    /** After an answer on {@code skill}: gives the "Chapter ready" badge to the chapters it completed. */
+    public void awardBadges(String childSub, String skill) {
+        award(childSub, unbadged(childSub, skill));
+    }
+
+    /** Chapters without a badge in the child's seasons that are not archived; only those teaching {@code skill} if set. */
+    private List<String> unbadged(String childSub, String skill) {
+        return jdbc.sql("""
+                SELECT DISTINCT c.chapter_code FROM learner.exam_chapter c
+                JOIN learner.exam_season s ON s.id = c.season_id
+                WHERE s.child_sub = :child AND s.status = 'ACTIVE'
+                  AND NOT EXISTS (SELECT 1 FROM learner.chapter_badge b
+                    WHERE b.child_sub = s.child_sub AND b.chapter_code = c.chapter_code)
+                  AND (:skill::text IS NULL OR EXISTS (SELECT 1 FROM content.chapter_skill k
+                    WHERE k.chapter_code = c.chapter_code AND k.skill_code = :skill))
+                """).param("child", childSub).param("skill", skill).query(String.class).list();
+    }
+
+    /** Badges those of the chapters whose every skill with questions is mastered now. */
+    private void award(String childSub, List<String> chapters) {
+        if (chapters.isEmpty()) {
+            return;
+        }
+        Map<String, Standing> standings = standings(childSub);
+        catalog.mapped(chapters).forEach((code, chapter) -> {
+            List<String> inApp = items.playableAmong(chapter.skills().stream().map(MappedSkill::code).toList());
+            if (!inApp.isEmpty() && inApp.stream()
+                    .allMatch(s -> standings.getOrDefault(s, Standing.NEW).mastered())) {
+                jdbc.sql("""
+                        INSERT INTO learner.chapter_badge (child_sub, chapter_code, earned_at) VALUES (?, ?, ?)
+                        ON CONFLICT DO NOTHING
+                        """).params(childSub, code, Timestamp.from(mastery.now())).update();
+            }
+        });
+    }
+
+    private Map<String, Instant> badges(String childSub) {
+        Map<String, Instant> badges = new HashMap<>();
+        jdbc.sql("SELECT chapter_code, earned_at FROM learner.chapter_badge WHERE child_sub = ?").param(childSub)
+            .query(rs -> {
+                badges.put(rs.getString("chapter_code"), rs.getTimestamp("earned_at").toInstant());
+            });
+        return badges;
     }
 
     /** The exam was held: its season was still open when its day ended. An exam archived before that never counts. */
@@ -299,9 +435,9 @@ public class ExamSeasons {
         }
     }
 
-    private void insert(UUID seasonId, SubjectPlan plan) {
-        jdbc.sql("INSERT INTO learner.exam_subject (season_id, subject, exam_date) VALUES (?, ?, ?)")
-            .params(seasonId, plan.subject().name(), plan.examDate()).update();
+    private void insert(UUID seasonId, SubjectPlan plan, LocalDate planFrom) {
+        jdbc.sql("INSERT INTO learner.exam_subject (season_id, subject, exam_date, plan_from) VALUES (?, ?, ?, ?)")
+            .params(seasonId, plan.subject().name(), plan.examDate(), planFrom).update();
         for (String code : plan.chapterCodes()) {
             jdbc.sql("INSERT INTO learner.exam_chapter (season_id, subject, chapter_code) VALUES (?, ?, ?)")
                 .params(seasonId, plan.subject().name(), code).update();
@@ -333,7 +469,7 @@ public class ExamSeasons {
                 ORDER BY created_at DESC, id
                 """).param(childSub).query(SeasonRow.class).list();
         Map<UUID, List<SubjectRow>> subjects = jdbc.sql("""
-                SELECT x.season_id, x.subject, x.exam_date, x.carried_over_at IS NOT NULL AS settled
+                SELECT x.season_id, x.subject, x.exam_date, x.plan_from, x.carried_over_at IS NOT NULL AS settled
                 FROM learner.exam_subject x JOIN learner.exam_season s ON s.id = x.season_id
                 WHERE s.child_sub = ? ORDER BY x.exam_date, x.subject
                 """).param(childSub).query(SubjectRow.class).stream()
@@ -362,18 +498,20 @@ public class ExamSeasons {
         Set<String> playable = Set.copyOf(items.playableAmong(known.values().stream()
             .flatMap(c -> c.skills().stream()).map(MappedSkill::code).distinct().toList()));
         Map<String, Standing> standings = standings(childSub);
+        Map<String, Instant> badges = badges(childSub);
         return seasons.stream().map(s -> new ExamSeason(s.row().id(), s.row().name(), s.status(today()),
             s.subjects().stream().map(x -> new ExamSubject(x.subject(), x.examDate(), known.values().stream()
                 .filter(c -> s.chapters().getOrDefault(x.subject(), List.of()).contains(c.chapter().code()))
-                .map(c -> progress(c, playable, standings)).toList())).toList())).toList();
+                .map(c -> progress(c, playable, standings, badges)).toList())).toList())).toList();
     }
 
     private static ChapterProgress progress(MappedChapter mapped, Set<String> playable,
-                                            Map<String, Standing> standings) {
+                                            Map<String, Standing> standings, Map<String, Instant> badges) {
         ChapterCatalog.Chapter c = mapped.chapter();
         List<MappedSkill> inApp = mapped.skills().stream().filter(s -> playable.contains(s.code())).toList();
         List<Standing> all = inApp.stream().map(s -> standings.getOrDefault(s.code(), Standing.NEW)).toList();
         return new ChapterProgress(c.code(), c.book(), c.number(), c.title(), c.sourceUrl(), ExamProgress.of(all),
+            badges.get(c.code()),
             (int) all.stream().filter(Standing::mastered).count(), all.size(),
             mapped.skills().stream().filter(s -> !playable.contains(s.code())).map(MappedSkill::title).toList(),
             c.outcomes().stream().map(o -> new OutcomeProgress(o.id(), o.text(), ExamProgress.of(inApp.stream()
