@@ -1,7 +1,12 @@
 package org.scholarstride.scholarsprout.content.catalog;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -41,11 +46,52 @@ public class ChapterCatalog {
                 ORDER BY book, number, code
                 """)
             .params(grade, subject.name())
-            .query((rs, i) -> new Chapter(rs.getString("code"), bookName(rs.getString("book")), rs.getInt("number"),
-                rs.getString("title"), rs.getString("source_url"),
-                List.of(json.readValue(rs.getString("outcomes"), Outcome[].class)),
-                List.of(json.readValue(rs.getString("offline_activities"), String[].class))))
+            .query((rs, i) -> chapter(rs))
             .list();
+    }
+
+    /** A chapter with what an exam season needs (docs#63): where it belongs, and which skill teaches which outcome. */
+    public record MappedChapter(Chapter chapter, int grade, Subject subject, boolean retired,
+                                List<MappedSkill> skills) {
+    }
+
+    /** One skill of a chapter; {@code outcomes} are ids of the chapter's outcomes. */
+    public record MappedSkill(String code, String title, List<String> outcomes) {
+    }
+
+    /** The chapters with these codes, retired ones included, by book and number; unknown codes and retired skills are left out. */
+    public Map<String, MappedChapter> mapped(Collection<String> codes) {
+        Map<String, MappedChapter> found = new LinkedHashMap<>();
+        if (codes.isEmpty()) {
+            return found;
+        }
+        Map<String, List<MappedSkill>> skills = jdbc.sql("""
+                SELECT cs.chapter_code, cs.skill_code, s.title, cs.outcomes
+                FROM content.chapter_skill cs JOIN content.skill s ON s.code = cs.skill_code
+                WHERE cs.chapter_code IN (:codes) AND NOT s.retired ORDER BY cs.skill_code
+                """)
+            .param("codes", codes)
+            .query((rs, i) -> Map.entry(rs.getString("chapter_code"), new MappedSkill(rs.getString("skill_code"),
+                rs.getString("title"), List.of(json.readValue(rs.getString("outcomes"), String[].class)))))
+            .stream().collect(Collectors.groupingBy(Map.Entry::getKey,
+                Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
+        jdbc.sql("""
+                SELECT code, book, number, title, source_url, outcomes, offline_activities, grade, subject, retired
+                FROM content.chapter WHERE code IN (:codes) ORDER BY book, number, code
+                """)
+            .param("codes", codes)
+            .query((rs, i) -> new MappedChapter(chapter(rs), rs.getInt("grade"),
+                Subject.valueOf(rs.getString("subject")), rs.getBoolean("retired"),
+                skills.getOrDefault(rs.getString("code"), List.of())))
+            .list().forEach(c -> found.put(c.chapter().code(), c));
+        return found;
+    }
+
+    private Chapter chapter(ResultSet rs) throws SQLException {
+        return new Chapter(rs.getString("code"), bookName(rs.getString("book")), rs.getInt("number"),
+            rs.getString("title"), rs.getString("source_url"),
+            List.of(json.readValue(rs.getString("outcomes"), Outcome[].class)),
+            List.of(json.readValue(rs.getString("offline_activities"), String[].class)));
     }
 
     /** maths-mela -> Maths Mela. */
