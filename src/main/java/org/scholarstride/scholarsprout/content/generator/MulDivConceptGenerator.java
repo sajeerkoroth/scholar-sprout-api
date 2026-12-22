@@ -10,7 +10,8 @@ import org.scholarstride.scholarsprout.content.diagram.Diagrams;
 
 /**
  * Equal groups, sharing and grouping (chapters NCERT.JM2.C08, and NCERT.JM2.C07 for the measurement stories). Scope
- * from the cards: products and totals up to 50, groups of at most 10; the × sign is used but never ÷ (sharing and
+ * from the cards: products and totals up to 50 (54 in a how-many-groups story, 80 when building a table by adding two
+ * tables), groups of at most 10; the × sign is used but never ÷ (sharing and
  * grouping are said in words); tables of 2, 3, 5 and 10 built in full, other tables only by adding two tables.
  * C07's stories (balance swaps, a recipe for more glasses) keep counts to 20 and multiply by 2 or 3 only. Skills and
  * atoms:
@@ -19,9 +20,9 @@ import org.scholarstride.scholarsprout.content.diagram.Diagrams;
  *       {@code equal-groups-story}, {@code swap-order}, {@code recipe-scale}, {@code build-table},
  *       {@code balance-swap}, opening in that order (two at difficulty 1, four at 2, six at 3, all from 4). Difficulty: 1 groups of 2, 5 or 10, up to 5 groups, totals to 20; 2 adds groups of 3,
  *       totals to 30; 3 and up add groups of 4 and up to 10 groups, totals to 50. Groups of 6, 7 and 8 appear only
- *       in {@code build-table} (from two tables the chapter builds); 9 never does.</li>
+ *       in {@code build-table} (from two tables the chapter builds); a group of 9 never does.</li>
  *   <li>{@code M.DIV.CONCEPT}: {@code share-equally}, {@code how-many-groups}; the same sizes, never a
- *       remainder.</li>
+ *       remainder. From difficulty 4 {@code how-many-groups} sometimes asks for 54 in groups of 6.</li>
  * </ul>
  */
 final class MulDivConceptGenerator extends ChapterGenerator {
@@ -29,6 +30,8 @@ final class MulDivConceptGenerator extends ChapterGenerator {
     static final String MUL = "M.MUL.CONCEPT";
     static final String DIV = "M.DIV.CONCEPT";
     static final int LIMIT = 50;
+    /** C08's limit when a table is built by adding two tables, such as 10 × 8 from 10 × 3 and 10 × 5. */
+    static final int TABLE_LIMIT = 80;
     /** C07's limit for its measurement stories. */
     static final int STORY_LIMIT = 20;
 
@@ -191,10 +194,10 @@ final class MulDivConceptGenerator extends ChapterGenerator {
             n = between(rng, 2, 10);
             a = pick(rng, List.of(2, 3, 5));
             b = pick(rng, List.of(2, 3, 4, 5));
-        } while (a + b == 9 || a + b > 10 || n * (a + b) > LIMIT);
+        } while (a + b == 9 || a + b > 10 || n * (a + b) > TABLE_LIMIT);
         int c = a + b;
         int answer = n * c;
-        Mistakes m = new Mistakes(answer, 0, LIMIT).add(Math.abs(n * a - n * b), ErrorTags.OPPOSITE_OPERATION)
+        Mistakes m = new Mistakes(answer, 0, TABLE_LIMIT).add(Math.abs(n * a - n * b), ErrorTags.OPPOSITE_OPERATION)
             .add(answer - n, ErrorTags.OFF_BY_ONE_GROUP).add(answer + n, ErrorTags.OFF_BY_ONE_GROUP)
             .add(n + c, ErrorTags.ADD_NOT_MULTIPLY);
         return Question.number("build-table", n + " × " + a + " = " + n * a + " and " + n + " × " + b + " = " + n * b
@@ -254,7 +257,8 @@ final class MulDivConceptGenerator extends ChapterGenerator {
     }
 
     private static Question grouping(int d, SplittableRandom rng) {
-        int[] g = groups(d, rng);
+        // The one story past 50 the chapter has: 54, in groups of 6 (a table it builds from two others).
+        int[] g = d >= 4 && rng.nextInt(8) == 0 ? new int[] {9, 6} : groups(d, rng);
         int n = g[0];
         int k = g[1];
         int total = n * k;

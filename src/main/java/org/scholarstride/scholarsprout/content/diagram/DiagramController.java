@@ -46,6 +46,11 @@ class DiagramController {
             Diagrams.FlatShape.CIRCLE, Diagrams.FlatShape.RECTANGLE, Diagrams.FlatShape.SQUARE,
             Diagrams.FlatShape.TRIANGLE, Diagrams.FlatShape.CIRCLE, Diagrams.FlatShape.TRIANGLE,
             Diagrams.FlatShape.RECTANGLE, Diagrams.FlatShape.TRIANGLE))),
+        // The widest row, to check it still reads at phone width.
+        new DiagramSample(Kind.SHAPE_ROW, Diagrams.shapeSteps(Diagrams.FlatShape.RECTANGLE, List.of(3, 5, 7))),
+        new DiagramSample(Kind.SHAPE_ROW, Diagrams.turningRow(Arrays.asList(Diagrams.Pointing.UP,
+            Diagrams.Pointing.RIGHT, Diagrams.Pointing.DOWN, Diagrams.Pointing.LEFT, Diagrams.Pointing.UP,
+            Diagrams.Pointing.RIGHT, null))),
         new DiagramSample(Kind.LINES, Diagrams.lines(List.of(Diagrams.LineKind.SLANTING))),
         new DiagramSample(Kind.LINES, Diagrams.lines(List.of(Diagrams.LineKind.VERTICAL, Diagrams.LineKind.CURVED,
             Diagrams.LineKind.HORIZONTAL, Diagrams.LineKind.SLANTING))),

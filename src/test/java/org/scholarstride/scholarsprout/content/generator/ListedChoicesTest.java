@@ -19,7 +19,7 @@ class ListedChoicesTest {
     private static final Pattern NUMBERS = Pattern.compile("^Which number is [^:?]+: (.+)\\?$");
     /** Options at difficulty 1 for the questions whose stem or picture names four choices. */
     static final Map<String, Integer> NAMED = Map.of("compare-ones", 4, "compare-5digit", 4, "odd-or-even", 4,
-        "choose-unit", 4, "fewest-stops", 4);
+        "fewest-stops", 4);
 
     /** The number of options an item has at difficulty 1: 3, or as many as its question names. */
     static int atDifficulty1(String atom) {
@@ -49,9 +49,8 @@ class ListedChoicesTest {
                                 found++;
                                 assertThat(options).as(item.stem()).contains(m.group(1).split("; | or |, "));
                             }
-                            if (item.stem().endsWith("a few minutes, hours, days or months?")) {
-                                assertThat(options).as(item.stem()).containsExactlyInAnyOrder("minutes", "hours", "days",
-                                    "months");
+                            if (item.stem().endsWith("a few hours, days or months?")) {
+                                assertThat(options).as(item.stem()).containsExactlyInAnyOrder("hours", "days", "months");
                             }
                             if (item.stem().endsWith("Which line has the fewest stops?")) {
                                 assertThat(options).as(item.stem()).hasSize(4);

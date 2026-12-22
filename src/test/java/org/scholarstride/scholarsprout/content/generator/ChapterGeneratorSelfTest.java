@@ -46,7 +46,8 @@ class ChapterGeneratorSelfTest {
         "position-word", "name-position", "after-position", "will-land", "fact-family", "times-sign",
         "month-order", "day-order", "date-to-day", "choose-unit", "end-time", "read-clock", "hand-points",
         "longest-path", "heavier-balance", "heaviest-of-three", "bigger-unit", "holds-more", "holds-most",
-        "bigger-cup", "shape-pattern", "letter-pattern", "match-object", "name-solid", "face-shape", "odd-one-out",
+        "bigger-cup", "shape-pattern", "letter-pattern", "letter-sequence", "turning-pattern",
+        "match-object", "name-solid", "face-shape", "odd-one-out",
         "name-shape", "face-of-object", "curved-no-corner", "straight-vs-curved", "vertical", "horizontal", "slanting",
         "left-right", "compass-directions", "which-table", "read-most", "read-least", "compare-two");
 
@@ -59,7 +60,7 @@ class ChapterGeneratorSelfTest {
      * pictograph with its rows. Their alt text must name what the picture shows, the answer among it, so only the
      * hint is checked for giving the answer away.
      */
-    static final Set<String> PICTURE_IS_THE_DATA = Set.of("shape-pattern", "straight-vs-curved", "vertical",
+    static final Set<String> PICTURE_IS_THE_DATA = Set.of("shape-pattern", "turning-pattern", "straight-vs-curved", "vertical",
         "horizontal", "slanting", "compass-directions", "read-count", "read-most", "read-least", "compare-two",
         "how-many-more");
 
@@ -70,8 +71,8 @@ class ChapterGeneratorSelfTest {
     static final List<String> DAYS = List.of("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
         "Saturday");
     static final Map<String, String> TAKES = Map.ofEntries(
-        Map.entry("You brush your teeth.", "minutes"), Map.entry("You wash your hands.", "minutes"),
-        Map.entry("You tie your shoelaces.", "minutes"), Map.entry("You drink a glass of milk.", "minutes"),
+        Map.entry("The family cooks a big festival meal.", "hours"),
+        Map.entry("Winter slowly changes into summer.", "months"),
         Map.entry("You sleep at night.", "hours"), Map.entry("You spend the day at school.", "hours"),
         Map.entry("You watch a film at the cinema.", "hours"),
         Map.entry("You go on a long bus ride to another town.", "hours"),
@@ -271,10 +272,17 @@ class ChapterGeneratorSelfTest {
                     // swap-order shows the swapped fact on purpose (O3: 4 × 3 and 3 × 4 are both 12).
                     Matcher groups = Pattern.compile("(\\d+) groups of (\\d+)|(\\d+) × (\\d+)").matcher(
                         item.stem() + " " + item.explanation());
+                    boolean of54 = item.atom().equals("how-many-groups") && item.stem().startsWith("54 ");
                     while (groups.find()) {
                         String size = groups.group(2) != null ? groups.group(2) : groups.group(4);
                         assertThat(Integer.parseInt(size)).as("group size from a table built in full: " + where)
-                            .isIn(2, 3, 4, 5, 10);
+                            .isIn(of54 ? List.of(6) : List.of(2, 3, 4, 5, 10));
+                    }
+                }
+                if (item.atom().equals("how-many-groups")) {
+                    for (String text : texts) {
+                        assertThat(ints(text)).as("54 is the only total past 50: " + where)
+                            .allMatch(x -> x <= 50 || x == 54);
                     }
                 }
                 if (item.atom().equals("balance-swap") || item.atom().equals("recipe-scale")) {
@@ -291,7 +299,7 @@ class ChapterGeneratorSelfTest {
             case "M.TIME.CALENDAR", "M.TIME.DURATION", "M.TIME.HOUR" -> {
                 for (String text : texts) {
                     assertThat(text.toLowerCase()).as("o'clock and whole hours only: " + where)
-                        .doesNotContainPattern("half past|quarter|minutes past|\\b(am|pm|a\\.m\\.|p\\.m\\.)\\b");
+                        .doesNotContainPattern("half past|quarter|\\bminutes?\\b(?! hand)|\\b(am|pm|a\\.m\\.|p\\.m\\.)\\b");
                     if (!item.atom().equals("month-order")) {
                         assertThat(text).as("February's length needs leap years (out of scope): " + where)
                             .doesNotContain("February");
@@ -312,15 +320,29 @@ class ChapterGeneratorSelfTest {
                 }
                 int step = growStep(item.stem());
                 switch (item.atom()) {
-                    case "add-same" -> assertThat(step).as("C04 adds 2 to 5: " + where).isBetween(2, 5);
+                    case "add-same" -> assertThat(step).as("C04 adds the same number: " + where).isBetween(2, 10);
                     case "chart-pattern" -> assertThat(step).as("C03 jumps on the chart: " + where).isIn(3, 5, 7, 10);
                     default -> assertThat(step).as("C03 counts back: " + where).isIn(-1, -2, -3, -5, -10);
                 }
             }
             case "M.ALG.REPEAT" -> {
-                List<String> seq = patternTokens(item);
-                assertThat(seq.size()).as(where).isLessThanOrEqualTo(Diagrams.MAX_SHAPES);
-                assertThat(period(seq)).as("a unit of up to 3: " + where).isBetween(2, 3);
+                switch (item.atom()) {
+                    case "growing-shape-pattern" -> assertThat(shapeRows(item)).as("3 rows: " + where).hasSize(3);
+                    case "letter-sequence" -> {
+                        assertThat(patternTokens(item)).as("letter pairs: " + where).hasSizeBetween(4, 5)
+                            .allMatch(t -> t.matches("[A-Z]{2}|\\?")).doesNotContain("HI", "NO");
+                        assertThat(solve(skill, item)).as("read aloud as a word: " + where).isNotIn("HI", "NO");
+                    }
+                    default -> {
+                        List<String> seq = patternTokens(item);
+                        assertThat(seq.size()).as(where).isLessThanOrEqualTo(Diagrams.MAX_SHAPES);
+                        if (item.atom().equals("turning-pattern")) {
+                            assertThat(period(seq)).as("quarter turns repeat after 4: " + where).isEqualTo(4);
+                        } else {
+                            assertThat(period(seq)).as("a unit of up to 3: " + where).isBetween(2, 3);
+                        }
+                    }
+                }
             }
             case "M.GEO.SHAPES3D" -> {
                 for (String text : texts) {
@@ -369,14 +391,16 @@ class ChapterGeneratorSelfTest {
     /** The largest number any text of the item may show, from its chapter card. */
     private static int maxNumber(String skill, String atom) {
         return switch (skill) {
-            case "M.MUL.CONCEPT" -> atom.equals("balance-swap") || atom.equals("recipe-scale") ? 20 : 50;
-            case "M.DIV.CONCEPT" -> 50;
+            case "M.MUL.CONCEPT" -> atom.equals("balance-swap") || atom.equals("recipe-scale") ? 20
+                : atom.equals("build-table") ? 80 : 50;
+            case "M.DIV.CONCEPT" -> atom.equals("how-many-groups") ? 54 : 50;
             case "M.MEAS.COMPARE", "M.MEAS.NONSTD", "M.MEAS.CAPNONSTD" -> 20;
             case "M.TIME.HOUR" -> 12;
             case "M.TIME.DURATION" -> 31;
             case "M.TIME.CALENDAR" -> 62;
-            case "M.ALG.GROW" -> atom.equals("add-same") ? 30 : atom.equals("block-pattern") ? 20 : 100;
-            case "M.ALG.REPEAT", "M.GEO.SHAPES3D", "M.GEO.SHAPES2D" -> 12;
+            case "M.ALG.GROW" -> atom.equals("add-same") ? 50 : atom.equals("block-pattern") ? 20 : 100;
+            case "M.ALG.REPEAT" -> atom.equals("growing-shape-pattern") ? 20 : 0;
+            case "M.GEO.SHAPES3D", "M.GEO.SHAPES2D" -> 12;
             case "M.GEO.LINES", "M.GEO.DIRECTIONS" -> 0;
             case "M.DATA.SORT" -> 15;
             case "M.DATA.PICTO" -> 30;
@@ -615,7 +639,7 @@ class ChapterGeneratorSelfTest {
                     .filter(date -> (first + date - 1) % 7 == asked).count());
             }
             case "M.TIME.DURATION" -> {
-                if ((m = Pattern.compile("^(.+) Does it take a few minutes, hours, days or months\\?$").matcher(s))
+                if ((m = Pattern.compile("^(.+) Does it take a few hours, days or months\\?$").matcher(s))
                     .matches()) {
                     assertThat(TAKES).as(s).containsKey(m.group(1));
                     yield TAKES.get(m.group(1));
@@ -770,7 +794,32 @@ class ChapterGeneratorSelfTest {
                 yield str(Integer.parseInt(parts[hidden - 1]) + growStep(s));
             }
             case "M.ALG.REPEAT" -> {
+                if (atom.equals("growing-shape-pattern")) {
+                    List<Integer> rows = shapeRows(item);
+                    int step = rows.get(1) - rows.get(0);
+                    assertThat(step).as("the rows grow: " + s).isPositive();
+                    assertThat(rows.get(2) - rows.get(1)).as("by the same each time: " + s).isEqualTo(step);
+                    yield str(rows.get(2) + step);
+                }
                 List<String> seq = patternTokens(item);
+                if (atom.equals("letter-sequence")) {
+                    int at = seq.indexOf("?");
+                    int start = (at == 0 ? seq.get(1).charAt(0) - 1 : seq.get(0).charAt(0));
+                    for (int i = 0; i < seq.size(); i++) {
+                        if (i != at) {
+                            assertThat(seq.get(i)).as("one letter on: " + s)
+                                .isEqualTo("" + (char) (start + i) + (char) (start + i + 1));
+                        }
+                    }
+                    yield "" + (char) (start + at) + (char) (start + at + 1);
+                }
+                if (atom.equals("turning-pattern")) {
+                    List<String> ways = List.of("up", "right", "down", "left");
+                    int turn = Math.floorMod(ways.indexOf(seq.get(1)) - ways.indexOf(seq.get(0)), 4);
+                    assertThat(turn).as("a quarter turn: " + s).isIn(1, 3);
+                    assertThat(Math.floorMod(ways.indexOf(seq.get(2)) - ways.indexOf(seq.get(1)), 4)).as(s)
+                        .isEqualTo(turn);
+                }
                 int p = period(seq);
                 int hidden = seq.indexOf("?");
                 for (int i = hidden % p; i < seq.size(); i += p) {
@@ -1032,8 +1081,8 @@ class ChapterGeneratorSelfTest {
     private static List<String> patternTokens(GeneratedItem item) {
         String list;
         if (item.diagram() != null) {
-            Matcher m = Pattern.compile("^Shapes (?:from left to right|in two rows, from left to right and top to "
-                + "bottom): (.+)\\.$").matcher(item.diagram().alt());
+            Matcher m = Pattern.compile("^(?:Shapes|Which way each triangle points,) (?:in two rows, )?from left to right"
+                + "(?: and top to bottom)?: (.+)\\.$").matcher(item.diagram().alt());
             assertThat(m.matches()).as(item.diagram().alt()).isTrue();
             list = m.group(1);
         } else {
@@ -1043,9 +1092,15 @@ class ChapterGeneratorSelfTest {
             .toList();
     }
 
-    /** The shortest repeating unit (1–3) that fits every shown item; fails if none does. */
+    /** The number of shapes in each row of a growing pattern's picture. */
+    private static List<Integer> shapeRows(GeneratedItem item) {
+        assertThat(item.diagram().alt()).startsWith("Rows of ");
+        return ints(item.diagram().alt());
+    }
+
+    /** The shortest repeating unit (1–4) that fits every shown item; fails if none does. */
     private static int period(List<String> seq) {
-        for (int p = 1; p <= 3; p++) {
+        for (int p = 1; p <= 4; p++) {
             boolean fits = true;
             for (int i = p; i < seq.size() && fits; i++) {
                 String a = seq.get(i);
@@ -1056,7 +1111,7 @@ class ChapterGeneratorSelfTest {
                 return p;
             }
         }
-        throw new AssertionError("no repeating unit of up to 3 in " + seq);
+        throw new AssertionError("no repeating unit of up to 4 in " + seq);
     }
 
     /** Pictograph rows from the alt text: label to number of circles. */
@@ -1264,6 +1319,30 @@ class ChapterGeneratorSelfTest {
             assertThat(new DirectionsGenerator().generate(new GenRequest(seed, DirectionsGenerator.SKILL, 1,
                 Map.of("atom", "compass-directions"))).diagram().alt()).startsWith("A plan of a room seen from above");
         }
+    }
+
+    /** The corrected C04 and C08 cards: each new kind and each wider limit is really served. */
+    @Test
+    void correctedCardLimitsAreUsed() {
+        Set<String> kinds = new HashSet<>();
+        int longest = 0;
+        boolean table = false;
+        boolean of54 = false;
+        for (long seed = 0; seed < 2000; seed++) {
+            kinds.add(new PatternGenerator().generate(new GenRequest(seed, PatternGenerator.REPEAT, 3)).atom());
+            List<Integer> same = ints(new PatternGenerator().generate(new GenRequest(seed, PatternGenerator.GROW, 3,
+                Map.of("atom", "add-same"))).stem());
+            longest = Math.max(longest, same.stream().max(Integer::compare).orElseThrow());
+            table |= ((NumberAnswer) new MulDivConceptGenerator().generate(new GenRequest(seed,
+                MulDivConceptGenerator.MUL, 4, Map.of("atom", "build-table"))).body()).answer() == 80;
+            of54 |= new MulDivConceptGenerator().generate(new GenRequest(seed, MulDivConceptGenerator.DIV, 4,
+                Map.of("atom", "how-many-groups"))).stem().startsWith("54 ");
+        }
+        assertThat(kinds).containsExactlyInAnyOrder("shape-pattern", "letter-pattern", "growing-shape-pattern",
+            "letter-sequence", "turning-pattern");
+        assertThat(longest).as("number patterns past the old limit of 30").isGreaterThan(30);
+        assertThat(table).as("10 × 8 = 80").isTrue();
+        assertThat(of54).as("54 in groups of 6").isTrue();
     }
 
     @Test

@@ -41,7 +41,7 @@ final class TimeGenerator extends ChapterGenerator {
     static final List<String> DAYS = List.of("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
         "Saturday");
 
-    /** Things that take a few minutes, hours, days or months (C09 O4), in that order of units. */
+    /** Things that take a few hours, days or months (C09 O4; minutes are out of the chapter), in that order. */
     static final Map<String, List<String>> UNITS = units();
 
     private static final List<String> CLOCK_TIMES = List.of("The school bell rings", "Lunch is ready",
@@ -66,7 +66,7 @@ final class TimeGenerator extends ChapterGenerator {
             Map.entry("date-to-day", "finding the day for a date"),
             Map.entry("count-weekdays", "counting one weekday in a month"),
             Map.entry("two-months", "adding the days of two months"),
-            Map.entry("choose-unit", "choosing minutes, hours, days or months"),
+            Map.entry("choose-unit", "choosing hours, days or months"),
             Map.entry("hours-between", "hours between two times"), Map.entry("end-time", "finding the end time"),
             Map.entry("days-later", "the date some days later"),
             Map.entry("days-between", "days between two dates"),
@@ -75,14 +75,14 @@ final class TimeGenerator extends ChapterGenerator {
 
     private static Map<String, List<String>> units() {
         Map<String, List<String>> map = new LinkedHashMap<>();
-        map.put("minutes", List.of("You brush your teeth.", "You wash your hands.", "You tie your shoelaces.",
-            "You drink a glass of milk."));
         map.put("hours", List.of("You sleep at night.", "You spend the day at school.",
-            "You watch a film at the cinema.", "You go on a long bus ride to another town."));
+            "You watch a film at the cinema.", "You go on a long bus ride to another town.",
+            "The family cooks a big festival meal."));
         map.put("days", List.of("A seed sprouts into a small plant.", "A green banana turns yellow.",
             "A small cut on your knee heals.", "You visit your grandparents for a short holiday."));
         map.put("months", List.of("A puppy grows into a big dog.", "A kitten grows into a cat.",
-            "A baby grows its first teeth.", "A banana plant grows its first bunch of bananas."));
+            "A baby grows its first teeth.", "A banana plant grows its first bunch of bananas.",
+            "Winter slowly changes into summer."));
         return Map.copyOf(map);
     }
 
@@ -268,16 +268,16 @@ final class TimeGenerator extends ChapterGenerator {
     // Durations
 
     private static Question chooseUnit(SplittableRandom rng) {
-        List<String> units = List.of("minutes", "hours", "days", "months");
+        List<String> units = List.of("hours", "days", "months");
         String unit = pick(rng, units);
         String sentence = pick(rng, UNITS.get(unit));
         Map<String, String> wrong = new LinkedHashMap<>();
         for (String u : units) {
             wrong.put(u, ErrorTags.WRONG_TIME_UNIT);
         }
-        return Question.choice("choose-unit", sentence + " Does it take a few minutes, hours, days or months?", unit,
+        return Question.choice("choose-unit", sentence + " Does it take a few hours, days or months?", unit,
             wrong,
-            "Think about how long it really takes: is it quick, or does it take a long time?",
+            "Think about how long it really takes: would it be done by tomorrow, or much later?",
             "It takes a few " + unit + ".").offeringAll();
     }
 
