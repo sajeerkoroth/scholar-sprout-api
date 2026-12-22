@@ -51,7 +51,8 @@ class DiagramControllerTest {
             .andExpect(jsonPath("$.length()").value(DiagramController.SAMPLES.size()))
             .andExpect(jsonPath("$[*].kind", Matchers.hasItems("FRACTION_STRIP", "SHADED_SHAPE", "NUMBER_LINE",
                 "BLOCK_STACK", "BALANCE", "CLOCK", "FLAT_SHAPE", "SHAPE_ROW", "LINES", "PICTOGRAPH", "PLAN", "RULER", "SQUARE_GRID", "FRACTION_WALL",
-                "BAR_GRAPH")))
+                "BAR_GRAPH", "TURN", "CLOCK_TURN", "ANGLE", "GLYPHS", "DESIGN", "STREET_MAP", "KEY_MAP", "METRO_MAP",
+                "NUMBERED_GRID")))
             .andExpect(jsonPath("$[0].diagram.svg", Matchers.startsWith("<svg ")))
             .andExpect(jsonPath("$[0].diagram.alt").value("A strip cut into 4 equal parts, with 1 part shaded."));
     }

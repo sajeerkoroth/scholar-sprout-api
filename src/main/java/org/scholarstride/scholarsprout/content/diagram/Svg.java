@@ -78,8 +78,12 @@ final class Svg {
     }
 
     Svg line(double x1, double y1, double x2, double y2, double strokeWidth) {
+        return line(x1, y1, x2, y2, strokeWidth, Fill.INK);
+    }
+
+    Svg line(double x1, double y1, double x2, double y2, double strokeWidth, Fill colour) {
         body.append("<line x1=\"").append(num(x1)).append("\" y1=\"").append(num(y1)).append("\" x2=\"")
-            .append(num(x2)).append("\" y2=\"").append(num(y2)).append("\" stroke=\"").append(Fill.INK.css)
+            .append(num(x2)).append("\" y2=\"").append(num(y2)).append("\" stroke=\"").append(colour.css)
             .append("\" stroke-width=\"").append(num(strokeWidth)).append("\" stroke-linecap=\"round\"/>");
         return this;
     }

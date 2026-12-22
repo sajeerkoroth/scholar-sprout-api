@@ -858,7 +858,7 @@ public final class Diagrams {
         }
     }
 
-    private static void checkLabel(String label) {
+    static void checkLabel(String label) {
         if (label == null || label.isBlank() || label.length() > MAX_LABEL) {
             throw new IllegalArgumentException("a label has 1–" + MAX_LABEL + " characters");
         }
@@ -880,7 +880,7 @@ public final class Diagrams {
         return shaded == 0 ? "no parts shaded" : shaded == 1 ? "1 part shaded" : shaded + " parts shaded";
     }
 
-    private static String count(int n, String noun) {
+    static String count(int n, String noun) {
         return n + " " + noun + (n == 1 ? "" : "s");
     }
 
@@ -917,7 +917,7 @@ public final class Diagrams {
         return join(steps.stream().map(s -> place(s, from, stepsPerUnit)).toList());
     }
 
-    private static String join(List<String> parts) {
+    static String join(List<String> parts) {
         if (parts.size() == 1) {
             return parts.get(0);
         }
