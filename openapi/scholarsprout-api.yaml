@@ -748,7 +748,7 @@ paths:
   /sessions:
     post:
       operationId: startSession
-      summary: Start a practice session on one skill, or the Daily Mix (STUDENT only)
+      summary: Start a practice session on one skill, the Daily Mix or the day's exam quest (STUDENT only)
       description: |
         kind SKILL (the default): one skill the child may see (grade at or below theirs) that has a generator or
         static items in the active content pack. The session is open-ended. The response carries the first item.
@@ -769,6 +769,18 @@ paths:
         the skills have fewer items than that. The Mix is complete when that many items are answered (right or
         wrong): the answer that completes it also writes the 30-point Daily Mix bonus, once per Asia/Qatar day
         per child and within the daily cap. Finishing earlier ends it with no bonus.
+        While exam mode is on (docs#64) the Daily Mix is paused: starting one is a 409. After an exam, the child's
+        carry-over skills open the Mix and take up to half of it, least recently practised first.
+
+        kind EXAM (docs#64): no skillCode. The day's exam quest, only while exam mode is on, one per Asia/Qatar day.
+        Starting again the same day resumes it (201, the same id) until all its items are answered. It serves only
+        skills of the chapters chosen for exams still to come. Its length is about 20 minutes for Grades 0–3 and 30
+        minutes for Grade 4 and up, turned into itemCount from the child's median answer times. Subjects share it by
+        work left ÷ days left. questPhase says what it is: LEARNING; REVISION in about the last 30% of the days, on
+        the skills with the lowest expected recall on the exam date; EXAM_EVE, a round of the weakest facts; WARM_UP
+        on an exam day, a few items of the strongest skills. On an exam eve or exam day only that exam is served.
+        Answers earn their normal points. There is no bonus for a day's quest; completing quests on 80% of the days
+        from when the subject was put in the season to its exam eve earns 50 points once per exam, within the daily cap.
         Adaptive difficulty (docs#14): each item is served at the child's working level for the skill (1–5,
         level 1 for a new skill), which carries over from session to session. Two correct answers in a row
         move the level up one; one wrong answer holds it; two wrong answers in a row move it down one and the
@@ -789,7 +801,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/PracticeSession"
         "400":
-          description: Missing skill code (kind SKILL), or a skill code sent with kind DAILY_MIX
+          description: Missing skill code (kind SKILL), or a skill code sent with kind DAILY_MIX or EXAM
         "401":
           description: Missing, expired or wrong-audience token
         "403":
@@ -797,7 +809,11 @@ paths:
         "404":
           description: |
             No child profile, or the skill is unknown, retired, above the child's grade or has no playable items
-            (kind SKILL), or the child has no playable skill at all (kind DAILY_MIX)
+            (kind SKILL), or the child has no playable skill at all (kind DAILY_MIX), or the exam's chapters have
+            none (kind EXAM)
+        "409":
+          description: |
+            kind DAILY_MIX while exam mode is on; kind EXAM while it is off, or when today's quest is already done
   /sessions/{sessionId}/next:
     get:
       operationId: getNextItem
@@ -818,8 +834,8 @@ paths:
                 $ref: "#/components/schemas/ServedItem"
         "204":
           description: |
-            No more items for this session: a skill with static items only has run out, or a Daily Mix has all
-            its items answered
+            No more items for this session: a skill with static items only has run out, or a Daily Mix or exam
+            quest has all its items answered
         "401":
           description: Missing, expired or wrong-audience token
         "403":
@@ -827,7 +843,9 @@ paths:
         "404":
           description: No such session for this child
         "409":
-          description: The session is finished
+          description: |
+            The session is finished; or a Daily Mix while exam mode is on (paused: it goes on once exam mode is off);
+            or an exam quest when exam mode is off or its day is over
   /sessions/{sessionId}/attempts:
     post:
       operationId: submitAttempt
@@ -900,6 +918,7 @@ paths:
       description: |
         A PLACEMENT session cannot be finished while its placement is still IN_PROGRESS (docs#55): stopping is a
         pause, the session stays ACTIVE and POST /placement resumes it. Once the placement is DONE it can be finished.
+        An exam quest finished before all its items are answered can be resumed the same day with startSession.
       tags: [practice]
       parameters:
         - $ref: "#/components/parameters/SessionId"
@@ -1131,6 +1150,12 @@ components:
           description: The official chapter PDF on ncert.nic.in
         progress:
           $ref: "#/components/schemas/ExamProgress"
+        readyAt:
+          type: string
+          format: date-time
+          description: |
+            When the child earned the "Chapter ready" badge: every skill the app has questions for was mastered.
+            Absent before; never taken back, even if progress falls later (docs#64).
         skillsMastered:
           type: integer
           description: Skills now MASTERED or DUE, out of skillsInApp
@@ -1416,15 +1441,20 @@ components:
           $ref: "#/components/schemas/SessionKind"
         skillCode:
           type: string
-          description: Required for kind SKILL; not allowed for DAILY_MIX
+          description: Required for kind SKILL; not allowed for DAILY_MIX and EXAM
           example: M.MUL.FACTS.6-9
     SessionKind:
       type: string
-      enum: [SKILL, DAILY_MIX, PLACEMENT]
+      enum: [SKILL, DAILY_MIX, PLACEMENT, EXAM]
       default: SKILL
       description: |
         SKILL is one skill, open-ended; DAILY_MIX mixes skills and ends after itemCount answers (docs#16).
         PLACEMENT (docs#36) is started only with startPlacement; POST /sessions refuses it with 400.
+        EXAM is the day's exam quest while exam mode is on; it ends after itemCount answers (docs#64).
+    QuestPhase:
+      type: string
+      enum: [LEARNING, REVISION, EXAM_EVE, WARM_UP]
+      description: What an exam quest is for, set by the nearest exam when the quest was planned (docs#64)
     PowerUp:
       type: object
       required: [id, status, message, progress]
@@ -1502,15 +1532,17 @@ components:
           $ref: "#/components/schemas/SessionKind"
         skillCode:
           type: string
-          description: The skill (kind SKILL); absent on a Daily Mix, whose items each carry their skillCode
+          description: The skill (kind SKILL); absent on a Daily Mix or exam quest, whose items each carry their skillCode
         skills:
           type: array
           items:
             type: string
-          description: Daily Mix only, the skill codes that take turns, in serving order; the first changes each Asia/Qatar day so every skill gets turns (review and refresher items may come from others)
+          description: Daily Mix and exam quest only. For a quest, its skills. For a Mix, the skill codes that take turns, in serving order; the first changes each Asia/Qatar day so every skill gets turns (review and refresher items may come from others)
         itemCount:
           type: integer
-          description: Daily Mix only, the answers that complete it
+          description: Daily Mix and exam quest only, the answers that complete it
+        questPhase:
+          $ref: "#/components/schemas/QuestPhase"
         status:
           type: string
           enum: [ACTIVE, FINISHED]
@@ -1649,19 +1681,20 @@ components:
           $ref: "#/components/schemas/SessionKind"
         skillCode:
           type: string
-          description: The skill (kind SKILL); absent on a Daily Mix
+          description: The skill (kind SKILL); absent on a Daily Mix or exam quest
         itemCount:
           type: integer
-          description: Daily Mix only, the answers that complete it
+          description: Daily Mix and exam quest only, the answers that complete it
         complete:
           type: boolean
-          description: Daily Mix only, true when itemCount answers were given
+          description: Daily Mix and exam quest only, true when itemCount answers were given
         bonusPoints:
           type: integer
           minimum: 0
           description: |
             The Daily Mix bonus this session earned (30, cut by the daily cap); 0 for SKILL sessions, an
-            incomplete Mix, or a Mix completed after the day's bonus was already earned
+            incomplete Mix, or a Mix completed after the day's bonus was already earned. For an exam quest, the
+            on-schedule bonus its completion earned (50 for each exam, cut by the daily cap; docs#64)
         status:
           type: string
           enum: [ACTIVE, FINISHED]

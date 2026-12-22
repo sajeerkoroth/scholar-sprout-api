@@ -42,11 +42,12 @@ class PracticeController {
         if (body.kind() == Kind.PLACEMENT) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Start a placement with POST /placement");
         }
-        if (body.kind() == Kind.DAILY_MIX) {
+        if (body.kind() == Kind.DAILY_MIX || body.kind() == Kind.EXAM) {
             if (body.skillCode() != null) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A Daily Mix takes no skillCode");
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only a skill session takes a skillCode");
             }
-            started = practice.startMix(jwt.getSubject());
+            started = body.kind() == Kind.EXAM ? practice.startQuest(jwt.getSubject())
+                : practice.startMix(jwt.getSubject());
         } else {
             if (!hasSkill) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "skillCode is required");

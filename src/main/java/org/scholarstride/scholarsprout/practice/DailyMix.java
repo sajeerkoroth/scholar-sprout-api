@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 
+import org.scholarstride.scholarsprout.exam.ExamSeasons;
 import org.scholarstride.scholarsprout.mastery.Forgetting;
 import org.scholarstride.scholarsprout.mastery.Mastery;
 import org.scholarstride.scholarsprout.points.Points;
@@ -35,6 +36,8 @@ import org.springframework.web.server.ResponseStatusException;
  *       Relearning) skill gets a refresher block first, {@value #REFRESHER_ITEMS} items in a row, the first with
  *       its hint shown (until worked examples exist); then Due skills fill the rest of the share, foundations first
  *       (most dependent skills, then code), spread through the Mix.</li>
+ *   <li>Carry-over (docs#64): skills not mastered by their exam open the Mix, up to {@value #CARRY_OVER_ITEMS} items
+ *       each and half the Mix in all, least recently practised first, before the reviews above.</li>
  *   <li>Power-ups (docs#37): while one is open, up to {@value PowerUps#MIX_SHARE_PERCENT}% of the items (rounded
  *       down) are Power-up slots, spread over the turn-taking slots.</li>
  *   <li>A skill session gets one hidden check: slot {@value #HIDDEN_CHECK_SLOT} serves the child's most
@@ -53,6 +56,7 @@ class DailyMix {
     static final int REVIEW_SHARE_PERCENT = 30;
     static final int REFRESHER_ITEMS = 3;
     static final int HIDDEN_CHECK_SLOT = 3;
+    static final int CARRY_OVER_ITEMS = 3;
     /** A Power-up slot names no skill: the open Power-up decides when the item is served. */
     static final String POWER_UP_SKILL = "*";
 
@@ -64,8 +68,10 @@ class DailyMix {
     private final PracticeItems items;
     private final Mastery mastery;
     private final PowerUps powerUps;
+    private final ExamSeasons exams;
 
-    DailyMix(JdbcClient jdbc, PracticeItems items, Mastery mastery, PowerUps powerUps) {
+    DailyMix(JdbcClient jdbc, PracticeItems items, Mastery mastery, PowerUps powerUps, ExamSeasons exams) {
+        this.exams = exams;
         this.jdbc = jdbc;
         this.items = items;
         this.mastery = mastery;
@@ -85,25 +91,33 @@ class DailyMix {
             && states.get(c) != Forgetting.State.MASTERED).toList();
         List<String> skills = rotatedForDay(!focus.isEmpty() ? focus : open.isEmpty() ? inGrade : open,
             LocalDate.ofInstant(mastery.now(), Points.ZONE));
-        List<String> rusty = foundationsFirst(inGrade.stream().filter(c -> states.get(c) == Forgetting.State.RUSTY
-            || states.get(c) == Forgetting.State.RELEARNING).toList());
-        List<String> due = foundationsFirst(inGrade.stream().filter(c -> states.get(c) == Forgetting.State.DUE)
+        List<String> carried = items.playableAmong(exams.carryOverSkills(childSub));
+        List<String> rusty = foundationsFirst(inGrade.stream().filter(c -> !carried.contains(c))
+            .filter(c -> states.get(c) == Forgetting.State.RUSTY || states.get(c) == Forgetting.State.RELEARNING)
             .toList());
+        List<String> due = foundationsFirst(inGrade.stream().filter(c -> !carried.contains(c))
+            .filter(c -> states.get(c) == Forgetting.State.DUE).toList());
 
         int itemCount = itemCount(grade, skills);
         List<String> plan = new ArrayList<>(Collections.nCopies(itemCount, SlotPlan.TURN));
         int reviews = rusty.isEmpty() && due.isEmpty() ? 0
             : Math.max(1, Math.round(itemCount * REVIEW_SHARE_PERCENT / 100f));
-        int pos = 0;
+        int lead = Math.min(itemCount / 2, carried.size() * CARRY_OVER_ITEMS);
+        for (int i = 0; i < lead; i++) {
+            String skill = carried.get(i % carried.size());
+            plan.set(i, SlotPlan.forState(states.getOrDefault(skill, Forgetting.State.NEW), skill, null,
+                i / carried.size()).encode());
+        }
+        int pos = lead;
         for (String skill : rusty) {
-            if (pos + REFRESHER_ITEMS > Math.max(reviews, REFRESHER_ITEMS) || pos + REFRESHER_ITEMS > itemCount) {
+            if (pos - lead + REFRESHER_ITEMS > Math.max(reviews, REFRESHER_ITEMS) || pos + REFRESHER_ITEMS > itemCount) {
                 break;
             }
             for (int i = 0; i < REFRESHER_ITEMS; i++) {
                 plan.set(pos++, new SlotPlan.Planned(SlotPlan.Role.REFRESHER, skill, i == 0).encode());
             }
         }
-        int left = reviews - pos;
+        int left = reviews - (pos - lead);
         if (left > 0 && !due.isEmpty()) {
             int room = itemCount - pos;
             for (int k = 0; k < left && k < room; k++) {
