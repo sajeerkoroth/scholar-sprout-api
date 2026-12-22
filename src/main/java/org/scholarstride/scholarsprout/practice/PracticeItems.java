@@ -30,7 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
  * Static items are served only for types the grader handles; the active packs hold MCQ only.
  */
 @Component
-class PracticeItems {
+public class PracticeItems {
 
     private static final String ACTIVE_STATIC = """
         SELECT i.id, i.version, i.difficulty
@@ -71,7 +71,7 @@ class PracticeItems {
     }
 
     /** The playable skills among {@code skills}, in the same order; one query for all of them. */
-    List<String> playableAmong(List<String> skills) {
+    public List<String> playableAmong(List<String> skills) {
         Set<String> withStatic = Set.copyOf(jdbc.sql(ACTIVE_STATIC_SKILLS).query(String.class).list());
         return skills.stream().filter(s -> withStatic.contains(s) || generators.forSkill(s).isPresent()).toList();
     }

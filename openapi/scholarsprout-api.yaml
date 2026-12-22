@@ -202,6 +202,253 @@ paths:
           description: Caller is not a PARENT
         "404":
           description: No such child for this parent
+  /me/exam-seasons:
+    get:
+      operationId: getMyExamSeasons
+      summary: The signed-in child's exam seasons with chapter progress (STUDENT only)
+      description: |
+        docs#63. The active season and finished ones not yet archived, newest first. Progress is for tracking only and
+        never blocks anything.
+      tags: [exam]
+      responses:
+        "200":
+          description: The child's exam mode and seasons
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExamOverview"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile for this student yet
+  /me/carry-over:
+    get:
+      operationId: getMyCarryOver
+      summary: Exam skills the signed-in child has still to master (STUDENT only)
+      description: See getChildCarryOver.
+      tags: [exam]
+      responses:
+        "200":
+          description: The open carry-over skills, by skill code (empty when none)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CarryOver"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile for this student yet
+  /children/{childId}/exam-seasons:
+    get:
+      operationId: getChildExamSeasons
+      summary: One child's exam seasons with chapter progress (PARENT only, own children only)
+      description: docs#63. Every season, archived ones included, newest first.
+      tags: [exam]
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The child's exam mode and seasons
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExamOverview"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a PARENT
+        "404":
+          description: No such child for this parent
+    post:
+      operationId: createExamSeason
+      summary: Set up an exam season (PARENT only, own children only)
+      description: |
+        A child has one active season at a time. Creating one turns exam mode on, and archives a finished season.
+        Each subject appears once, its exam date is between today (Asia/Qatar) and two years ahead, and its
+        chapters are current chapters of that subject and of the child's grade (listChapters), each named once.
+      tags: [exam]
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExamSeasonInput"
+      responses:
+        "201":
+          description: The new season
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExamSeason"
+        "400":
+          description: The input breaks a rule above
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a PARENT
+        "404":
+          description: No such child for this parent
+        "409":
+          description: The child already has an active season
+  /children/{childId}/exam-seasons/{seasonId}:
+    put:
+      operationId: updateExamSeason
+      summary: Replace a season's name, subjects, dates and chapters (PARENT only, own children only)
+      description: |
+        The rules of createExamSeason apply. A chapter already in the season may stay after it is retired. A subject
+        whose exam date has passed must be sent unchanged.
+      tags: [exam]
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: seasonId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExamSeasonInput"
+      responses:
+        "200":
+          description: The updated season
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExamSeason"
+        "400":
+          description: The input breaks a rule above
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a PARENT
+        "404":
+          description: No such child or season for this parent
+        "409":
+          description: The season is archived, or a subject whose exam has passed was changed
+  /children/{childId}/exam-seasons/{seasonId}/archive:
+    post:
+      operationId: archiveExamSeason
+      summary: Archive a season (PARENT only, own children only)
+      description: |
+        Exam mode ends with it. Subjects whose exam date has passed still fill the carry-over list; the others do
+        not. Archiving an archived season changes nothing.
+      tags: [exam]
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: seasonId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The archived season
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExamSeason"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a PARENT
+        "404":
+          description: No such child or season for this parent
+  /children/{childId}/exam-mode:
+    put:
+      operationId: setExamMode
+      summary: Turn a child's exam mode on or off (PARENT only, own children only)
+      tags: [exam]
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExamMode"
+      responses:
+        "200":
+          description: Exam mode as it is now
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExamMode"
+        "400":
+          description: The input breaks a rule above
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a PARENT
+        "404":
+          description: No such child for this parent
+        "409":
+          description: Exam mode cannot be turned on without an active season
+  /children/{childId}/carry-over:
+    get:
+      operationId: getChildCarryOver
+      summary: Exam skills one child has still to master (PARENT only, own children only)
+      description: |
+        docs#63. Once a subject's exam date has passed (Asia/Qatar), each skill of its chosen chapters that is NEW,
+        LEARNING, RUSTY or RELEARNING goes on this list. MASTERED and DUE skills do not, nor do skills the app has no
+        questions for. The list is filled on the first request after the exam day, from mastery at that moment.
+        A skill leaves the list when it is mastered.
+      tags: [exam]
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The open carry-over skills, by skill code (empty when none)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CarryOver"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a PARENT
+        "404":
+          description: No such child for this parent
   /admin/children/{childSub}:
     put:
       operationId: linkChild
@@ -781,6 +1028,166 @@ components:
           example: O1
         text:
           type: string
+    ExamSubjectName:
+      type: string
+      enum: [MATHS, ENGLISH, SCIENCE]
+    ExamSeasonInput:
+      type: object
+      required: [name, subjects]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+          example: Half-yearly
+        subjects:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/ExamSubjectInput"
+    ExamSubjectInput:
+      type: object
+      required: [subject, examDate, chapterCodes]
+      properties:
+        subject:
+          $ref: "#/components/schemas/ExamSubjectName"
+        examDate:
+          type: string
+          format: date
+        chapterCodes:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            example: NCERT.MM5.C02
+    ExamMode:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+    ExamOverview:
+      type: object
+      required: [examMode, seasons]
+      properties:
+        examMode:
+          type: boolean
+          description: |
+            On while the child has an active season and the parent has not turned it off. Ends by itself the day after
+            the last exam (Asia/Qatar).
+        seasons:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExamSeason"
+    ExamSeason:
+      type: object
+      required: [id, name, status, subjects]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+          enum: [ACTIVE, FINISHED, ARCHIVED]
+          description: "FINISHED: every exam date has passed. ARCHIVED: closed by the parent, or by a newer season."
+        subjects:
+          type: array
+          description: By exam date
+          items:
+            $ref: "#/components/schemas/ExamSubject"
+    ExamSubject:
+      type: object
+      required: [subject, examDate, chapters]
+      properties:
+        subject:
+          $ref: "#/components/schemas/ExamSubjectName"
+        examDate:
+          type: string
+          format: date
+        chapters:
+          type: array
+          description: The chosen chapters, by book then number
+          items:
+            $ref: "#/components/schemas/ChapterProgress"
+    ChapterProgress:
+      type: object
+      required: [code, book, number, title, sourceUrl, skillsMastered, skillsInApp, notInApp, outcomes]
+      properties:
+        code:
+          type: string
+          example: NCERT.MM5.C02
+        book:
+          type: string
+          example: Maths Mela
+        number:
+          type: integer
+        title:
+          type: string
+        sourceUrl:
+          type: string
+          format: uri
+          description: The official chapter PDF on ncert.nic.in
+        progress:
+          $ref: "#/components/schemas/ExamProgress"
+        skillsMastered:
+          type: integer
+          description: Skills now MASTERED or DUE, out of skillsInApp
+        skillsInApp:
+          type: integer
+          description: The chapter's skills the app has questions for
+        notInApp:
+          type: array
+          description: Titles of the chapter's skills the app has no questions for; they count for nothing
+          items:
+            type: string
+        outcomes:
+          type: array
+          items:
+            $ref: "#/components/schemas/OutcomeProgress"
+    OutcomeProgress:
+      type: object
+      required: [id, text]
+      properties:
+        id:
+          type: string
+          example: O1
+        text:
+          type: string
+        progress:
+          $ref: "#/components/schemas/ExamProgress"
+    ExamProgress:
+      type: integer
+      minimum: 0
+      maximum: 100
+      description: |
+        The average over the skills the app has questions for, rounded down; absent when there are none. A NEW skill
+        counts 0, LEARNING its mastery up to 99, RUSTY and RELEARNING its mastery up to 50, MASTERED and DUE 100.
+    CarryOver:
+      type: object
+      required: [skills]
+      properties:
+        skills:
+          type: array
+          items:
+            $ref: "#/components/schemas/CarryOverSkill"
+    CarryOverSkill:
+      type: object
+      required: [skillCode, title, subject, state, mastery]
+      properties:
+        skillCode:
+          type: string
+        title:
+          type: string
+        subject:
+          $ref: "#/components/schemas/ExamSubjectName"
+        state:
+          $ref: "#/components/schemas/MasteryState"
+        mastery:
+          type: integer
+          minimum: 0
+          maximum: 100
     ChildLink:
       type: object
       required: [parentSub, grade]

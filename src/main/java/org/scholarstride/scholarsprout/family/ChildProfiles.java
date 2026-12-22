@@ -9,10 +9,10 @@ import org.springframework.stereotype.Repository;
 
 /** Child profiles in {@code learner.child_profile}: who the child is (by sub), whose child, which grade. */
 @Repository
-class ChildProfiles {
+public class ChildProfiles {
 
     /** A child profile. Holds no names: those stay in Keycloak. */
-    record ChildProfile(UUID id, String childSub, String parentSub, int grade) {
+    public record ChildProfile(UUID id, String childSub, String parentSub, int grade) {
     }
 
     private final JdbcClient jdbc;
@@ -21,12 +21,12 @@ class ChildProfiles {
         this.jdbc = jdbc;
     }
 
-    Optional<ChildProfile> byChildSub(String childSub) {
+    public Optional<ChildProfile> byChildSub(String childSub) {
         return jdbc.sql("SELECT id, child_sub, parent_sub, grade FROM learner.child_profile WHERE child_sub = ?")
             .param(childSub).query(ChildProfile.class).optional();
     }
 
-    Optional<ChildProfile> byIdForParent(UUID id, String parentSub) {
+    public Optional<ChildProfile> byIdForParent(UUID id, String parentSub) {
         return jdbc.sql("SELECT id, child_sub, parent_sub, grade FROM learner.child_profile WHERE id = ? AND parent_sub = ?")
             .params(id, parentSub).query(ChildProfile.class).optional();
     }
