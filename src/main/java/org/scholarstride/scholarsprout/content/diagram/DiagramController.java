@@ -21,7 +21,7 @@ class DiagramController {
 
     enum Kind { FRACTION_STRIP, SHADED_SHAPE, NUMBER_LINE, BLOCK_STACK, BALANCE, CLOCK, FLAT_SHAPE, SHAPE_ROW, LINES,
         PICTOGRAPH, PLAN, RULER, SQUARE_GRID, FRACTION_WALL, BAR_GRAPH, TURN, CLOCK_TURN, ANGLE, GLYPHS, DESIGN, STREET_MAP, KEY_MAP,
-        METRO_MAP, NUMBERED_GRID }
+        METRO_MAP, NUMBERED_GRID, POLYGON, TILING, SHAPE_PIECES, CIRCLE, WEAVE, CUBE_NET, CUBES }
 
     static final List<DiagramSample> SAMPLES = List.of(
         new DiagramSample(Kind.FRACTION_STRIP, Diagrams.fractionStrip(4, 1)),
@@ -102,6 +102,35 @@ class DiagramController {
         // The biggest grid, with signs next to each other and at the edge, to check it still reads at phone width.
         new DiagramSample(Kind.NUMBERED_GRID, MapDiagrams.numberedGrid(12, List.of(new MapDiagrams.Place("peacock", 12, 7),
             new MapDiagrams.Place("monkey", 11, 8), new MapDiagrams.Place("tiger", 3, 3), new MapDiagrams.Place("camel", 4, 2)))),
+        new DiagramSample(Kind.POLYGON, ShapeDiagrams.triangle(5, 5, 8, true, 0)),
+        new DiagramSample(Kind.POLYGON, ShapeDiagrams.triangle(12, 9, 7, false, 45)),
+        new DiagramSample(Kind.POLYGON, ShapeDiagrams.quadrilateral(ShapeDiagrams.Quad.KITE, 0, 0)),
+        new DiagramSample(Kind.POLYGON, ShapeDiagrams.quadrilateral(ShapeDiagrams.Quad.PARALLELOGRAM, 1, 15)),
+        new DiagramSample(Kind.POLYGON, ShapeDiagrams.quadrilateral(ShapeDiagrams.Quad.RECTANGLE, 2, 30)),
+        new DiagramSample(Kind.POLYGON, ShapeDiagrams.quadrilateral(ShapeDiagrams.Quad.RHOMBUS, 0, 0)),
+        new DiagramSample(Kind.POLYGON, ShapeDiagrams.quadrilateral(ShapeDiagrams.Quad.SQUARE, 0, 45)),
+        new DiagramSample(Kind.TILING, ShapeDiagrams.aroundPoint(List.of(5, 5, 5), 0)),
+        new DiagramSample(Kind.TILING, ShapeDiagrams.aroundPoint(List.of(8, 8), 30)),
+        new DiagramSample(Kind.TILING, ShapeDiagrams.aroundPoint(List.of(6, 4, 4), 0)),
+        new DiagramSample(Kind.TILING, ShapeDiagrams.tiling(ShapeDiagrams.Tiling.OCTAGONS_SQUARES, 4, 0)),
+        new DiagramSample(Kind.TILING, ShapeDiagrams.tiling(ShapeDiagrams.Tiling.HEXAGONS_TRIANGLES, 3, 1)),
+        new DiagramSample(Kind.TILING, ShapeDiagrams.tiling(ShapeDiagrams.Tiling.SQUARES_TRIANGLES, 0, 0)),
+        new DiagramSample(Kind.SHAPE_PIECES, ShapeDiagrams.pieces(ShapeDiagrams.Joined.KITE, true, 0)),
+        new DiagramSample(Kind.SHAPE_PIECES, ShapeDiagrams.pieces(ShapeDiagrams.Joined.PENTAGON, false, 0)),
+        new DiagramSample(Kind.SHAPE_PIECES, ShapeDiagrams.pieces(ShapeDiagrams.Joined.SQUARE_FROM_TWO, true, 0)),
+        new DiagramSample(Kind.SHAPE_PIECES, ShapeDiagrams.cutRectangle(4, 2, true)),
+        new DiagramSample(Kind.SHAPE_PIECES, ShapeDiagrams.bigTriangle(3, true)),
+        new DiagramSample(Kind.SHAPE_PIECES, ShapeDiagrams.bigParallelogram(4, 3, false)),
+        new DiagramSample(Kind.SHAPE_PIECES, ShapeDiagrams.tangram(0)),
+        new DiagramSample(Kind.CIRCLE, ShapeDiagrams.circleLines(List.of(ShapeDiagrams.CircleLine.SIDE,
+            ShapeDiagrams.CircleLine.ACROSS, ShapeDiagrams.CircleLine.FROM_CENTRE, ShapeDiagrams.CircleLine.SHORT_SIDE), 15)),
+        new DiagramSample(Kind.CIRCLE, ShapeDiagrams.circlePoints(12, List.of(List.of(1, 7), List.of(3, 9)))),
+        new DiagramSample(Kind.WEAVE, ShapeDiagrams.weave(List.of("1101101101", "1001001001", "11011??101", "1001001001"))),
+        new DiagramSample(Kind.CUBE_NET, SolidDiagrams.nets(List.of("0100/1111/0010", "11111/00100", "10/11/01/01/01",
+            "111/111"))),
+        new DiagramSample(Kind.CUBE_NET, SolidDiagrams.net("PQ00/0RST/000U")),
+        new DiagramSample(Kind.CUBES, SolidDiagrams.cubes(new int[][] {{3, 2, 1}, {2, 2, 0}, {1, 0, 0}})),
+        new DiagramSample(Kind.CUBES, SolidDiagrams.paintedCube()),
         // The longest labels allowed, to check they still fit at phone width.
         new DiagramSample(Kind.BLOCK_STACK, Diagrams.blockStack(List.of(3, 7, 2),
             List.of("Monday", "Saturday", "Tuesday"))),

@@ -42,7 +42,8 @@ public class GeneratorRegistry {
         new WeightCapacityGenerator(), new AreaPerimeterGenerator(), new ElapsedTimeGenerator(),
         new MulDivWordGenerator(), new MultiplyGenerator(), new DivideGenerator(), new FactorsGenerator(),
         new FractionsGenerator(), new GraphGenerator(), new TurnsGenerator(), new SymmetryGenerator(),
-        new MapsGenerator());
+        new MapsGenerator(), new ClassifyShapesGenerator(), new TilingGenerator(), new ComposeGenerator(),
+        new CircleGenerator(), new CubeNetsGenerator());
     private static final Map<String, ItemGenerator> BY_SKILL = bySkill(CHAPTER_GENERATORS);
 
     GeneratorRegistry(JdbcClient jdbc, JsonMapper json) {
