@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 
 import org.scholarstride.scholarsprout.content.diagram.Diagrams;
 import org.scholarstride.scholarsprout.content.diagram.Diagrams.FlatShape;
+import org.scholarstride.scholarsprout.content.diagram.ShapeDiagrams;
 
 /**
  * Patterns for Grade 2 (chapters NCERT.JM2.C03 and NCERT.JM2.C04). Scope from the cards: repeating patterns with
@@ -26,8 +27,12 @@ import org.scholarstride.scholarsprout.content.diagram.Diagrams.FlatShape;
  * {@code M.ALG.GROW} also has Grade 5 limits (chapter NCERT.MM5.C04 O5, docs#60): patterns in sums of consecutive
  * numbers, called "numbers that come one after another". Atoms: {@code consecutive-next-sum} (3 + 4 + 5 = 12,
  * 4 + 5 + 6 = 15, what next), {@code consecutive-sum} (3 or 5 numbers, 4 as well at difficulty 5; to 20 at difficulty
- * 1, 50 at 2, 99 at 3, 999 from 4) and {@code consecutive-middle} (the middle number from the total). A request
- * without {@code grade} gets Grade 2's.
+ * 1, 50 at 2, 99 at 3, 999 from 4) and {@code consecutive-middle} (the middle number from the total).
+ *
+ * <p>{@code M.ALG.REPEAT} has Grade 5 limits too (chapter NCERT.MM5.C07 O1, docs#60): weaving designs of two rows that
+ * take turns, each with a rule such as 2 over, 1 under. Atoms: {@code weave-rule}, {@code weave-missing} (two hidden
+ * squares), {@code weave-row} (the rule of a later row) and {@code weave-count}. Difficulty: 1 and 2 reading a rule and
+ * hidden squares; 3 and up all. A request without {@code grade} gets Grade 2's.
  */
 final class PatternGenerator extends ChapterGenerator {
 
@@ -51,33 +56,48 @@ final class PatternGenerator extends ChapterGenerator {
         super("patterns-grade2", Map.of(
             GROW, List.of("add-same", "chart-pattern", "decreasing-pattern", "block-pattern", "consecutive-next-sum",
                 "consecutive-sum", "consecutive-middle"),
-            REPEAT, List.of("shape-pattern", "letter-pattern")), Map.of(
-            "add-same", "patterns that add the same number", "chart-pattern", "patterns on the 100 chart",
-            "decreasing-pattern", "patterns that count back", "block-pattern", "growing block patterns",
-            "shape-pattern", "shape patterns", "letter-pattern", "letter patterns",
-            "consecutive-next-sum", "patterns in sums", "consecutive-sum", "adding numbers in a row the quick way",
-            "consecutive-middle", "finding the middle number from a total"));
+            REPEAT, List.of("shape-pattern", "letter-pattern", "weave-rule", "weave-missing", "weave-row", "weave-count")),
+            LABELS);
     }
+
+    private static final Map<String, String> LABELS = Map.ofEntries(
+        Map.entry("add-same", "patterns that add the same number"),
+        Map.entry("chart-pattern", "patterns on the 100 chart"),
+        Map.entry("decreasing-pattern", "patterns that count back"),
+        Map.entry("block-pattern", "growing block patterns"), Map.entry("shape-pattern", "shape patterns"),
+        Map.entry("letter-pattern", "letter patterns"), Map.entry("consecutive-next-sum", "patterns in sums"),
+        Map.entry("consecutive-sum", "adding numbers in a row the quick way"),
+        Map.entry("consecutive-middle", "finding the middle number from a total"),
+        Map.entry("weave-rule", "weaving rules"), Map.entry("weave-missing", "filling gaps in a weaving design"),
+        Map.entry("weave-row", "weaving rows that take turns"), Map.entry("weave-count", "counting overs and unders"));
 
     private static final List<String> GROW_ATOMS = List.of("add-same", "chart-pattern", "decreasing-pattern",
         "block-pattern");
     private static final List<String> GROW5_ATOMS = List.of("consecutive-next-sum", "consecutive-sum",
         "consecutive-middle");
+    private static final List<String> REPEAT_ATOMS = List.of("shape-pattern", "letter-pattern");
+    private static final List<String> REPEAT5_ATOMS = List.of("weave-rule", "weave-missing", "weave-row", "weave-count");
 
     @Override
     public List<Integer> grades(String skill) {
-        return skill.equals(GROW) ? List.of(2, 5) : List.of();
+        return List.of(2, 5);
     }
 
     @Override
     public List<String> atoms(String skill, int grade) {
-        return !skill.equals(GROW) ? atoms(skill) : grade >= 5 ? GROW5_ATOMS : GROW_ATOMS;
+        if (skill.equals(REPEAT)) {
+            return grade >= 5 ? REPEAT5_ATOMS : REPEAT_ATOMS;
+        }
+        return grade >= 5 ? GROW5_ATOMS : GROW_ATOMS;
     }
 
     @Override
     protected String pickAtom(String skill, int grade, int d, SplittableRandom rng) {
         if (grade < 5) {
             return pickAtom(skill, d, rng);
+        }
+        if (skill.equals(REPEAT)) {
+            return pick(rng, d <= 2 ? REPEAT5_ATOMS.subList(0, 2) : REPEAT5_ATOMS);
         }
         return d <= 2 ? pick(rng, List.of("consecutive-next-sum", "consecutive-sum")) : pick(rng, GROW5_ATOMS);
     }
@@ -90,14 +110,18 @@ final class PatternGenerator extends ChapterGenerator {
         return switch (atom) {
             case "consecutive-next-sum" -> nextSum(d, rng);
             case "consecutive-sum" -> consecutiveSum(d, rng);
-            default -> consecutiveMiddle(d, rng);
+            case "consecutive-middle" -> consecutiveMiddle(d, rng);
+            case "weave-rule" -> weaveRule(rng);
+            case "weave-missing" -> weaveMissing(rng);
+            case "weave-row" -> weaveRow(rng);
+            default -> weaveCount(d, rng);
         };
     }
 
     @Override
     protected String pickAtom(String skill, int d, SplittableRandom rng) {
         if (skill.equals(REPEAT)) {
-            return pick(rng, atoms(REPEAT));
+            return pick(rng, REPEAT_ATOMS);
         }
         return switch (d) {
             case 1 -> pick(rng, List.of("add-same", "block-pattern"));
@@ -363,5 +387,118 @@ final class PatternGenerator extends ChapterGenerator {
         return Question.choice("letter-pattern", stem, answer, wrongFromPattern(used, letters, answer, s -> s),
             "Find the part that repeats, then say the pattern out loud.",
             "The part that repeats is " + unitWords + ", so the missing letter is " + answer + ".");
+    }
+
+    // Weaving (Grade 5)
+
+    /** A row's rule: the strip goes over some, then under some, again and again. */
+    private record Weave(int over, int under) {
+
+        String words() {
+            return over + " over, " + under + " under";
+        }
+
+        String row(int cols) {
+            StringBuilder row = new StringBuilder();
+            for (int c = 0; c < cols; c++) {
+                row.append(c % (over + under) < over ? '1' : '0');
+            }
+            return row.toString();
+        }
+    }
+
+    private static final List<Weave> WEAVES = List.of(new Weave(1, 1), new Weave(2, 1), new Weave(1, 2), new Weave(2, 2),
+        new Weave(3, 1), new Weave(1, 3));
+    private static final List<String> WEAVERS = List.of("{n} weaves a mat from paper strips.", "{n} weaves a basket.",
+        "{n} plans a mat on squared paper.", "{n} weaves a palm-leaf fan.");
+
+    /** Two different rules for the two rows that take turns. */
+    private static List<Weave> twoRules(SplittableRandom rng) {
+        List<Weave> rules = new ArrayList<>(WEAVES);
+        MulFacts69Generator.shuffle(rules, rng);
+        return rules.subList(0, 2);
+    }
+
+    private static String weaver(SplittableRandom rng) {
+        return pick(rng, WEAVERS).replace("{n}", pick(rng, NAMES));
+    }
+
+    private static Map<String, String> wrongRules(Weave right, Weave otherRow) {
+        Map<String, String> wrong = new LinkedHashMap<>();
+        wrong.put(new Weave(right.under(), right.over()).words(), ErrorTags.WEAVE_RULE_REVERSED);
+        wrong.putIfAbsent(otherRow.words(), ErrorTags.WEAVE_ROW_MIXED);
+        for (Weave w : WEAVES) {
+            wrong.putIfAbsent(w.words(), ErrorTags.PATTERN_UNIT_BROKEN);
+        }
+        return wrong;
+    }
+
+    private static Question weaveRule(SplittableRandom rng) {
+        List<Weave> two = twoRules(rng);
+        int cols = between(rng, 9, 11);
+        int row = between(rng, 1, 2);
+        Weave right = two.get(row - 1);
+        return Question.choice("weave-rule", weaver(rng) + " Shaded squares go over and white squares go under. Which rule "
+                + "does row " + row + " repeat?", right.words(), wrongRules(right, two.get(2 - row)),
+            "Start at the left. Count the shaded squares together, then the white ones.",
+            "From the left, row " + row + " goes " + right.words() + ", again and again.")
+            .withDiagram(ShapeDiagrams.weave(List.of(two.get(0).row(cols), two.get(1).row(cols))));
+    }
+
+    private static Question weaveMissing(SplittableRandom rng) {
+        List<Weave> two = twoRules(rng);
+        int cols = between(rng, 9, 11);
+        int row = between(rng, 3, 4);
+        int at = between(rng, 3, cols - 2);
+        List<String> rows = new ArrayList<>();
+        for (int r = 0; r < 4; r++) {
+            rows.add(two.get(r % 2).row(cols));
+        }
+        String full = rows.get(row - 1);
+        String other = rows.get(row - 2);
+        rows.set(row - 1, full.substring(0, at) + "??" + full.substring(at + 2));
+        String answer = squares(full, at);
+        Map<String, String> wrong = new LinkedHashMap<>();
+        for (String o : List.of("over, over", "over, under", "under, over", "under, under")) {
+            wrong.put(o, o.equals(squares(other, at)) ? ErrorTags.WEAVE_ROW_MIXED : ErrorTags.PATTERN_UNIT_BROKEN);
+        }
+        return Question.choice("weave-missing", weaver(rng) + " Rows 1 and 2 take turns all the way down. Shaded squares go "
+                + "over and white squares go under. What goes in the two empty squares, from left to right?", answer, wrong,
+            "Find the row above with the same rule and look at the same places.",
+            "Row " + row + " is the same as row " + (row - 2) + ", so the squares are " + answer + ".")
+            .withDiagram(ShapeDiagrams.weave(rows));
+    }
+
+    private static String squares(String row, int at) {
+        return (row.charAt(at) == '1' ? "over" : "under") + ", " + (row.charAt(at + 1) == '1' ? "over" : "under");
+    }
+
+    private static Question weaveRow(SplittableRandom rng) {
+        List<Weave> two = twoRules(rng);
+        int row = between(rng, 5, 20);
+        Weave right = two.get((row - 1) % 2);
+        return Question.choice("weave-row", weaver(rng) + " Row 1 is " + two.get(0).words() + ". Row 2 is "
+                + two.get(1).words() + ". These two rows take turns. What is the rule for row " + row + "?", right.words(),
+            wrongRules(right, two.get(row % 2)), "Is the row number odd or even? Which of the first two rows is like it?",
+            "Row " + row + " is " + (row % 2 == 1 ? "an odd row, like row 1" : "an even row, like row 2") + ": "
+                + right.words() + ".");
+    }
+
+    private static Question weaveCount(int d, SplittableRandom rng) {
+        Weave w = pick(rng, WEAVES.subList(1, WEAVES.size()));
+        int times = between(rng, 3, d <= 2 ? 5 : 9);
+        boolean over = rng.nextBoolean();
+        int each = over ? w.over() : w.under();
+        int other = over ? w.under() : w.over();
+        int all = times * (w.over() + w.under());
+        int answer = times * each;
+        Mistakes m = new Mistakes(answer, 0, 60).add(times * other, ErrorTags.WEAVE_RULE_REVERSED)
+            .add(all, ErrorTags.COUNTED_ALL).add(times, ErrorTags.PATTERN_UNIT_BROKEN);
+        String word = over ? "over" : "under";
+        return Question.number("weave-count", weaver(rng) + " One strip follows the rule " + w.words() + ", again and again, "
+                + "and crosses " + all + " strips. How many strips does it go " + word + "?", answer, m,
+            "How many strips does the rule use up each time it is repeated?",
+            "The rule uses " + (w.over() + w.under()) + " strips, so it repeats " + times + " times: " + times + " × " + each
+                + " = " + answer + " " + word + ".");
     }
 }
