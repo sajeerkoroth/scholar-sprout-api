@@ -23,6 +23,11 @@ import org.scholarstride.scholarsprout.content.diagram.Diagrams.FlatShape;
  *       of 2 (circle, square); 2 adds units of 3 with one shape twice; 3 adds units of 3 different shapes; from 4
  *       the missing one can be in the middle.</li>
  * </ul>
+ * {@code M.ALG.GROW} also has Grade 5 limits (chapter NCERT.MM5.C04 O5, docs#60): patterns in sums of consecutive
+ * numbers, called "numbers that come one after another". Atoms: {@code consecutive-next-sum} (3 + 4 + 5 = 12,
+ * 4 + 5 + 6 = 15, what next), {@code consecutive-sum} (3 or 5 numbers, 4 as well at difficulty 5; to 20 at difficulty
+ * 1, 50 at 2, 99 at 3, 999 from 4) and {@code consecutive-middle} (the middle number from the total). A request
+ * without {@code grade} gets Grade 2's.
  */
 final class PatternGenerator extends ChapterGenerator {
 
@@ -44,11 +49,49 @@ final class PatternGenerator extends ChapterGenerator {
 
     PatternGenerator() {
         super("patterns-grade2", Map.of(
-            GROW, List.of("add-same", "chart-pattern", "decreasing-pattern", "block-pattern"),
+            GROW, List.of("add-same", "chart-pattern", "decreasing-pattern", "block-pattern", "consecutive-next-sum",
+                "consecutive-sum", "consecutive-middle"),
             REPEAT, List.of("shape-pattern", "letter-pattern")), Map.of(
             "add-same", "patterns that add the same number", "chart-pattern", "patterns on the 100 chart",
             "decreasing-pattern", "patterns that count back", "block-pattern", "growing block patterns",
-            "shape-pattern", "shape patterns", "letter-pattern", "letter patterns"));
+            "shape-pattern", "shape patterns", "letter-pattern", "letter patterns",
+            "consecutive-next-sum", "patterns in sums", "consecutive-sum", "adding numbers in a row the quick way",
+            "consecutive-middle", "finding the middle number from a total"));
+    }
+
+    private static final List<String> GROW_ATOMS = List.of("add-same", "chart-pattern", "decreasing-pattern",
+        "block-pattern");
+    private static final List<String> GROW5_ATOMS = List.of("consecutive-next-sum", "consecutive-sum",
+        "consecutive-middle");
+
+    @Override
+    public List<Integer> grades(String skill) {
+        return skill.equals(GROW) ? List.of(2, 5) : List.of();
+    }
+
+    @Override
+    public List<String> atoms(String skill, int grade) {
+        return !skill.equals(GROW) ? atoms(skill) : grade >= 5 ? GROW5_ATOMS : GROW_ATOMS;
+    }
+
+    @Override
+    protected String pickAtom(String skill, int grade, int d, SplittableRandom rng) {
+        if (grade < 5) {
+            return pickAtom(skill, d, rng);
+        }
+        return d <= 2 ? pick(rng, List.of("consecutive-next-sum", "consecutive-sum")) : pick(rng, GROW5_ATOMS);
+    }
+
+    @Override
+    protected Question question(String skill, int grade, String atom, int d, SplittableRandom rng) {
+        if (grade < 5) {
+            return question(skill, atom, d, rng);
+        }
+        return switch (atom) {
+            case "consecutive-next-sum" -> nextSum(d, rng);
+            case "consecutive-sum" -> consecutiveSum(d, rng);
+            default -> consecutiveMiddle(d, rng);
+        };
     }
 
     @Override
@@ -59,7 +102,7 @@ final class PatternGenerator extends ChapterGenerator {
         return switch (d) {
             case 1 -> pick(rng, List.of("add-same", "block-pattern"));
             case 2 -> pick(rng, List.of("add-same", "block-pattern", "decreasing-pattern"));
-            default -> pick(rng, atoms(GROW));
+            default -> pick(rng, GROW_ATOMS);
         };
     }
 
@@ -152,6 +195,85 @@ final class PatternGenerator extends ChapterGenerator {
             "Each tower has " + count(step, "block", "blocks") + " more than the one before, so the next has "
                 + towers.get(2) + " + " + step + " = " + answer + ".");
         return q.withDiagram(Diagrams.blockStack(towers, null));
+    }
+
+    // Sums of consecutive numbers (Grade 5)
+
+    private static final int MAX5 = 99_999;
+
+    /** The first of {@code count} consecutive numbers, the last at most 20, 50, 99 or 999 by difficulty. */
+    private static int firstOf(int count, int d, SplittableRandom rng) {
+        int[] range = switch (d) {
+            case 1 -> new int[] {2, 20};
+            case 2 -> new int[] {8, 50};
+            case 3 -> new int[] {21, 99};
+            default -> new int[] {101, 999};
+        };
+        return between(rng, range[0], range[1] - count + 1);
+    }
+
+    private static int sum(int first, int count) {
+        return count * first + count * (count - 1) / 2;
+    }
+
+    private static String addition(int first, int count) {
+        List<String> parts = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            parts.add(n(first + i));
+        }
+        return String.join(" + ", parts);
+    }
+
+    private static Question nextSum(int d, SplittableRandom rng) {
+        int count = d <= 2 ? 3 : between(rng, 3, 4);
+        int first = firstOf(count + 2, d, rng);
+        int answer = sum(first + 2, count);
+        Mistakes m = new Mistakes(answer, 0, MAX5).add(answer - count + 1, ErrorTags.WRONG_STEP)
+            .add(answer + count, ErrorTags.WRONG_STEP).add(answer - 2 * count, ErrorTags.WRONG_DIRECTION);
+        return Question.number("consecutive-next-sum", pick(rng, NAMES) + " sees a pattern in these sums: "
+                + addition(first, count) + " = " + n(sum(first, count)) + ", " + addition(first + 1, count) + " = "
+                + n(sum(first + 1, count)) + ". What is the next one? " + addition(first + 2, count) + " = ?", answer, m,
+            "Every number in the sum grows by one each time. What does that do to the total?",
+            "Each of the " + count + " numbers is 1 more, so the total goes up by " + count + ": "
+                + n(sum(first + 1, count)) + " + " + count + " = " + n(answer) + ".");
+    }
+
+    private static Question consecutiveSum(int d, SplittableRandom rng) {
+        int count = d == 1 ? 3 : d == 5 ? between(rng, 3, 5) : pick(rng, List.of(3, 5));
+        int first = firstOf(count, d, rng);
+        int answer = sum(first, count);
+        int last = first + count - 1;
+        Mistakes m = new Mistakes(answer, 0, MAX5).add(count * first, ErrorTags.CONSECUTIVE_END_USED)
+            .add(count * last, ErrorTags.CONSECUTIVE_END_USED);
+        String stem = "Find a quick way to add these numbers. " + addition(first, count) + " = ?";
+        if (count == 4) {
+            int pair = first + last;
+            return Question.number("consecutive-sum", stem, answer, m.add(pair, ErrorTags.OFF_BY_ONE_GROUP),
+                "Pair the first number with the last, and the two in the middle.",
+                n(first) + " + " + n(last) + " = " + n(pair) + ", and the two middle numbers make " + n(pair)
+                    + " too: 2 × " + n(pair) + " = " + n(answer) + ".");
+        }
+        int middle = first + count / 2;
+        m.add((count - 1) * middle, ErrorTags.OFF_BY_ONE_GROUP);
+        return Question.number("consecutive-sum", stem, answer, m,
+            "Look at the middle number. The numbers on its two sides balance each other.",
+            "The numbers balance around the middle one, " + n(middle) + ", so the total is " + count + " × " + n(middle)
+                + " = " + n(answer) + ".");
+    }
+
+    private static Question consecutiveMiddle(int d, SplittableRandom rng) {
+        int count = d <= 3 ? 3 : pick(rng, List.of(3, 5));
+        int first = firstOf(count, Math.min(d, 3), rng);
+        int answer = first + count / 2;
+        int total = sum(first, count);
+        Mistakes m = new Mistakes(answer, 0, MAX5).add(first, ErrorTags.CONSECUTIVE_END_USED)
+            .add(first + count - 1, ErrorTags.CONSECUTIVE_END_USED)
+            .add(total - count, ErrorTags.SUBTRACTED_NOT_SHARED);
+        return Question.number("consecutive-middle", pick(rng, NAMES) + " adds " + (count == 3 ? "three" : "five")
+                + " numbers that come one after another. The total is " + n(total) + ". What is the middle number?",
+            answer, m, "The numbers on the two sides of the middle one balance each other, so the total is the middle "
+                + "number taken a few times.",
+            n(total) + " ÷ " + count + " = " + n(answer) + ". Check: " + addition(first, count) + " = " + n(total) + ".");
     }
 
     // Repeating patterns

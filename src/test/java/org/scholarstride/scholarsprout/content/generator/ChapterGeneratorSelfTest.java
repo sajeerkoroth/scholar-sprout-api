@@ -93,7 +93,7 @@ class ChapterGeneratorSelfTest {
     static Stream<String> skillsHere(ChapterGenerator g) {
         return g.skills().stream().filter(s -> !Grade5NumberSelfTest.OWN_SKILLS.contains(s)
             && !Grade5MeasureTimeSelfTest.SKILLS.contains(s) && !Grade5MulDivSelfTest.SKILLS.contains(s)
-            && !Grade5FractionSelfTest.SKILLS.contains(s));
+            && !Grade5FractionSelfTest.SKILLS.contains(s) && !Grade5DataSelfTest.OWN_SKILLS.contains(s));
     }
 
     static List<String> defaultAtoms(ChapterGenerator g, String skill) {
@@ -1197,6 +1197,7 @@ class ChapterGeneratorSelfTest {
         expected.addAll(Grade5MeasureTimeSelfTest.SKILLS);
         expected.addAll(Grade5MulDivSelfTest.SKILLS);
         expected.addAll(Grade5FractionSelfTest.SKILLS);
+        expected.addAll(Grade5DataSelfTest.SKILLS);
         assertThat(served).isEqualTo(expected);
         for (String skill : MUL_TIME_MEASURE) {
             assertThat(registry.forSkill(skill)).as(skill).isPresent();
