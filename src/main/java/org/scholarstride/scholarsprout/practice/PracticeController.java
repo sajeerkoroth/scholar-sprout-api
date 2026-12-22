@@ -42,7 +42,15 @@ class PracticeController {
         if (body.kind() == Kind.PLACEMENT) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Start a placement with POST /placement");
         }
-        if (body.kind() == Kind.DAILY_MIX || body.kind() == Kind.EXAM) {
+        if (body.missionCode() != null && body.kind() != Kind.MISSION) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only a mission session takes a missionCode");
+        }
+        if (body.kind() == Kind.MISSION) {
+            if (body.missionCode() == null || body.missionCode().isBlank() || body.skillCode() != null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A mission session takes a missionCode only");
+            }
+            started = practice.startMission(jwt.getSubject(), body.missionCode());
+        } else if (body.kind() == Kind.DAILY_MIX || body.kind() == Kind.EXAM) {
             if (body.skillCode() != null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only a skill session takes a skillCode");
             }

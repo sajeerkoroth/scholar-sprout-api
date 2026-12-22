@@ -1,0 +1,305 @@
+package org.scholarstride.scholarsprout.practice;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.scholarstride.scholarsprout.practice.ExamSeasonsTest.season;
+import static org.scholarstride.scholarsprout.practice.ExamSeasonsTest.subject;
+import static org.scholarstride.scholarsprout.practice.PracticeSessionTest.as;
+import static org.scholarstride.scholarsprout.practice.PracticeSessionTest.child;
+import static org.scholarstride.scholarsprout.practice.PracticeSessionTest.rightResponse;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import com.jayway.jsonpath.JsonPath;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.scholarstride.scholarsprout.content.pack.ContentPackImporter;
+import org.scholarstride.scholarsprout.practice.PointsTest.MovableClock;
+import org.scholarstride.scholarsprout.support.PostgresTestcontainer;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+
+import tools.jackson.databind.json.JsonMapper;
+
+/** Chapter missions (docs#106) through the real endpoints. Synthetic child-g5 of parent-1 and synthetic missions. */
+@SpringBootTest
+@ActiveProfiles("test")
+@Import({PostgresTestcontainer.class, PointsTest.TestClock.class})
+class MissionTest {
+
+    static final String KID = "child-g5";
+    static final String COMPARE = "M.FRAC.COMPARE";
+    static final String PERIM = "M.MEAS.PERIM";
+    static final String ONE = "NCERT.TB5.C01";
+    static final String TWO = "NCERT.TB5.C02";
+    static final String GRADE6 = "NCERT.TB6.C01";
+    static final String CHECKS = """
+        [{"skill":"M.FRAC.COMPARE","atom":"same-numerator"},{"skill":"M.FRAC.COMPARE","atom":"benchmark-half"},
+         {"skill":"M.FRAC.COMPARE","atom":"no-such-atom"}]""";
+
+    @DynamicPropertySource
+    static void packFolder(DynamicPropertyRegistry registry) {
+        registry.add("scholarsprout.content.source", () -> "local");
+        registry.add("scholarsprout.content.local-dir", PracticeSessionTest.PACKS::toString);
+        registry.add("scholarsprout.content.media-local-dir", PracticeSessionTest.MEDIA::toString);
+    }
+
+    @Autowired
+    WebApplicationContext context;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @Autowired
+    ContentPackImporter importer;
+
+    @Autowired
+    PracticeItems items;
+
+    @Autowired
+    JsonMapper json;
+
+    @Autowired
+    MovableClock clock;
+
+    MockMvc mvc;
+    String kidId;
+
+    @BeforeEach
+    void setUp() {
+        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        importer.importPack("content-v0.2.0");
+        clock.now = PointsTest.WEDNESDAY;
+        clean();
+        kidId = jdbc.sql("""
+                INSERT INTO learner.child_profile (id, child_sub, parent_sub, grade)
+                VALUES (gen_random_uuid(), ?, 'parent-1', 5) RETURNING id::text
+                """).param(KID).query(String.class).single();
+        jdbc.sql("DELETE FROM content.chapter").update();
+        chapter(ONE, 5, 1);
+        chapter(TWO, 5, 2);
+        chapter(GRADE6, 6, 1);
+        mission(ONE, 2, false);
+        mission(ONE, 1, false);
+        mission(ONE, 3, true);
+        mission(TWO, 1, false);
+        mission(GRADE6, 1, false);
+    }
+
+    /** Also afterwards: other test classes on this database do not know the new tables. */
+    @AfterEach
+    void clean() {
+        jdbc.sql("DELETE FROM learner.mission_done").update();
+        ExamQuestTest.TABLES.forEach(t -> jdbc.sql("DELETE FROM learner." + t).update());
+    }
+
+    void chapter(String code, int grade, int number) {
+        jdbc.sql("""
+                INSERT INTO content.chapter (code, book, grade, subject, number, title, edition, source_url, outcomes,
+                  offline_activities, retired)
+                VALUES (?, 'test-book', ?, 'MATHS', ?, 'A chapter', 'Test', 'https://ncert.nic.in/test.pdf',
+                  '[{"id":"O1","text":"First"}]', '[]', FALSE)
+                """).params(code, grade, number).update();
+        for (String s : List.of(COMPARE, PERIM)) {
+            jdbc.sql("INSERT INTO content.chapter_skill (chapter_code, skill_code, outcomes) VALUES (?, ?, '[\"O1\"]')")
+                .params(code, s).update();
+        }
+    }
+
+    void mission(String chapter, int number, boolean retired) {
+        jdbc.sql("""
+                INSERT INTO content.mission (code, chapter_code, number, title, minutes, checks, steps, retired)
+                VALUES (?, ?, ?, 'A mission', 4, ?::jsonb, '[{"kind":"recap","say":"All done!"}]', ?)
+                """).params(chapter + ".M" + number, chapter, number, CHECKS, retired).update();
+    }
+
+    ResultActions missions() throws Exception {
+        return mvc.perform(get("/api/v1/me/missions").with(child(KID)));
+    }
+
+    ResultActions start(String body) throws Exception {
+        return mvc.perform(post("/api/v1/sessions").with(child(KID)).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    String started(String code) throws Exception {
+        return JsonPath.read(start("{\"kind\":\"MISSION\",\"missionCode\":\"" + code + "\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+    }
+
+    /** Answers {@code n} questions, right or wrong, in 18 s each; returns their atoms. */
+    List<String> answer(String session, int n, boolean right) throws Exception {
+        List<String> atoms = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            int slot = JsonPath.read(mvc.perform(get("/api/v1/sessions/" + session + "/next").with(child(KID)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.slot");
+            jdbc.sql("UPDATE learner.practice_session SET current_served_at = now() - interval '18 seconds' WHERE id = ?::uuid")
+                .param(session).update();
+            PracticeItem item = items.build(json.readValue(jdbc.sql(
+                    "SELECT current_item::text FROM learner.practice_session WHERE id = ?::uuid").param(session)
+                .query(String.class).single(), ItemRef.class), COMPARE);
+            mvc.perform(post("/api/v1/sessions/" + session + "/attempts").with(child(KID))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsString(Map.of("attemptId", UUID.randomUUID().toString(), "slot", slot,
+                        "response", right ? rightResponse(item) : wrongResponse(item)))))
+                .andExpect(status().isOk());
+            atoms.add(item.atom());
+        }
+        return atoms;
+    }
+
+    static String wrongResponse(PracticeItem item) {
+        return item.type().equals("MCQ")
+            ? item.choices().stream().filter(c -> !c.correct()).findFirst().orElseThrow().id() : "999999";
+    }
+
+    ResultActions finish(String session) throws Exception {
+        return mvc.perform(post("/api/v1/sessions/" + session + "/finish").with(child(KID))).andExpect(status().isOk());
+    }
+
+    void exam(String... chapters) throws Exception {
+        mvc.perform(post("/api/v1/children/" + kidId + "/exam-seasons").with(as("parent-1", "PARENT"))
+            .contentType(MediaType.APPLICATION_JSON).content(season(subject("MATHS", "2026-12-26", chapters))))
+            .andExpect(status().isCreated());
+    }
+
+    @Test
+    void theListFollowsTheComingExamsAndSaysWhatIsNext() throws Exception {
+        missions().andExpect(status().isOk()).andExpect(jsonPath("$.chapters.length()").value(0))
+            .andExpect(jsonPath("$.next").doesNotExist());
+        exam(TWO, ONE);
+        missions().andExpect(jsonPath("$.chapters[*].chapterCode", contains(ONE, TWO)))
+            .andExpect(jsonPath("$.chapters[0].missions[*].code", contains(ONE + ".M1", ONE + ".M2"))) // M3 is retired
+            .andExpect(jsonPath("$.next").value(ONE + ".M1"))
+            .andExpect(jsonPath("$.doneToday").value(false));
+
+        answer(started(ONE + ".M1"), 3, true);
+        missions().andExpect(jsonPath("$.chapters[0].missions[*].done", contains(true, false)))
+            .andExpect(jsonPath("$.next").value(ONE + ".M2"))
+            .andExpect(jsonPath("$.doneToday").value(true));
+        clock.now = clock.now.plus(Duration.ofDays(1));
+        missions().andExpect(jsonPath("$.doneToday").value(false));
+    }
+
+    @Test
+    void theCheckAsksTheMissionsOwnQuestionsAndPaysOnce() throws Exception {
+        String first = started(ONE + ".M1");
+        assertThat(answer(first, 3, true).subList(0, 2)).containsExactly("same-numerator", "benchmark-half");
+        mvc.perform(get("/api/v1/sessions/" + first + "/next").with(child(KID))).andExpect(status().isNoContent());
+        finish(first).andExpect(jsonPath("$.kind").value("MISSION")).andExpect(jsonPath("$.complete").value(true))
+            .andExpect(jsonPath("$.pointsAwarded").value(9)).andExpect(jsonPath("$.bonusPoints").value(15));
+
+        String again = started(ONE + ".M1");
+        answer(again, 3, true);
+        finish(again).andExpect(jsonPath("$.complete").value(true)).andExpect(jsonPath("$.bonusPoints").value(0));
+    }
+
+    @Test
+    void wrongAnswersStillCompleteItButStoppingEarlyDoesNot() throws Exception {
+        String stopped = started(ONE + ".M1");
+        answer(stopped, 2, true);
+        finish(stopped).andExpect(jsonPath("$.complete").value(false)).andExpect(jsonPath("$.bonusPoints").value(0));
+        assertThat(jdbc.sql("SELECT count(*) FROM learner.mission_done").query(Long.class).single()).isZero();
+
+        String wrong = started(ONE + ".M1");
+        answer(wrong, 3, false);
+        finish(wrong).andExpect(jsonPath("$.complete").value(true)).andExpect(jsonPath("$.pointsAwarded").value(0))
+            .andExpect(jsonPath("$.bonusPoints").value(15));
+    }
+
+    @Test
+    void aMissionOnMasteredSkillsIsDoneWithoutItsPoints() throws Exception {
+        jdbc.sql("""
+                INSERT INTO learner.skill_mastery (child_sub, skill_code, rating, attempts, last_practised_at,
+                  half_life_days, review_passes, ever_mastered)
+                VALUES (?, ?, 1700, 30, ?, 30, 3, TRUE)
+                """).params(KID, COMPARE, Timestamp.from(clock.now)).update();
+        String id = started(ONE + ".M1");
+        answer(id, 3, true);
+        finish(id).andExpect(jsonPath("$.complete").value(true)).andExpect(jsonPath("$.bonusPoints").value(0));
+        assertThat(jdbc.sql("SELECT mission_code FROM learner.mission_done").query(String.class).list())
+            .containsExactly(ONE + ".M1");
+    }
+
+    /** Becoming mastered during the check must not cost the child the points. */
+    @Test
+    void masteryReachedDuringTheCheckStillPays() throws Exception {
+        String id = started(ONE + ".M1");
+        answer(id, 2, true);
+        jdbc.sql("UPDATE learner.skill_mastery SET rating = 1700, half_life_days = 30, ever_mastered = TRUE").update();
+        answer(id, 1, true);
+        finish(id).andExpect(jsonPath("$.bonusPoints").value(15));
+    }
+
+    @Test
+    void theListLeavesOutMissionsAboveTheChildsGrade() throws Exception {
+        exam(ONE);
+        jdbc.sql("UPDATE learner.child_profile SET grade = 4").update();
+        missions().andExpect(jsonPath("$.chapters.length()").value(0)).andExpect(jsonPath("$.next").doesNotExist());
+    }
+
+    @Test
+    void theDailyCapCutsTheMissionsPoints() throws Exception {
+        String id = started(ONE + ".M1");
+        jdbc.sql("""
+                INSERT INTO learner.points_ledger (id, child_sub, session_id, reason, points, awarded_at)
+                VALUES (gen_random_uuid(), ?, ?::uuid, 'DAILY_MIX_COMPLETE', 185, ?)
+                """).params(KID, id, Timestamp.from(clock.now)).update();
+        answer(id, 3, true); // 9 points, so 6 are left
+        assertThat(jdbc.sql("SELECT points FROM learner.points_ledger WHERE reason = 'MISSION_COMPLETE'")
+            .query(Integer.class).single()).isEqualTo(6);
+    }
+
+    @Test
+    void aMissionCanBePlayedInExamMode() throws Exception {
+        exam(ONE);
+        answer(started(ONE + ".M2"), 3, true);
+    }
+
+    @Test
+    void oneMissionComesWithItsStepsButNotOfAHigherGradeOrRetired() throws Exception {
+        mvc.perform(get("/api/v1/me/missions/" + ONE + ".M1").with(child(KID))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.chapterCode").value(ONE)).andExpect(jsonPath("$.steps[0].say").value("All done!"))
+            .andExpect(jsonPath("$.checks").doesNotExist());
+        for (String code : List.of(ONE + ".M3", ONE + ".M9", GRADE6 + ".M1")) {
+            mvc.perform(get("/api/v1/me/missions/" + code).with(child(KID))).andExpect(status().isNotFound());
+            start("{\"kind\":\"MISSION\",\"missionCode\":\"" + code + "\"}").andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
+    void onlyStudentsWithAProfileAndTheRightBodyGetIn() throws Exception {
+        for (String path : List.of("/api/v1/me/missions", "/api/v1/me/missions/" + ONE + ".M1")) {
+            mvc.perform(get(path)).andExpect(status().isUnauthorized());
+            mvc.perform(get(path).with(as("parent-1", "PARENT"))).andExpect(status().isForbidden());
+            mvc.perform(get(path).with(child("no-profile"))).andExpect(status().isNotFound());
+        }
+        for (String body : List.of("{\"kind\":\"MISSION\"}",
+            "{\"kind\":\"MISSION\",\"missionCode\":\"" + ONE + ".M1\",\"skillCode\":\"" + COMPARE + "\"}",
+            "{\"kind\":\"DAILY_MIX\",\"missionCode\":\"" + ONE + ".M1\"}",
+            "{\"skillCode\":\"" + COMPARE + "\",\"missionCode\":\"" + ONE + ".M1\"}")) {
+            start(body).andExpect(status().isBadRequest());
+        }
+    }
+}

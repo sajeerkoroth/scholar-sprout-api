@@ -1,0 +1,166 @@
+package org.scholarstride.scholarsprout.mission;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+import org.scholarstride.scholarsprout.exam.ExamSeasons;
+import org.scholarstride.scholarsprout.mastery.Forgetting.State;
+import org.scholarstride.scholarsprout.mastery.Mastery;
+import org.scholarstride.scholarsprout.points.Points;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Chapter missions (docs#106): short lessons played on the device, each ending with a quick check. The steps are never
+ * graded and earn nothing; only the check, an ordinary server-graded session, completes a mission.
+ */
+@Service
+public class Missions {
+
+    /** Matches {@code MissionOverview} in the OpenAPI contract, as the records below match their names there. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record MissionOverview(String next, boolean doneToday, List<ChapterMissions> chapters) {
+    }
+
+    record ChapterMissions(String chapterCode, List<MissionSummary> missions) {
+    }
+
+    record MissionSummary(String code, int number, String title, int minutes, boolean done) {
+    }
+
+    record Mission(String code, String chapterCode, String title, int minutes, JsonNode steps) {
+    }
+
+    /** One question of the quick check. */
+    public record Check(String skill, String atom) {
+    }
+
+    private record Row(String code, String chapterCode, int number, String title, int minutes) {
+    }
+
+    private final JdbcClient jdbc;
+    private final JsonMapper json;
+    private final ExamSeasons exams;
+    private final Mastery mastery;
+    private final Points points;
+
+    Missions(JdbcClient jdbc, JsonMapper json, ExamSeasons exams, Mastery mastery, Points points) {
+        this.jdbc = jdbc;
+        this.json = json;
+        this.exams = exams;
+        this.mastery = mastery;
+        this.points = points;
+    }
+
+    /** The missions of the chapters the child's coming exams are on. */
+    @Transactional
+    MissionOverview overview(String childSub) {
+        int grade = grade(childSub);
+        List<String> chapters = exams.comingChapters(childSub);
+        Map<String, Instant> done = new HashMap<>();
+        jdbc.sql("SELECT mission_code, done_at FROM learner.mission_done WHERE child_sub = ?").param(childSub)
+            .query(rs -> {
+                done.put(rs.getString("mission_code"), rs.getTimestamp("done_at").toInstant());
+            });
+        LocalDate today = LocalDate.ofInstant(mastery.now(), Points.ZONE);
+        boolean doneToday = done.values().stream().anyMatch(t -> LocalDate.ofInstant(t, Points.ZONE).equals(today));
+        if (chapters.isEmpty()) {
+            return new MissionOverview(null, doneToday, List.of());
+        }
+        Map<String, List<Row>> byChapter = jdbc.sql("""
+                SELECT m.code, m.chapter_code, m.number, m.title, m.minutes FROM content.mission m
+                JOIN content.chapter c ON c.code = m.chapter_code
+                WHERE NOT m.retired AND c.grade <= :grade AND m.chapter_code IN (:chapters) ORDER BY m.number, m.code
+                """).param("grade", grade).param("chapters", chapters).query(Row.class).stream()
+            .collect(Collectors.groupingBy(Row::chapterCode));
+        List<ChapterMissions> out = new ArrayList<>();
+        String next = null;
+        for (String chapter : chapters) {
+            List<Row> rows = byChapter.getOrDefault(chapter, List.of());
+            if (rows.isEmpty()) {
+                continue;
+            }
+            for (Row r : rows) {
+                if (next == null && !done.containsKey(r.code())) {
+                    next = r.code();
+                }
+            }
+            out.add(new ChapterMissions(chapter, rows.stream().map(r -> new MissionSummary(r.code(), r.number(),
+                r.title(), r.minutes(), done.containsKey(r.code()))).toList()));
+        }
+        return new MissionOverview(next, doneToday, out);
+    }
+
+    @Transactional(readOnly = true)
+    Mission mission(String childSub, String code) {
+        return jdbc.sql("""
+                SELECT m.code, m.chapter_code, m.title, m.minutes, m.steps::text AS steps FROM content.mission m
+                JOIN content.chapter c ON c.code = m.chapter_code
+                WHERE m.code = ? AND NOT m.retired AND c.grade <= ?
+                """).params(code, grade(childSub))
+            .query((rs, i) -> new Mission(rs.getString("code"), rs.getString("chapter_code"), rs.getString("title"),
+                rs.getInt("minutes"), json.readTree(rs.getString("steps"))))
+            .optional().orElseThrow(Missions::unknown);
+    }
+
+    /** The questions of a mission a child of this grade may play; 404 otherwise. */
+    public List<Check> checks(String code, int grade) {
+        return jdbc.sql("""
+                SELECT m.checks::text FROM content.mission m JOIN content.chapter c ON c.code = m.chapter_code
+                WHERE m.code = ? AND NOT m.retired AND c.grade <= ?
+                """).params(code, grade).query(String.class).optional()
+            .map(checks -> List.of(json.readValue(checks, Check[].class))).orElseThrow(Missions::unknown);
+    }
+
+    /** Whether the child has mastered all these skills: then a mission on them earns nothing (design doc guardrail). */
+    public boolean allMastered(String childSub, List<String> skills) {
+        Instant now = mastery.now();
+        Set<String> mastered = mastery.skills(childSub).stream().filter(r -> r.attempts() > 0)
+            .filter(r -> r.state(now) == State.MASTERED || r.state(now) == State.DUE)
+            .map(Mastery.Rating::skillCode).collect(Collectors.toCollection(HashSet::new));
+        return mastered.containsAll(skills);
+    }
+
+    /**
+     * After the answer that completed a quick check, in its transaction: marks the mission done and pays its points, the
+     * first time only. {@code knewIt}: the child had mastered its skills when the check started, so it is done but pays nothing.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void completed(String childSub, String code, UUID sessionId, boolean knewIt) {
+        int first = jdbc.sql("""
+                INSERT INTO learner.mission_done (child_sub, mission_code, session_id, done_at) VALUES (?, ?, ?, ?)
+                ON CONFLICT DO NOTHING
+                """).params(childSub, code, sessionId, Timestamp.from(mastery.now())).update();
+        if (first == 1 && !knewIt) {
+            points.missionBonus(childSub, sessionId);
+        }
+    }
+
+    private int grade(String childSub) {
+        return jdbc.sql("SELECT grade FROM learner.child_profile WHERE child_sub = ?").param(childSub)
+            .query(Integer.class).optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No child profile yet"));
+    }
+
+    private static ResponseStatusException unknown() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "No such mission for this child");
+    }
+}

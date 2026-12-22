@@ -42,11 +42,12 @@ final class PackFormat {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Content(int format, String version, List<Skill> skills, List<ErrorTag> errorTags, List<JsonNode> items,
-                   Map<String, Wordlist> wordlists, List<Chapter> chapters) {
+                   Map<String, Wordlist> wordlists, List<Chapter> chapters, List<Mission> missions) {
 
-        /** Packs before content-v0.4.0 have no chapters. */
+        /** Packs before content-v0.4.0 have no chapters, and those before missions (docs#106) no missions. */
         Content {
             chapters = chapters == null ? List.of() : chapters;
+            missions = missions == null ? List.of() : missions;
         }
     }
 
@@ -68,6 +69,20 @@ final class PackFormat {
     /** A skill the chapter teaches and the ids of the outcomes it covers. */
     @JsonIgnoreProperties(ignoreUnknown = true)
     record ChapterSkill(String code, List<String> outcomes) {
+    }
+
+    /** A chapter mission (content schemas/mission.schema.json); its steps are stored and served as they are. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Mission(String code, String chapter, int number, String title, int minutes, List<Check> check,
+                   JsonNode steps, Boolean retired) {
+
+        boolean isRetired() {
+            return Boolean.TRUE.equals(retired);
+        }
+    }
+
+    /** One question of a mission's quick check. */
+    record Check(String skill, String atom) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

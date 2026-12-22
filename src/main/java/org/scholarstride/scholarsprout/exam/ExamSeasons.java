@@ -263,6 +263,14 @@ public class ExamSeasons {
                 .toList());
     }
 
+    /** Chapters of the active season's exams still to come, by exam date, book and number; exam mode may be off (docs#106). */
+    public List<String> comingChapters(String childSub) {
+        return seasons(childSub).stream().filter(s -> s.status(today()) == Status.ACTIVE)
+            .flatMap(s -> s.subjects().stream().filter(x -> !x.examDate().isBefore(today()))
+                .flatMap(x -> catalog.mapped(s.chapters().getOrDefault(x.subject(), List.of())).keySet().stream()))
+            .distinct().toList();
+    }
+
     /** The open carry-over skills, those never practised or practised longest ago first. */
     public List<String> carryOverSkills(String childSub) {
         List<String> open = carryOver(childSub).skills().stream().map(CarryOverSkill::skillCode).toList();
