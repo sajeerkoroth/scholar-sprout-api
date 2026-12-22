@@ -21,6 +21,7 @@ import org.scholarstride.scholarsprout.practice.PracticeApi.SessionSummary;
 import org.scholarstride.scholarsprout.exam.ExamSeasons;
 import org.scholarstride.scholarsprout.exam.ExamSeasons.QuestSubject;
 import org.scholarstride.scholarsprout.mastery.Mastery;
+import org.scholarstride.scholarsprout.mission.Missions;
 import org.scholarstride.scholarsprout.points.Points;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -52,7 +53,7 @@ class PracticeService {
                       String status, OffsetDateTime startedAt, OffsetDateTime finishedAt, int nextSlot,
                       Integer currentSlot, String currentItem, String currentSkillCode,
                       OffsetDateTime currentServedAt, boolean currentHintUsed, String slotPlan,
-                      String currentRole, LocalDate questDay, String questPhase) {
+                      String currentRole, LocalDate questDay, String questPhase, String missionCode, boolean missionKnown) {
 
         boolean isMix() {
             return Kind.DAILY_MIX.name().equals(kind);
@@ -62,16 +63,20 @@ class PracticeService {
             return Kind.EXAM.name().equals(kind);
         }
 
-        /** Mixed skills, complete after item_count answers. */
+        boolean isMission() {
+            return Kind.MISSION.name().equals(kind);
+        }
+
+        /** Several skills, complete after item_count answers. */
         boolean isFixedLength() {
-            return isMix() || isQuest();
+            return isMix() || isQuest() || isMission();
         }
 
         boolean isPlacement() {
             return Kind.PLACEMENT.name().equals(kind);
         }
 
-        /** The skills of a Mix or quest in serving order; the one skill of a SKILL session. */
+        /** The skills of a Mix, quest or mission in serving order; the one skill of a SKILL session. */
         List<String> skills() {
             return isFixedLength() ? Arrays.asList(mixSkills.split(",")) : List.of(skillCode);
         }
@@ -97,7 +102,7 @@ class PracticeService {
         id, child_sub, kind, skill_code, array_to_string(mix_skills, ',') AS mix_skills, item_count, status,
         started_at, finished_at, next_slot, current_slot, current_item::text AS current_item, current_skill_code,
         current_served_at, current_hint_used, array_to_string(slot_plan, ',') AS slot_plan, current_slot_role AS current_role,
-        quest_day, quest_phase
+        quest_day, quest_phase, mission_code, mission_known
         """;
 
     private final JdbcClient jdbc;
@@ -111,10 +116,12 @@ class PracticeService {
     private final PowerUps powerUps;
     private final ExamSeasons exams;
     private final ExamQuest quests;
+    private final Missions missions;
 
     PracticeService(JdbcClient jdbc, JsonMapper json, PracticeItems items, SkillLevels levels, Points points,
                     DailyMix mix, Mastery mastery, Placement placement, PowerUps powerUps,
-                    ExamSeasons exams, ExamQuest quests) {
+                    ExamSeasons exams, ExamQuest quests, Missions missions) {
+        this.missions = missions;
         this.exams = exams;
         this.quests = quests;
         this.placement = placement;
@@ -144,7 +151,7 @@ class PracticeService {
                 """).params(id, childSub, skillCode, check == null ? null : String.join(",", check)).update();
         SessionRow row = lock(childSub, id);
         ServedItem first = serve(row).orElse(null);
-        return new PracticeSession(id, Kind.SKILL, skillCode, null, null, null, null, row.status(), row.startedAt(),
+        return new PracticeSession(id, Kind.SKILL, skillCode, null, null, null, null, null, row.status(), row.startedAt(),
             first);
     }
 
@@ -162,7 +169,7 @@ class PracticeService {
                 plan.slotPlan() == null ? null : String.join(",", plan.slotPlan())).update();
         SessionRow row = lock(childSub, id);
         ServedItem first = serve(row).orElse(null);
-        return new PracticeSession(id, Kind.DAILY_MIX, null, plan.skills(), plan.itemCount(), null, null,
+        return new PracticeSession(id, Kind.DAILY_MIX, null, null, plan.skills(), plan.itemCount(), null, null,
             row.status(), row.startedAt(), first);
     }
 
@@ -198,8 +205,35 @@ class PracticeService {
         }
         row = inChosenChapters(lock(childSub, id), coming);
         ServedItem first = serve(row).orElse(null);
-        return new PracticeSession(id, Kind.EXAM, null, row.skills(), row.itemCount(), answered,
+        return new PracticeSession(id, Kind.EXAM, null, null, row.skills(), row.itemCount(), answered,
             ExamQuest.Phase.valueOf(row.questPhase()), row.status(), row.startedAt(), first);
+    }
+
+    /**
+     * Starts the quick check of a chapter mission (docs#106): one slot per question it names, each on its own skill and
+     * atom. A question whose skill has no items in this API is left out; 404 when none is left.
+     */
+    @Transactional
+    public PracticeSession startMission(String childSub, String missionCode) {
+        List<Missions.Check> checks = missions.checks(missionCode, grade(childSub));
+        List<String> skills = items.playableAmong(checks.stream().map(Missions.Check::skill).distinct().toList());
+        List<String> slots = checks.stream().filter(c -> skills.contains(c.skill()))
+            .map(c -> new SlotPlan.Planned(SlotPlan.Role.PRACTICE, c.skill(), c.atom(), false).encode()).toList();
+        if (slots.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No playable question in this mission");
+        }
+        UUID id = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO learner.practice_session (id, child_sub, kind, mission_code, mission_known, mix_skills,
+                  item_count, slot_plan)
+                VALUES (?, ?, 'MISSION', ?, ?, string_to_array(?, ','), ?, string_to_array(?, ','))
+                """).params(id, childSub, missionCode, missions.allMastered(childSub, skills),
+                String.join(",", skills), slots.size(),
+                String.join(",", slots)).update();
+        SessionRow row = lock(childSub, id);
+        ServedItem first = serve(row).orElse(null);
+        return new PracticeSession(id, Kind.MISSION, null, missionCode, skills, slots.size(), null, null,
+            row.status(), row.startedAt(), first);
     }
 
     private Optional<UUID> questOf(String childSub, LocalDate day) {
@@ -272,7 +306,7 @@ class PracticeService {
         }
         SessionRow row = lock(childSub, id);
         ServedItem first = serve(row).orElse(null);
-        return new PracticeSession(id, Kind.PLACEMENT, null, null, null, null, null, row.status(), row.startedAt(),
+        return new PracticeSession(id, Kind.PLACEMENT, null, null, null, null, null, null, row.status(), row.startedAt(),
             first);
     }
 
@@ -368,6 +402,8 @@ class PracticeService {
         if (row.isFixedLength() && answered(sessionId) == row.itemCount()) {
             if (row.isMix()) {
                 points.dailyMixBonus(childSub, sessionId);
+            } else if (row.isMission()) {
+                missions.completed(childSub, row.missionCode(), sessionId, row.missionKnown());
             } else {
                 exams.questCompleted(childSub, sessionId, row.questDay());
             }
@@ -408,7 +444,7 @@ class PracticeService {
         int attempts = ((Number) totals.get("attempts")).intValue();
         int bonus = jdbc.sql("""
                 SELECT coalesce(sum(points), 0) FROM learner.points_ledger
-                WHERE session_id = ? AND reason IN ('DAILY_MIX_COMPLETE', 'EXAM_ON_SCHEDULE')
+                WHERE session_id = ? AND reason IN ('DAILY_MIX_COMPLETE', 'EXAM_ON_SCHEDULE', 'MISSION_COMPLETE')
                 """).param(sessionId).query(Integer.class).single();
         return new SessionSummary(row.id(), Kind.valueOf(row.kind()), row.skillCode(), row.itemCount(),
             row.isFixedLength() ? attempts >= row.itemCount() : null, row.status(), row.startedAt(), row.finishedAt(),

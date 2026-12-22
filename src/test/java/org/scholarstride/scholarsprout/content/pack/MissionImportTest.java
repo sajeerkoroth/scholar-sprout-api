@@ -1,0 +1,97 @@
+package org.scholarstride.scholarsprout.content.pack;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.IOException;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.scholarstride.scholarsprout.support.PostgresTestcontainer;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+/** Missions in a content pack (docs#106). All packs are synthetic. */
+@SpringBootTest
+@ActiveProfiles("test")
+@Import(PostgresTestcontainer.class)
+class MissionImportTest {
+
+    static {
+        try {
+            pack("content-v9.0.0", "9.0.0", mission("Same share", "M.TEST.ONE", "scale-up", ""));
+            pack("content-v9.1.0", "9.1.0", mission("New title", "M.TEST.ONE", "scale-up", ",\"retired\":true"));
+            pack("content-v9.2.0", "9.2.0", mission("Not taught", "M.TEST.TWO", "scale-up", ""));
+            pack("content-v9.3.0", "9.3.0", mission("Bad atom", "M.TEST.ONE", "a,b", ""));
+            pack("content-v9.4.0", "9.4.0", mission("No steps", "M.TEST.ONE", "scale-up", "").replace(
+                "{\"kind\":\"recap\",\"say\":\"Well done!\"}", ""));
+        } catch (IOException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
+    @DynamicPropertySource
+    static void packFolder(DynamicPropertyRegistry registry) {
+        registry.add("scholarsprout.content.source", () -> "local");
+        registry.add("scholarsprout.content.local-dir", ContentPackImportTest.PACKS::toString);
+    }
+
+    @Autowired
+    ContentPackImporter importer;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @Test
+    void missionsAreStoredUpdatedAndNeverHalfImported() {
+        assertThat(importer.importPack("content-v9.0.0").counts().missions()).isEqualTo(1);
+        assertThat(titles()).containsExactly("Same share");
+        assertThat(importer.importPack("content-v9.0.0").alreadyImported()).isTrue();
+
+        // As if an API from before missions had imported the pack.
+        jdbc.sql("DELETE FROM content.mission").update();
+        assertThat(importer.importPack("content-v9.0.0").alreadyImported()).isFalse();
+        assertThat(titles()).containsExactly("Same share");
+
+        for (String tag : List.of("content-v9.2.0", "content-v9.3.0", "content-v9.4.0")) {
+            assertThatThrownBy(() -> importer.importPack(tag)).isInstanceOf(ContentPackException.class);
+        }
+        assertThat(titles()).containsExactly("Same share");
+
+        importer.importPack("content-v9.1.0");
+        assertThat(titles()).isEmpty();
+        assertThat(jdbc.sql("SELECT title FROM content.mission WHERE retired").query(String.class).list())
+            .containsExactly("New title");
+    }
+
+    private List<String> titles() {
+        return jdbc.sql("SELECT title FROM content.mission WHERE NOT retired").query(String.class).list();
+    }
+
+    private static String mission(String title, String skill, String atom, String extra) {
+        return """
+            {"code":"NCERT.TB5.C09.M1","chapter":"NCERT.TB5.C09","number":1,"title":"%s","minutes":4,"outcomes":["O1"],
+             "check":[{"skill":"%s","atom":"%s"}],"steps":[{"kind":"recap","say":"Well done!"}],
+             "review":{"by":"test","human":{"by":"test","date":"2026-01-01"}}%s}
+            """.formatted(title, skill, atom, extra);
+    }
+
+    private static void pack(String tag, String version, String mission) throws IOException {
+        ContentPackImportTest.writePack(tag, version, """
+            {"format":1,"version":"%s",
+             "skills":[{"code":"M.TEST.ONE","title":"One","grade":2,"prerequisites":[]},
+                       {"code":"M.TEST.TWO","title":"Two","grade":5,"prerequisites":[]}],
+             "errorTags":[],"items":[],"wordlists":{},
+             "chapters":[{"code":"NCERT.TB5.C09","book":"test-book","grade":5,"chapter":9,"title":"Test",
+               "edition":"Test edition","source":"https://ncert.nic.in/textbook/pdf/test9.pdf",
+               "outcomes":[{"id":"O1","text":"Counts a pile of beans."}],
+               "skills":[{"code":"M.TEST.ONE","outcomes":["O1"]}],"offline_activities":[]}],
+             "missions":[%s]}
+            """.formatted(version, mission));
+    }
+}

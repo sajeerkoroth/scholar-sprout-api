@@ -242,6 +242,55 @@ paths:
           description: Caller is not a STUDENT
         "404":
           description: No child profile for this student yet
+  /me/missions:
+    get:
+      operationId: getMyMissions
+      summary: The chapter missions of the signed-in child's coming exams (STUDENT only)
+      description: |
+        docs#106. Chapters of the active season's exams still to come, nearest exam first, then by chapter number; only
+        chapters with missions are listed. Steps are left out: getMyMission has them.
+      tags: [mission]
+      responses:
+        "200":
+          description: Missions by chapter; empty when there is no active season
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MissionOverview"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile for this student yet
+  /me/missions/{missionCode}:
+    get:
+      operationId: getMyMission
+      summary: One chapter mission with its steps (STUDENT only)
+      description: |
+        docs#106. The steps teach: they are played on the device, never graded, and carry their own answers. After the
+        last step the child answers the mission's quick check, a session of kind MISSION, which the server grades.
+      tags: [mission]
+      parameters:
+        - name: missionCode
+          in: path
+          required: true
+          schema:
+            type: string
+          example: NCERT.MM5.C02.M1
+      responses:
+        "200":
+          description: The mission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Mission"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile, or the mission is unknown, retired or of a grade above the child's
   /children/{childId}/exam-seasons:
     get:
       operationId: getChildExamSeasons
@@ -781,6 +830,12 @@ paths:
         on an exam day, a few items of the strongest skills. On an exam eve or exam day only that exam is served.
         Answers earn their normal points. There is no bonus for a day's quest; completing quests on 80% of the days
         from when the subject was put in the season to its exam eve earns 50 points once per exam, within the daily cap.
+
+        kind MISSION (docs#106): needs missionCode. The quick check that ends a chapter mission: a few questions on the
+        mission's own skills, one per itemCount. Answering them all (right or wrong) completes the mission and writes
+        its 15 points, once per child and mission, within the daily cap; none when the child had already mastered all
+        its skills. It can be played again. Exam mode does not matter.
+
         Adaptive difficulty (docs#14): each item is served at the child's working level for the skill (1–5,
         level 1 for a new skill), which carries over from session to session. Two correct answers in a row
         move the level up one; one wrong answer holds it; two wrong answers in a row move it down one and the
@@ -801,7 +856,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/PracticeSession"
         "400":
-          description: Missing skill code (kind SKILL), or a skill code sent with kind DAILY_MIX or EXAM
+          description: |
+            Missing skill code (kind SKILL) or mission code (kind MISSION), or a code sent with a kind that does not take it
         "401":
           description: Missing, expired or wrong-audience token
         "403":
@@ -810,7 +866,8 @@ paths:
           description: |
             No child profile, or the skill is unknown, retired, above the child's grade or has no playable items
             (kind SKILL), or the child has no playable skill at all (kind DAILY_MIX), or the exam's chapters have
-            none (kind EXAM)
+            none (kind EXAM), or the mission is unknown, retired, above the child's grade or has no playable question
+            (kind MISSION)
         "409":
           description: |
             kind DAILY_MIX while exam mode is on; kind EXAM while it is off, or when today's quest is already done
@@ -1006,6 +1063,9 @@ components:
         chapters:
           type: integer
           description: Textbook chapters in the pack (0 for packs released before chapters)
+        missions:
+          type: integer
+          description: Chapter missions in the pack (0 for packs released before missions)
     Chapter:
       type: object
       required: [code, book, number, title, sourceUrl, outcomes, offlineActivities]
@@ -1200,6 +1260,359 @@ components:
       description: |
         The average over the skills the app has questions for, rounded down; absent when there are none. A NEW skill
         counts 0, LEARNING its mastery up to 99, RUSTY and RELEARNING its mastery up to 50, MASTERED and DUE 100.
+    MissionOverview:
+      type: object
+      required: [chapters, doneToday]
+      properties:
+        next:
+          type: string
+          description: Code of the first mission not done yet, in the order listed; absent when all are done
+        doneToday:
+          type: boolean
+          description: True when the child completed a mission for the first time today (Asia/Qatar)
+        chapters:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChapterMissions"
+    ChapterMissions:
+      type: object
+      required: [chapterCode, missions]
+      properties:
+        chapterCode:
+          type: string
+          example: NCERT.MM5.C02
+        missions:
+          type: array
+          description: In path order
+          items:
+            $ref: "#/components/schemas/MissionSummary"
+    MissionSummary:
+      type: object
+      required: [code, number, title, minutes, done]
+      properties:
+        code:
+          type: string
+          description: Permanent mission code
+          example: NCERT.MM5.C02.M1
+        number:
+          type: integer
+          description: Place on the chapter's path
+        title:
+          type: string
+        minutes:
+          type: integer
+          description: About how long it takes
+        done:
+          type: boolean
+          description: The child has completed it at least once
+    Mission:
+      type: object
+      required: [code, chapterCode, title, minutes, steps]
+      properties:
+        code:
+          type: string
+        chapterCode:
+          type: string
+        title:
+          type: string
+        minutes:
+          type: integer
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/MissionStep"
+    MissionStep:
+      description: One step of a mission, by kind (content schemas/mission.schema.json)
+      oneOf:
+        - $ref: "#/components/schemas/MissionTalkStep"
+        - $ref: "#/components/schemas/MissionCutStep"
+        - $ref: "#/components/schemas/MissionShadeStep"
+        - $ref: "#/components/schemas/MissionChooseStep"
+        - $ref: "#/components/schemas/MissionJumpStep"
+        - $ref: "#/components/schemas/MissionBalanceStep"
+        - $ref: "#/components/schemas/MissionMeasureStep"
+        - $ref: "#/components/schemas/MissionPourStep"
+        - $ref: "#/components/schemas/MissionOrderStep"
+    MissionTalkStep:
+      type: object
+      required: [kind, say]
+      properties:
+        kind:
+          type: string
+          enum: [story, recap]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        pics:
+          type: array
+          items:
+            $ref: "#/components/schemas/MissionPicture"
+    MissionCutStep:
+      type: object
+      required: [kind, say, parts, shaded, times, done]
+      description: Cut a bar into smaller pieces; the shaded share stays the same
+      properties:
+        kind:
+          type: string
+          enum: [cut]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        parts:
+          type: integer
+          description: Parts of the bar at the start
+        shaded:
+          type: integer
+          description: Shaded parts at the start
+        times:
+          type: integer
+          description: The last cut splits every first part into this many
+    MissionShadeStep:
+      type: object
+      required: [kind, say, parts, target, done]
+      description: Shade parts of bars until the target is reached
+      properties:
+        kind:
+          type: string
+          enum: [shade]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        wholes:
+          type: integer
+          description: Bars to shade (1 when absent)
+        parts:
+          type: integer
+          description: Parts in each bar
+        target:
+          type: integer
+          description: Parts to shade in all
+        match:
+          $ref: "#/components/schemas/MissionPicture"
+    MissionChooseStep:
+      type: object
+      required: [kind, say, options]
+      description: Guess, then see why; a wrong pick may be changed
+      properties:
+        kind:
+          type: string
+          enum: [choose]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        pics:
+          type: array
+          items:
+            $ref: "#/components/schemas/MissionPicture"
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/MissionOption"
+    MissionJumpStep:
+      type: object
+      required: [kind, say, to, perUnit, target, done]
+      description: Jump along a number line
+      properties:
+        kind:
+          type: string
+          enum: [jump]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        to:
+          type: integer
+          description: The number line runs from 0 to this
+        perUnit:
+          type: integer
+          description: Equal jumps in 1 whole
+        target:
+          type: integer
+          description: Jumps to make
+    MissionBalanceStep:
+      type: object
+      required: [kind, say, left, count, right, each, done]
+      description: Add light things until the balance is flat
+      properties:
+        kind:
+          type: string
+          enum: [balance]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        left:
+          type: string
+          description: Emoji of the heavy thing
+        count:
+          type: integer
+          description: Heavy things on the left
+        right:
+          type: string
+          description: Emoji of the light thing
+        each:
+          type: integer
+          description: Light things that weigh as much as one heavy thing
+    MissionMeasureStep:
+      type: object
+      required: [kind, say, thing, unit, unitName, length, done]
+      description: Lay units end to end along a thing
+      properties:
+        kind:
+          type: string
+          enum: [measure]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        thing:
+          type: string
+          description: What is measured
+        unit:
+          type: string
+          description: Emoji of the unit
+        unitName:
+          type: string
+          description: The unit in words, plural
+        length:
+          type: integer
+          description: Units it is long
+        guess:
+          type: boolean
+          description: Ask for a guess first; any guess is fine
+    MissionPourStep:
+      type: object
+      required: [kind, say, thing, unit, unitName, holds, done]
+      description: Fill a container cup by cup
+      properties:
+        kind:
+          type: string
+          enum: [pour]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        thing:
+          type: string
+          description: What is filled
+        unit:
+          type: string
+          description: Emoji of the cup
+        unitName:
+          type: string
+          description: The cup in words, plural
+        holds:
+          type: integer
+          description: Cups it holds
+    MissionOrderStep:
+      type: object
+      required: [kind, say, items, done]
+      description: Tap things in order
+      properties:
+        kind:
+          type: string
+          enum: [order]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        items:
+          type: array
+          description: In the right order; the client mixes them
+          items:
+            $ref: "#/components/schemas/MissionOrderItem"
+    MissionOption:
+      type: object
+      required: [text, right, reply]
+      properties:
+        text:
+          type: string
+        right:
+          type: boolean
+        reply:
+          type: string
+          description: What the robot says when it is picked
+        pics:
+          type: array
+          items:
+            $ref: "#/components/schemas/MissionPicture"
+    MissionOrderItem:
+      type: object
+      required: [icon, text]
+      properties:
+        icon:
+          type: string
+        text:
+          type: string
+    MissionPicture:
+      oneOf:
+        - $ref: "#/components/schemas/MissionBarPicture"
+        - $ref: "#/components/schemas/MissionIconsPicture"
+        - $ref: "#/components/schemas/MissionStackPicture"
+    MissionBarPicture:
+      type: object
+      required: [type, parts, shaded]
+      properties:
+        type:
+          type: string
+          enum: [bar]
+        parts:
+          type: integer
+          description: Equal parts
+        shaded:
+          type: integer
+          description: Shaded parts, from the left
+        size:
+          type: integer
+          description: Width in percent (100 when absent), for wholes of different sizes
+        label:
+          type: string
+          description: Shown under the picture
+    MissionIconsPicture:
+      type: object
+      required: [type, icon, count]
+      properties:
+        type:
+          type: string
+          enum: [icons]
+        icon:
+          type: string
+          description: One emoji
+        count:
+          type: integer
+          description: How many in a row
+        label:
+          type: string
+          description: Shown under the picture
+    MissionStackPicture:
+      type: object
+      required: [type, count]
+      properties:
+        type:
+          type: string
+          enum: [stack]
+        count:
+          type: integer
+          description: Blocks in the tower
+        label:
+          type: string
+          description: Shown under the picture
     CarryOver:
       type: object
       required: [skills]
@@ -1452,16 +1865,21 @@ components:
           $ref: "#/components/schemas/SessionKind"
         skillCode:
           type: string
-          description: Required for kind SKILL; not allowed for DAILY_MIX and EXAM
+          description: Required for kind SKILL; not allowed for the other kinds
           example: M.MUL.FACTS.6-9
+        missionCode:
+          type: string
+          description: Required for kind MISSION; not allowed for the other kinds
+          example: NCERT.MM5.C02.M1
     SessionKind:
       type: string
-      enum: [SKILL, DAILY_MIX, PLACEMENT, EXAM]
+      enum: [SKILL, DAILY_MIX, PLACEMENT, EXAM, MISSION]
       default: SKILL
       description: |
         SKILL is one skill, open-ended; DAILY_MIX mixes skills and ends after itemCount answers (docs#16).
         PLACEMENT (docs#36) is started only with startPlacement; POST /sessions refuses it with 400.
         EXAM is the day's exam quest while exam mode is on; it ends after itemCount answers (docs#64).
+        MISSION is the quick check of a chapter mission; it ends after itemCount answers (docs#106).
     QuestPhase:
       type: string
       enum: [LEARNING, REVISION, EXAM_EVE, WARM_UP]
@@ -1544,14 +1962,17 @@ components:
         skillCode:
           type: string
           description: The skill (kind SKILL); absent on a Daily Mix or exam quest, whose items each carry their skillCode
+        missionCode:
+          type: string
+          description: The mission (kind MISSION)
         skills:
           type: array
           items:
             type: string
-          description: Daily Mix and exam quest only. For a quest, its skills. For a Mix, the skill codes that take turns, in serving order; the first changes each Asia/Qatar day so every skill gets turns (review and refresher items may come from others)
+          description: Daily Mix, exam quest and mission only. For a quest or mission, its skills. For a Mix, the skill codes that take turns, in serving order; the first changes each Asia/Qatar day so every skill gets turns (review and refresher items may come from others)
         itemCount:
           type: integer
-          description: Daily Mix and exam quest only, the answers that complete it
+          description: Daily Mix, exam quest and mission only, the answers that complete it
         answered:
           type: integer
           minimum: 0
@@ -1701,17 +2122,18 @@ components:
           description: The skill (kind SKILL); absent on a Daily Mix or exam quest
         itemCount:
           type: integer
-          description: Daily Mix and exam quest only, the answers that complete it
+          description: Daily Mix, exam quest and mission only, the answers that complete it
         complete:
           type: boolean
-          description: Daily Mix and exam quest only, true when itemCount answers were given
+          description: Daily Mix, exam quest and mission only, true when itemCount answers were given
         bonusPoints:
           type: integer
           minimum: 0
           description: |
             The Daily Mix bonus this session earned (30, cut by the daily cap); 0 for SKILL sessions, an
             incomplete Mix, or a Mix completed after the day's bonus was already earned. For an exam quest, the
-            on-schedule bonus its completion earned (50 for each exam, cut by the daily cap; docs#64)
+            on-schedule bonus its completion earned (50 for each exam, cut by the daily cap; docs#64). For a mission, the
+            points for completing it the first time (15, cut by the daily cap; docs#106)
         status:
           type: string
           enum: [ACTIVE, FINISHED]

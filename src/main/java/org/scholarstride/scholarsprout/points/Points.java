@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
  *       sessions, so starting a new session does not reset it.</li>
  *   <li>A completed Daily Mix: 30, once per Asia/Qatar day per child (docs#16).</li>
  *   <li>An exam prepared on schedule: 50, once per exam (docs#64; ExamSeasons decides when).</li>
+ *   <li>A chapter mission completed for the first time: 15 (docs#106; Missions decides when).</li>
  *   <li>At most 200 a day on the Asia/Qatar calendar day; an award that would pass it is cut to what is left.</li>
  * </ul>
  * Awards go to the append-only learner.points_ledger; totals are always summed from it.
@@ -40,10 +41,11 @@ public class Points {
     static final int AFTER_HINT = 1;
     static final int DAILY_MIX = 30;
     static final int ON_SCHEDULE = 50;
+    static final int MISSION = 15;
     static final long MIN_ANSWER_MS = 2000;
     static final int WRONG_IN_A_ROW_LOCK = 3;
 
-    public enum Reason { ITEM_FIRST_TRY, ITEM_AFTER_HINT, ITEM_REVIEW, DAILY_MIX_COMPLETE, EXAM_ON_SCHEDULE }
+    public enum Reason { ITEM_FIRST_TRY, ITEM_AFTER_HINT, ITEM_REVIEW, DAILY_MIX_COMPLETE, EXAM_ON_SCHEDULE, MISSION_COMPLETE }
 
     /** A decided award for one answer; {@code points} may be 0, and then nothing is written. */
     public record Award(Reason reason, int points) {
@@ -132,6 +134,17 @@ public class Points {
     @Transactional(propagation = Propagation.MANDATORY)
     public int onScheduleBonus(String childSub, UUID sessionId) {
         Award award = new Award(Reason.EXAM_ON_SCHEDULE, capped(childSub, ON_SCHEDULE));
+        record(childSub, sessionId, null, award);
+        return award.points();
+    }
+
+    /**
+     * The points for a chapter mission (docs#106): {@value #MISSION}, cut by the daily cap like any award. The caller
+     * pays each mission once.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int missionBonus(String childSub, UUID sessionId) {
+        Award award = new Award(Reason.MISSION_COMPLETE, capped(childSub, MISSION));
         record(childSub, sessionId, null, award);
         return award.points();
     }

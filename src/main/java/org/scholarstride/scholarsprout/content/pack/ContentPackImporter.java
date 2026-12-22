@@ -27,6 +27,7 @@ import org.scholarstride.scholarsprout.content.pack.PackFormat.MediaData;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.MediaEntry;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.MediaManifest;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.MediaPin;
+import org.scholarstride.scholarsprout.content.pack.PackFormat.Mission;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.Prerequisite;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.Skill;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.Wordlist;
@@ -50,8 +51,8 @@ import tools.jackson.databind.json.JsonMapper;
  *       file, and that every item's image is in it.</li>
  *   <li>Write everything in one transaction and make the pack the only active one.</li>
  * </ol>
- * The same tag with the same checksum is a no-op once active and its chapters are stored; with a different checksum it is refused.
- * Skill and chapter codes are never deleted (they are permanent); word lists are replaced; item versions are kept.
+ * The same tag with the same checksum is a no-op once active and its chapters and missions are stored; with a different checksum it is refused.
+ * Skill, chapter and mission codes are never deleted (they are permanent); word lists are replaced; item versions are kept.
  */
 @Service
 public class ContentPackImporter {
@@ -104,13 +105,14 @@ public class ContentPackImporter {
         }
 
         checkChapters(tag, content);
+        checkMissions(tag, content);
         List<Blob> media = media(tag, manifest.media(), content);
 
         ImportResult result = tx.execute(status -> write(tag, manifest, content, sha, media));
         if (!result.alreadyImported()) {
-            log.info("Imported content pack {} ({} skills, {} items, {} word lists, {} chapters)", tag,
+            log.info("Imported content pack {} ({} skills, {} items, {} word lists, {} chapters, {} missions)", tag,
                 result.counts().skills(), result.counts().items(), result.counts().wordlists(),
-                result.counts().chapters());
+                result.counts().chapters(), result.counts().missions());
             events.publishEvent(new ContentPackImported(tag));
         }
         return result;
@@ -134,6 +136,23 @@ public class ContentPackImporter {
             }
             if (codes.stream().map(SkillCatalog::subject).distinct().count() != 1) {
                 throw ContentPackException.corrupt(tag, "chapter " + c.code() + " maps skills of more than one subject");
+            }
+        }
+    }
+
+    /** As {@link #checkChapters}; each question must be on a skill the mission's chapter teaches. */
+    private static void checkMissions(String tag, Content content) {
+        Map<String, Set<String>> taught = content.chapters().stream().collect(Collectors.toMap(Chapter::code,
+            c -> c.skills().stream().map(ChapterSkill::code).collect(Collectors.toSet()), (a, b) -> a));
+        for (Mission m : content.missions()) {
+            if (Stream.of(m.code(), m.chapter(), m.title(), m.check(), m.steps()).anyMatch(Objects::isNull)
+                    || m.check().isEmpty() || !m.steps().isArray() || m.steps().isEmpty()) {
+                throw ContentPackException.corrupt(tag, "mission " + m.code() + " is incomplete");
+            }
+            Set<String> skills = taught.getOrDefault(m.chapter(), Set.of());
+            if (!m.check().stream().allMatch(c -> c.skill() != null && skills.contains(c.skill())
+                    && c.atom() != null && c.atom().matches("[a-z0-9-]+"))) {
+                throw ContentPackException.corrupt(tag, "mission " + m.code() + " checks something its chapter does not teach");
             }
         }
     }
@@ -204,15 +223,15 @@ public class ContentPackImporter {
                 "SELECT id, sha256, active, imported_at FROM content.content_pack WHERE tag = ? FOR UPDATE")
             .param(tag).query().listOfRows().stream().findFirst();
         ImportResult.Counts counts = new ImportResult.Counts(content.skills().size(), content.items().size(),
-            content.wordlists().size(), media.size(), content.chapters().size());
+            content.wordlists().size(), media.size(), content.chapters().size(), content.missions().size());
 
         if (existing.isPresent()) {
             Map<String, Object> row = existing.get();
             if (!sha.equals(row.get("sha256"))) {
                 throw ContentPackException.conflict(tag);
             }
-            // A pack made active by an API from before chapters (docs#62) is imported again, to load them.
-            if (Boolean.TRUE.equals(row.get("active")) && chaptersStored(content)) {
+            // A pack made active by an API from before chapters (docs#62) or missions (docs#106) is imported again.
+            if (Boolean.TRUE.equals(row.get("active")) && chaptersStored(content) && missionsStored(content)) {
                 return new ImportResult(tag, manifest.version(), sha, time(row.get("imported_at")), true,
                     true, counts);
             }
@@ -302,6 +321,19 @@ public class ContentPackImporter {
             }
         }
 
+        for (Mission m : content.missions()) {
+            jdbc.sql("""
+                    INSERT INTO content.mission (code, chapter_code, number, title, minutes, checks, steps, retired)
+                    VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb), CAST(? AS jsonb), ?)
+                    ON CONFLICT (code) DO UPDATE SET chapter_code = EXCLUDED.chapter_code, number = EXCLUDED.number,
+                      title = EXCLUDED.title, minutes = EXCLUDED.minutes, checks = EXCLUDED.checks,
+                      steps = EXCLUDED.steps, retired = EXCLUDED.retired
+                    """)
+                .params(m.code(), m.chapter(), m.number(), m.title(), m.minutes(), json.writeValueAsString(m.check()),
+                    json.writeValueAsString(m.steps()), m.isRetired())
+                .update();
+        }
+
         for (Blob b : media) {
             jdbc.sql("""
                     INSERT INTO content.media (sha256, media_id, mime, alt_text, bytes, data, media_tag)
@@ -322,6 +354,11 @@ public class ContentPackImporter {
     private boolean chaptersStored(Content content) {
         return Set.copyOf(jdbc.sql("SELECT code FROM content.chapter").query(String.class).list())
             .containsAll(content.chapters().stream().map(Chapter::code).toList());
+    }
+
+    private boolean missionsStored(Content content) {
+        return Set.copyOf(jdbc.sql("SELECT code FROM content.mission").query(String.class).list())
+            .containsAll(content.missions().stream().map(Mission::code).toList());
     }
 
     private <T> T read(String tag, byte[] bytes, Class<T> type) {
