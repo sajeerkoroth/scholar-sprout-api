@@ -204,7 +204,7 @@ class PracticeService {
                 .param(id).update();
         }
         row = inChosenChapters(lock(childSub, id), coming);
-        ServedItem first = serve(row).orElse(null);
+        ServedItem first = serve(row, ExamQuest.chapters(coming)).orElse(null);
         return new PracticeSession(id, Kind.EXAM, null, null, row.skills(), row.itemCount(), answered,
             ExamQuest.Phase.valueOf(row.questPhase()), row.status(), row.startedAt(), first);
     }
@@ -326,7 +326,7 @@ class PracticeService {
             if (!row.questDay().equals(today())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "This exam quest's day is over");
             }
-            row = inChosenChapters(row, coming);
+            return serve(inChosenChapters(row, coming), ExamQuest.chapters(coming));
         }
         return serve(row);
     }
@@ -464,16 +464,27 @@ class PracticeService {
             .query(Integer.class).single();
     }
 
-    /** The current unanswered item, or a new one; empty when the skill has nothing more to serve. */
     private Optional<ServedItem> serve(SessionRow row) {
+        return serve(row, Map.of());
+    }
+
+    /**
+     * The current unanswered item, or a new one; empty when the skill has nothing more to serve.
+     *
+     * @param chapters for an exam quest, the chosen chapters that map each skill: items stay inside their scope
+     *                 (docs#102), so an open item that may be outside it is replaced
+     */
+    private Optional<ServedItem> serve(SessionRow row, Map<String, List<String>> chapters) {
         boolean skippedWithHint = false;
         if (row.currentItem() != null) {
-            Optional<PracticeItem> current = rebuildCurrent(row);
+            Optional<PracticeItem> current = items.inScope(row.childSub(), ref(row.currentItem()),
+                row.currentSkillCode(), chapters.getOrDefault(row.currentSkillCode(), List.of()))
+                ? rebuildCurrent(row) : Optional.empty();
             if (current.isPresent()) {
                 // Asking again shows the hint if it opened shown or the child asked for it.
                 return Optional.of(current.get().served(row.currentSlot(), row.currentHintUsed(), row.role().shown()));
             }
-            // The current item can no longer be rebuilt (content or generator changed): its slot is skipped, and
+            // The current item can no longer be rebuilt (content or generator changed) or served: its slot is skipped, and
             // a hint it opened with (or the child asked for) carries to the item replacing it.
             skippedWithHint = row.currentHintUsed();
         }
@@ -517,10 +528,12 @@ class PracticeService {
             skill = planned.get().skillCode();
             level = levels.forNextItem(row.childSub(), skill);
             if (planned.get().atom() != null) {
-                ref = items.refForAtom(row.childSub(), row.id(), skill, slot, level.level(), planned.get().atom());
+                ref = items.refForAtom(row.childSub(), row.id(), skill, slot, level.level(), planned.get().atom(),
+                    chapters.getOrDefault(skill, List.of()));
             }
             if (ref.isEmpty()) {
-                ref = items.refFor(row.childSub(), row.id(), skill, slot, level.level(), servedStatic);
+                ref = items.refFor(row.childSub(), row.id(), skill, slot, level.level(), servedStatic,
+                    chapters.getOrDefault(skill, List.of()));
             }
             if (ref.isPresent()) {
                 role = planned.get().role();
@@ -532,7 +545,8 @@ class PracticeService {
         for (int i = 0; i < skills.size() && ref.isEmpty(); i++) {
             skill = skills.get((turn + i) % skills.size());
             level = levels.forNextItem(row.childSub(), skill);
-            ref = items.refFor(row.childSub(), row.id(), skill, slot, level.level(), servedStatic);
+            ref = items.refFor(row.childSub(), row.id(), skill, slot, level.level(), servedStatic,
+                chapters.getOrDefault(skill, List.of()));
         }
         if (ref.isEmpty()) {
             return Optional.empty();

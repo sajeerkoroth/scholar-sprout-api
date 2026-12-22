@@ -1,5 +1,6 @@
 package org.scholarstride.scholarsprout.content.generator;
 
+import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
 
@@ -11,6 +12,9 @@ import java.util.Set;
  * A change in output for the same request needs a new {@link #version()}.
  */
 public interface ItemGenerator {
+
+    /** Param: comma-separated codes of the chapters whose scope, taken together, the item stays in (docs#102). */
+    String CHAPTERS = "chapters";
 
     String id();
 
@@ -34,5 +38,19 @@ public interface ItemGenerator {
      */
     default Map<String, String> paramsFor(String skill, int childGrade) {
         return Map.of();
+    }
+
+    /**
+     * As {@link #paramsFor(String, int)}, and also inside the scope of {@code chapters}, the chosen chapters that map
+     * {@code skill} (docs#102). Without limits per chapter, or with a chapter this generator has no decision for,
+     * the same as without chapters.
+     */
+    default Map<String, String> paramsFor(String skill, int childGrade, Collection<String> chapters) {
+        return paramsFor(skill, childGrade);
+    }
+
+    /** Whether {@code atom} is in the scope of one of {@code chapters}; true when there are no limits for them. */
+    default boolean inScope(String skill, String atom, Collection<String> chapters) {
+        return true;
     }
 }

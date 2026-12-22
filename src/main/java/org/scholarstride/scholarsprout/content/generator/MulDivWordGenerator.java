@@ -17,7 +17,8 @@ import java.util.SplittableRandom;
  *   <li>{@code unit-rate}: 5 m cost ₹100, so 20 m cost …, by way of 1 m (the double number line).</li>
  *   <li>{@code price-per-kg}: ₹46 for 1 kg, so 7 kg cost …; at difficulty 4–5 also half a kilogram.</li>
  *   <li>{@code share-equally}: 6 kg shared among 4 families in grams, or glasses filled from a jug.</li>
- *   <li>{@code vehicles-needed}: 342 students in buses of 41 need 9 buses.</li>
+ *   <li>{@code vehicles-needed}: 342 students in buses of 41 need 9 buses; for C01 alone (docs#102) the vehicles are
+ *       filled exactly.</li>
  *   <li>{@code multi-step}: multiply then take away or add, or divide then multiply.</li>
  * </ul>
  */
@@ -27,6 +28,11 @@ final class MulDivWordGenerator extends ChapterGenerator {
     static final List<String> ATOMS = List.of("multiply-length", "divide-length", "unit-rate", "price-per-kg",
         "share-equally", "vehicles-needed", "multi-step");
     static final int MAX = 99_999;
+    private static final String TRAVEL = "NCERT.MM5.C01";
+    private static final String LENGTH = "NCERT.MM5.C05";
+    private static final String DAIRY = "NCERT.MM5.C06";
+    private static final String WEIGHT = "NCERT.MM5.C08";
+    private static final String DIVISION = "NCERT.MM5.C09";
 
     /** Something to buy by length or weight, its unit, and the most of it a story buys. */
     private record Goods(String what, String unit, int most) {
@@ -55,6 +61,16 @@ final class MulDivWordGenerator extends ChapterGenerator {
             "multi-step", "stories with two steps"));
     }
 
+    /** What each of the five chapters asks (docs#102); see {@link #question} for the atoms two of them share. */
+    @Override
+    Map<String, List<String>> chapterAtoms(String skill) {
+        return Map.of(TRAVEL, List.of("vehicles-needed"),
+            LENGTH, List.of("multiply-length", "divide-length", "unit-rate"),
+            DAIRY, List.of("multi-step"),
+            WEIGHT, List.of("unit-rate", "price-per-kg", "share-equally", "multi-step"),
+            DIVISION, List.of("vehicles-needed", "multi-step"));
+    }
+
     @Override
     protected String pickAtom(String skill, int d, SplittableRandom rng) {
         return switch (d) {
@@ -69,14 +85,20 @@ final class MulDivWordGenerator extends ChapterGenerator {
 
     @Override
     protected Question question(String skill, String atom, int d, SplittableRandom rng) {
+        return question(skill, 0, atom, d, ChapterLimits.NONE, rng);
+    }
+
+    @Override
+    protected Question question(String skill, int grade, String atom, int d, ChapterLimits limits,
+                                SplittableRandom rng) {
         return switch (atom) {
             case "multiply-length" -> multiplyLength(d, rng);
             case "divide-length" -> divideLength(d, rng);
-            case "unit-rate" -> unitRate(d, rng);
+            case "unit-rate" -> unitRate(d, limits, rng);
             case "price-per-kg" -> pricePerKg(d, rng);
             case "share-equally" -> share(d, rng);
-            case "vehicles-needed" -> vehicles(d, rng);
-            default -> multiStep(d, rng);
+            case "vehicles-needed" -> exactVehicles(limits, rng) ? vehiclesFilled(d, rng) : vehicles(d, limits, rng);
+            default -> multiStep(d, limits, rng);
         };
     }
 
@@ -135,8 +157,8 @@ final class MulDivWordGenerator extends ChapterGenerator {
             n(total) + " ÷ " + parts + " = " + each + ", because " + each + " × " + parts + " = " + n(total) + ".");
     }
 
-    private static Question unitRate(int d, SplittableRandom rng) {
-        Goods g = pick(rng, GOODS);
+    private static Question unitRate(int d, ChapterLimits limits, SplittableRandom rng) {
+        Goods g = pick(rng, GOODS.stream().filter(x -> limits.allow(x.unit().equals("m") ? LENGTH : WEIGHT)).toList());
         int rate = between(rng, 5, d <= 2 ? 20 : 90);
         int have;
         int want;
@@ -219,9 +241,38 @@ final class MulDivWordGenerator extends ChapterGenerator {
                 + people + " = " + n(answer) + " " + unit + ".");
     }
 
-    private static Question vehicles(int d, SplittableRandom rng) {
+    /** C01's vehicles are filled exactly; C09's leave some people over. Without limits it is always C09's kind. */
+    private static boolean exactVehicles(ChapterLimits limits, SplittableRandom rng) {
+        return !limits.none() && limits.allow(TRAVEL) && (!limits.allow(DIVISION) || rng.nextBoolean());
+    }
+
+    /** C01 O8 (docs#102): groups that fill 2 to 9 vehicles exactly, with the card's friendly sizes. */
+    private static Question vehiclesFilled(int d, SplittableRandom rng) {
+        int size = pick(rng, switch (d) {
+            case 1 -> List.of(2, 3, 4);
+            case 2 -> List.of(3, 4, 6, 10);
+            case 3 -> List.of(6, 10, 20);
+            default -> List.of(20, 25, 180);
+        });
+        Trip t = size == 180 ? new Trip("travellers", "plane", "carries") : size >= 20
+            ? new Trip("students", "bus", "carries") : new Trip("tourists", size <= 4 ? "auto" : "boat", "carries");
+        int answer = between(rng, 2, 9);
+        int people = size * answer;
+        Mistakes m = new Mistakes(answer, 1, MAX).add(people - size, ErrorTags.SUBTRACTED_NOT_SHARED)
+            .add(answer + 1, ErrorTags.OFF_BY_ONE_GROUP).add(answer - 1, ErrorTags.OFF_BY_ONE_GROUP);
+        String vehicles = t.vehicle() + (t.vehicle().endsWith("s") ? "es" : "s");
+        return Question.number("vehicles-needed", n(people) + " " + t.people() + " go on a trip. Each " + t.vehicle()
+                + " " + t.verb() + " " + size + " " + t.people() + ", and every " + t.vehicle() + " is full. How many "
+                + vehicles + " are needed?", answer, m,
+            "Count up in " + size + "s until you reach " + n(people) + ".",
+            answer + " × " + size + " = " + n(people) + ", so " + answer + " " + vehicles + " are needed.");
+    }
+
+    private static Question vehicles(int d, ChapterLimits limits, SplittableRandom rng) {
         Trip t = pick(rng, TRIPS);
-        int size = d <= 2 ? pick(rng, List.of(4, 5, 6, 10, 20, 25)) : pick(rng, List.of(between(rng, 12, 60), 180));
+        // C09 divides by 180 only when nothing is left over, so within its limits a vehicle never has 180 seats.
+        int size = d <= 2 ? pick(rng, List.of(4, 5, 6, 10, 20, 25))
+            : limits.none() ? pick(rng, List.of(between(rng, 12, 60), 180)) : between(rng, 12, 60);
         int people;
         do {
             people = between(rng, size + 1, d == 1 ? 99 : d == 2 ? 999 : 9999);
@@ -238,10 +289,22 @@ final class MulDivWordGenerator extends ChapterGenerator {
                 + " left over need one more " + t.vehicle() + ", so " + answer + " " + vehicles + ".");
     }
 
-    private static Question multiStep(int d, SplittableRandom rng) {
-        switch (rng.nextInt(3)) {
-            case 0 -> {
-                int cows = between(rng, 6, d == 5 ? 60 : 30);
+    private enum Steps { MILK_LEFT, PENS_BOUGHT, SACKS_SHARED }
+
+    /** C06 multiplies, then adds or takes away, and never divides; C08 has the milk story; C09's divides first. */
+    private static List<Steps> steps(ChapterLimits limits) {
+        return List.of(Steps.values()).stream().filter(s -> switch (s) {
+            case MILK_LEFT -> limits.allow(DAIRY, WEIGHT);
+            case PENS_BOUGHT -> limits.allow(DAIRY);
+            case SACKS_SHARED -> limits.allow(DIVISION);
+        }).toList();
+    }
+
+    private static Question multiStep(int d, ChapterLimits limits, SplittableRandom rng) {
+        switch (pick(rng, steps(limits))) {
+            case MILK_LEFT -> {
+                // C08 multiplies by 25 at most.
+                int cows = between(rng, 6, !limits.allow(DAIRY) ? 25 : d == 5 ? 60 : 30);
                 int litres = between(rng, 6, 15);
                 int made = cows * litres;
                 int sold = between(rng, made / 4, made - 10);
@@ -254,7 +317,7 @@ final class MulDivWordGenerator extends ChapterGenerator {
                     cows + " × " + litres + " = " + n(made) + " l, and " + n(made) + " − " + n(sold) + " = " + n(answer)
                         + " l.");
             }
-            case 1 -> {
+            case PENS_BOUGHT -> {
                 int boxes = between(rng, 5, d == 5 ? 40 : 20);
                 int each = between(rng, 12, 48);
                 int had = between(rng, 10, 99);
@@ -267,7 +330,7 @@ final class MulDivWordGenerator extends ChapterGenerator {
                     boxes + " × " + each + " = " + n(boxes * each) + ", and " + n(boxes * each) + " + " + had + " = "
                         + n(answer) + " pens.");
             }
-            default -> {
+            default -> { // SACKS_SHARED
                 int sacks = between(rng, 3, d == 5 ? 20 : 10);
                 int each;
                 do {

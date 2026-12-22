@@ -63,6 +63,13 @@ final class FlatShapesGenerator extends ChapterGenerator {
             "horizontal", "sleeping lines", "slanting", "slanting lines"));
     }
 
+    /** C04 tells straight edges from curved ones; naming a line's direction is C05 (docs#102). */
+    @Override
+    Map<String, List<String>> chapterAtoms(String skill) {
+        return skill.equals(LINES) ? Map.of("NCERT.JM2.C04", List.of("straight-vs-curved"),
+            "NCERT.JM2.C05", atoms(LINES)) : Map.of();
+    }
+
     @Override
     protected String pickAtom(String skill, int d, SplittableRandom rng) {
         if (skill.equals(LINES)) {

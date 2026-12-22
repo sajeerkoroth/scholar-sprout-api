@@ -36,6 +36,13 @@ final class Compare100Generator extends ChapterGenerator {
             "order-descending", "putting numbers in order"));
     }
 
+    /** C01 compares and orders; C03 finds the number before, after or between (docs#102). */
+    @Override
+    Map<String, List<String>> chapterAtoms(String skill) {
+        return Map.of("NCERT.JM2.C01", List.of("compare-tens", "compare-ones", "largest-from-digits",
+            "order-descending"), "NCERT.JM2.C03", List.of("before-after-between"));
+    }
+
     @Override
     protected String pickAtom(String skill, int d, SplittableRandom rng) {
         return ATOMS.get(d - 1);

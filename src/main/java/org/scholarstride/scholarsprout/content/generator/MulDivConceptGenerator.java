@@ -76,6 +76,14 @@ final class MulDivConceptGenerator extends ChapterGenerator {
             "share-equally", "sharing equally", "how-many-groups", "making equal groups"));
     }
 
+    /** C07 multiplies only in its measurement stories; those stories are not in C08 (docs#102). */
+    @Override
+    Map<String, List<String>> chapterAtoms(String skill) {
+        return skill.equals(MUL) ? Map.of("NCERT.JM2.C07", List.of("recipe-scale", "balance-swap"),
+            "NCERT.JM2.C08", List.of("groups-of", "repeated-addition", "times-sign", "equal-groups-story",
+                "swap-order", "build-table")) : Map.of();
+    }
+
     @Override
     protected String pickAtom(String skill, int d, SplittableRandom rng) {
         if (skill.equals(DIV)) {

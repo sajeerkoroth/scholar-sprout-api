@@ -86,6 +86,13 @@ final class TimeGenerator extends ChapterGenerator {
         return Map.copyOf(map);
     }
 
+    /** C01 reads one month's calendar only: no months, and no days to add up (docs#102). */
+    @Override
+    Map<String, List<String>> chapterAtoms(String skill) {
+        return skill.equals(CALENDAR) ? Map.of("NCERT.JM2.C01", List.of("day-order", "date-to-day"),
+            "NCERT.JM2.C09", atoms(CALENDAR)) : Map.of();
+    }
+
     @Override
     protected String pickAtom(String skill, int d, SplittableRandom rng) {
         return switch (skill) {

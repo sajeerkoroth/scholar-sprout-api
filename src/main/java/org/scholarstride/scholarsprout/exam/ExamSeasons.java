@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -90,9 +91,12 @@ public class ExamSeasons {
     record CarryOverSkill(String skillCode, String title, String subject, Forgetting.State state, int mastery) {
     }
 
-    /** One exam still to come, for the exam quest (docs#64); its playable skills are in chapter order, each once. */
+    /**
+     * One exam still to come, for the exam quest (docs#64); its playable skills are in chapter order, each once.
+     * {@code chapters} has the chosen chapters that map each skill (docs#102).
+     */
     public record QuestSubject(UUID seasonId, Subject subject, LocalDate from, LocalDate examDate,
-                               List<String> skills) {
+                               List<String> skills, Map<String, List<String>> chapters) {
     }
 
     private record SeasonRow(UUID id, String name, String status, boolean examMode) {
@@ -257,10 +261,15 @@ public class ExamSeasons {
     public Optional<List<QuestSubject>> coming(String childSub) {
         return seasons(childSub).stream().filter(s -> s.examMode(today())).findFirst()
             .map(s -> s.subjects().stream().filter(x -> !x.examDate().isBefore(today()))
-                .map(x -> new QuestSubject(s.row().id(), x.subject(), x.planFrom(), x.examDate(),
-                    items.playableAmong(catalog.mapped(s.chapters().getOrDefault(x.subject(), List.of())).values()
-                        .stream().flatMap(c -> c.skills().stream()).map(MappedSkill::code).distinct().toList())))
-                .toList());
+                .map(x -> quest(s.row().id(), x, s.chapters().getOrDefault(x.subject(), List.of()))).toList());
+    }
+
+    private QuestSubject quest(UUID seasonId, SubjectRow exam, List<String> chosen) {
+        Map<String, List<String>> chapters = new LinkedHashMap<>();
+        catalog.mapped(chosen).forEach((code, chapter) -> chapter.skills()
+            .forEach(k -> chapters.computeIfAbsent(k.code(), c -> new ArrayList<>()).add(code)));
+        return new QuestSubject(seasonId, exam.subject(), exam.planFrom(), exam.examDate(),
+            items.playableAmong(List.copyOf(chapters.keySet())), chapters);
     }
 
     /** Chapters of the active season's exams still to come, by exam date, book and number; exam mode may be off (docs#106). */

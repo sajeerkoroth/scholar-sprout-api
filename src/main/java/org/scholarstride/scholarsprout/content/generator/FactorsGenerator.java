@@ -57,6 +57,14 @@ final class FactorsGenerator extends ChapterGenerator {
             Map.entry("div-by-10", "dividing by 10")));
     }
 
+    /** C06 has only the clue puzzles about multiples; factors themselves are chapter 13 (docs#102). */
+    @Override
+    Map<String, List<String>> chapterAtoms(String skill) {
+        return skill.equals(FACTORS) ? Map.of("NCERT.MM5.C06", List.of("mystery-number"),
+            "NCERT.MM5.C13", List.of("list-factors", "is-multiple", "common-multiples", "common-factors",
+                "repeat-every-n-days")) : Map.of();
+    }
+
     @Override
     protected String pickAtom(String skill, int d, SplittableRandom rng) {
         return switch (skill) {

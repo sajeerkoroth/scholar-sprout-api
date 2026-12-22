@@ -25,7 +25,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Plans the day's exam quest (docs#64): which skills and facts fill its slots, and how many items it has. Only skills
- * of the chosen chapters are planned, so nothing else can be served.
+ * of the chosen chapters are planned, and only facts inside those chapters' scope (docs#102), so nothing else can be
+ * served.
  * <ul>
  *   <li>Phases per exam, by days left: LEARNING; REVISION in the last {@value ExamPace#REVISION_PERCENT}% of the days since the
  *       subject joined the season (or as soon as every skill is mastered); EXAM_EVE the day before; WARM_UP on the day. An exam
@@ -108,7 +109,7 @@ class ExamQuest {
             targets = cycle(strongest(all, ratings).stream().map(s -> new Target(s, null)).toList(), count);
         } else if (nearest == 1) {
             phase = Phase.EXAM_EVE;
-            targets = cycle(weakest(childSub, all, ratings, places(count)), count);
+            targets = cycle(weakest(childSub, all, chapters(subjects), ratings, places(count)), count);
         } else {
             QuestSubject first = subjects.stream().min(Comparator.comparing(QuestSubject::examDate)).orElseThrow();
             phase = phase(first, today, ratings, now);
@@ -219,9 +220,18 @@ class ExamQuest {
             (String c) -> ratings.containsKey(c) ? -ratings.get(c).rating() : 0)).limit(WARM_UP_ITEMS).toList();
     }
 
-    private List<Target> weakest(String childSub, Set<String> skills, Map<String, Rating> ratings, int wanted) {
+    /** The chosen chapters that map each skill. */
+    static Map<String, List<String>> chapters(List<QuestSubject> subjects) {
+        Map<String, List<String>> chapters = new HashMap<>();
+        subjects.forEach(s -> chapters.putAll(s.chapters())); // a skill belongs to one subject
+        return chapters;
+    }
+
+    private List<Target> weakest(String childSub, Set<String> skills, Map<String, List<String>> chapters,
+                                 Map<String, Rating> ratings, int wanted) {
         List<Target> targets = new ArrayList<>(mastery.atoms(childSub).stream()
-            .filter(a -> a.attempts() > 0 && skills.contains(a.skillCode()) && SlotPlan.storable(a.atom()))
+            .filter(a -> a.attempts() > 0 && skills.contains(a.skillCode()) && SlotPlan.storable(a.atom())
+                && items.inScope(a.skillCode(), a.atom(), chapters.getOrDefault(a.skillCode(), List.of())))
             .sorted(Comparator.comparingDouble(Rating::rating)).limit(wanted)
             .map(a -> new Target(a.skillCode(), a.atom())).toList());
         Set<String> covered = targets.stream().map(Target::skill).collect(Collectors.toSet());

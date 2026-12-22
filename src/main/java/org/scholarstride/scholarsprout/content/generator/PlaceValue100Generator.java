@@ -32,6 +32,13 @@ final class PlaceValue100Generator extends ChapterGenerator {
             "group-tens", "grouping things in tens"));
     }
 
+    /** C03 only reads and places numbers on a string of tens and ones; the rest is C01 (docs#102). */
+    @Override
+    Map<String, List<String>> chapterAtoms(String skill) {
+        return Map.of("NCERT.JM2.C01", ATOMS,
+            "NCERT.JM2.C03", List.of("tens-ones-to-number", "number-to-tens-ones"));
+    }
+
     @Override
     protected String pickAtom(String skill, int d, SplittableRandom rng) {
         return ATOMS.get(d - 1);

@@ -31,6 +31,8 @@ final class ConvertGenerator extends ChapterGenerator {
     static final List<String> ATOMS = List.of("mm-cm", "cm-m", "m-km", "kg-g", "g-mg", "l-ml", "quintal-tonne",
         "mixed-to-single", "single-to-mixed", "place-of-zero-error", "compare-mixed", "add-mixed", "subtract-mixed");
     static final int MAX = 99_999;
+    private static final String LENGTH = "NCERT.MM5.C05";
+    private static final String WEIGHT = "NCERT.MM5.C08";
     /** Numbers a conversion never asks for or answers with, because the hint ("1 m = 100 cm") shows them. */
     private static final Set<Integer> IN_HINTS = Set.of(1, 10, 100, 1000);
     /** The pairs whose small part can be too short for its places (a zero must hold a place). */
@@ -53,6 +55,20 @@ final class ConvertGenerator extends ChapterGenerator {
             Map.entry("subtract-mixed", "taking away amounts in mixed units")));
     }
 
+    /** C05 converts lengths, C08 weights and capacities; the mixed-unit atoms are in both (docs#102). */
+    @Override
+    Map<String, List<String>> chapterAtoms(String skill) {
+        return Map.of(LENGTH, List.of("mm-cm", "cm-m", "m-km", "mixed-to-single", "single-to-mixed",
+            "place-of-zero-error", "compare-mixed", "add-mixed", "subtract-mixed"),
+            WEIGHT, List.of("kg-g", "g-mg", "l-ml", "quintal-tonne", "mixed-to-single", "single-to-mixed",
+                "place-of-zero-error", "compare-mixed", "add-mixed", "subtract-mixed"));
+    }
+
+    /** The pairs of units the chapters use. */
+    private static List<Pair> pairs(List<Pair> all, ChapterLimits limits) {
+        return all.stream().filter(p -> limits.allow(p.kind() == Units.Kind.LENGTH ? LENGTH : WEIGHT)).toList();
+    }
+
     @Override
     protected String pickAtom(String skill, int d, SplittableRandom rng) {
         return switch (d) {
@@ -68,14 +84,20 @@ final class ConvertGenerator extends ChapterGenerator {
 
     @Override
     protected Question question(String skill, String atom, int d, SplittableRandom rng) {
+        return question(skill, 0, atom, d, ChapterLimits.NONE, rng);
+    }
+
+    @Override
+    protected Question question(String skill, int grade, String atom, int d, ChapterLimits limits,
+                                SplittableRandom rng) {
         return switch (atom) {
             case "quintal-tonne" -> quintalTonne(d, rng);
-            case "mixed-to-single" -> mixedToSingle(d, rng);
-            case "place-of-zero-error" -> placeOfZero(d, rng);
-            case "single-to-mixed" -> singleToMixed(d, rng);
-            case "compare-mixed" -> compare(d, rng);
-            case "add-mixed" -> add(d, rng);
-            case "subtract-mixed" -> subtract(d, rng);
+            case "mixed-to-single" -> mixedToSingle(d, limits, rng);
+            case "place-of-zero-error" -> placeOfZero(d, limits, rng);
+            case "single-to-mixed" -> singleToMixed(d, limits, rng);
+            case "compare-mixed" -> compare(d, limits, rng);
+            case "add-mixed" -> add(d, limits, rng);
+            case "subtract-mixed" -> subtract(d, limits, rng);
             default -> pair(pairOf(atom), d, rng);
         };
     }
@@ -164,8 +186,8 @@ final class ConvertGenerator extends ChapterGenerator {
         return between(rng, p.factor() / 10, p.factor() - 1);
     }
 
-    private static Question mixedToSingle(int d, SplittableRandom rng) {
-        Pair p = pick(rng, Units.MIXED);
+    private static Question mixedToSingle(int d, ChapterLimits limits, SplittableRandom rng) {
+        Pair p = pick(rng, pairs(Units.MIXED, limits));
         int big = between(rng, 2, maxBig(p, Math.min(d, 3)) - 1);
         int part = fullSmall(p, rng);
         int total = big * p.factor() + part;
@@ -193,8 +215,8 @@ final class ConvertGenerator extends ChapterGenerator {
         return big * p.factor() + part * shift;
     }
 
-    private static Question placeOfZero(int d, SplittableRandom rng) {
-        Pair p = pick(rng, WITH_ZEROS);
+    private static Question placeOfZero(int d, ChapterLimits limits, SplittableRandom rng) {
+        Pair p = pick(rng, pairs(WITH_ZEROS, limits));
         int big = between(rng, 2, maxBig(p, Math.min(d, 3)) - 1);
         int part = shortSmall(p, rng);
         int total = big * p.factor() + part;
@@ -210,8 +232,8 @@ final class ConvertGenerator extends ChapterGenerator {
                 + " + " + n(part) + " = " + n(total) + ", so " + shown + " = " + n(total) + " " + p.small() + ".");
     }
 
-    private static Question singleToMixed(int d, SplittableRandom rng) {
-        Pair p = pick(rng, Units.MIXED);
+    private static Question singleToMixed(int d, ChapterLimits limits, SplittableRandom rng) {
+        Pair p = pick(rng, pairs(Units.MIXED, limits));
         int big = between(rng, 2, maxBig(p, Math.min(d, 3)) - 1);
         int part = rng.nextBoolean() ? fullSmall(p, rng) : between(rng, 1, p.factor() - 1);
         int total = big * p.factor() + part;
@@ -241,8 +263,8 @@ final class ConvertGenerator extends ChapterGenerator {
         return a < b ? "<" : a == b ? "=" : ">";
     }
 
-    private static Question compare(int d, SplittableRandom rng) {
-        Pair p = pick(rng, WITH_ZEROS);
+    private static Question compare(int d, ChapterLimits limits, SplittableRandom rng) {
+        Pair p = pick(rng, pairs(WITH_ZEROS, limits));
         int big = between(rng, 2, maxBig(p, Math.min(d, 3)) - 1);
         int part = shortSmall(p, rng);
         int left = big * p.factor() + part;
@@ -277,13 +299,17 @@ final class ConvertGenerator extends ChapterGenerator {
             l + " = " + n(left) + " " + p.small() + ", so " + l + " " + correct + " " + r + ".");
     }
 
-    /** The pairs for adding and taking away: centimetres and metres or millimetres at difficulty 1–2, any from 3. */
-    private static Pair addPair(int d, SplittableRandom rng) {
-        return d <= 2 ? pick(rng, List.of(Units.MM_CM, Units.CM_M)) : pick(rng, Units.MIXED);
+    /**
+     * The pairs for adding and taking away: centimetres and metres or millimetres at difficulty 1–2 (any, if the
+     * chapters have no lengths), any from 3.
+     */
+    private static Pair addPair(int d, ChapterLimits limits, SplittableRandom rng) {
+        List<Pair> small = pairs(List.of(Units.MM_CM, Units.CM_M), limits);
+        return pick(rng, d <= 2 && !small.isEmpty() ? small : pairs(Units.MIXED, limits));
     }
 
-    private static Question add(int d, SplittableRandom rng) {
-        Pair p = addPair(d, rng);
+    private static Question add(int d, ChapterLimits limits, SplittableRandom rng) {
+        Pair p = addPair(d, limits, rng);
         int cap = Math.min(d <= 2 ? 9 : 49, MAX / p.factor() / 2 - 1);
         int b1 = between(rng, 1, cap);
         int b2 = between(rng, 1, cap);
@@ -314,8 +340,8 @@ final class ConvertGenerator extends ChapterGenerator {
         return Question.choice("add-mixed", stem + " = ?", p.mixed(total), wrong, hint, explain);
     }
 
-    private static Question subtract(int d, SplittableRandom rng) {
-        Pair p = addPair(d, rng);
+    private static Question subtract(int d, ChapterLimits limits, SplittableRandom rng) {
+        Pair p = addPair(d, limits, rng);
         int cap = Math.min(d <= 2 ? 9 : 99, MAX / p.factor() - 1);
         int b1 = between(rng, 2, cap);
         int b2 = between(rng, 1, b1 - 1);
