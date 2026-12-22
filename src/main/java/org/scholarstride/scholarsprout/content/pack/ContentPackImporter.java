@@ -8,12 +8,17 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
+import org.scholarstride.scholarsprout.content.catalog.SkillCatalog;
+import org.scholarstride.scholarsprout.content.pack.PackFormat.Chapter;
+import org.scholarstride.scholarsprout.content.pack.PackFormat.ChapterSkill;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.Content;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.ErrorTag;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.ItemHead;
@@ -45,8 +50,8 @@ import tools.jackson.databind.json.JsonMapper;
  *       file, and that every item's image is in it.</li>
  *   <li>Write everything in one transaction and make the pack the only active one.</li>
  * </ol>
- * The same tag with the same checksum is a no-op once active; with a different checksum it is refused.
- * Skill codes are never deleted (they are permanent); word lists are replaced; item versions are kept.
+ * The same tag with the same checksum is a no-op once active and its chapters are stored; with a different checksum it is refused.
+ * Skill and chapter codes are never deleted (they are permanent); word lists are replaced; item versions are kept.
  */
 @Service
 public class ContentPackImporter {
@@ -98,15 +103,39 @@ public class ContentPackImporter {
             throw ContentPackException.corrupt(tag, "content.json version does not match the manifest");
         }
 
+        checkChapters(tag, content);
         List<Blob> media = media(tag, manifest.media(), content);
 
         ImportResult result = tx.execute(status -> write(tag, manifest, content, sha, media));
         if (!result.alreadyImported()) {
-            log.info("Imported content pack {} ({} skills, {} items, {} word lists)", tag,
-                result.counts().skills(), result.counts().items(), result.counts().wordlists());
+            log.info("Imported content pack {} ({} skills, {} items, {} word lists, {} chapters)", tag,
+                result.counts().skills(), result.counts().items(), result.counts().wordlists(),
+                result.counts().chapters());
             events.publishEvent(new ContentPackImported(tag));
         }
         return result;
+    }
+
+    /** The content repo checks its cards in full; this only refuses what the chapter tables could not hold. */
+    private static void checkChapters(String tag, Content content) {
+        Set<String> known = content.skills().stream().map(Skill::code).collect(Collectors.toSet());
+        for (Chapter c : content.chapters()) {
+            if (Stream.of(c.code(), c.book(), c.title(), c.edition(), c.source(), c.outcomes(), c.offlineActivities(),
+                    c.skills()).anyMatch(Objects::isNull) || c.skills().isEmpty()
+                    || c.skills().stream().anyMatch(s -> s.outcomes() == null)) {
+                throw ContentPackException.corrupt(tag, "chapter " + c.code() + " is incomplete");
+            }
+            List<String> codes = c.skills().stream().map(ChapterSkill::code).toList();
+            if (!known.containsAll(codes) || Set.copyOf(codes).size() != codes.size()) {
+                throw ContentPackException.corrupt(tag, "chapter " + c.code() + " maps a missing or repeated skill");
+            }
+            if (!codes.stream().allMatch(code -> code.matches("[MES]\\..+"))) {
+                throw ContentPackException.corrupt(tag, "chapter " + c.code() + " maps a skill of an unknown subject");
+            }
+            if (codes.stream().map(SkillCatalog::subject).distinct().count() != 1) {
+                throw ContentPackException.corrupt(tag, "chapter " + c.code() + " maps skills of more than one subject");
+            }
+        }
     }
 
     /** Fetches and verifies the pinned media release; empty when the pack pins none and no item needs an image. */
@@ -175,14 +204,15 @@ public class ContentPackImporter {
                 "SELECT id, sha256, active, imported_at FROM content.content_pack WHERE tag = ? FOR UPDATE")
             .param(tag).query().listOfRows().stream().findFirst();
         ImportResult.Counts counts = new ImportResult.Counts(content.skills().size(), content.items().size(),
-            content.wordlists().size(), media.size());
+            content.wordlists().size(), media.size(), content.chapters().size());
 
         if (existing.isPresent()) {
             Map<String, Object> row = existing.get();
             if (!sha.equals(row.get("sha256"))) {
                 throw ContentPackException.conflict(tag);
             }
-            if (Boolean.TRUE.equals(row.get("active"))) {
+            // A pack made active by an API from before chapters (docs#62) is imported again, to load them.
+            if (Boolean.TRUE.equals(row.get("active")) && chaptersStored(content)) {
                 return new ImportResult(tag, manifest.version(), sha, time(row.get("imported_at")), true,
                     true, counts);
             }
@@ -246,6 +276,32 @@ public class ContentPackImporter {
                 .params(w.getKey(), w.getValue().skill(), json.writeValueAsString(w.getValue().words())).update();
         }
 
+        for (Chapter c : content.chapters()) {
+            // Chapter cards carry no subject; checkChapters made sure all their skills share one.
+            String subject = SkillCatalog.subject(c.skills().getFirst().code());
+            jdbc.sql("""
+                    INSERT INTO content.chapter (code, book, grade, subject, number, title, edition, source_url,
+                      outcomes, offline_activities, retired, replaced_by)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), CAST(? AS jsonb), ?, ?)
+                    ON CONFLICT (code) DO UPDATE SET book = EXCLUDED.book, grade = EXCLUDED.grade,
+                      subject = EXCLUDED.subject, number = EXCLUDED.number, title = EXCLUDED.title,
+                      edition = EXCLUDED.edition, source_url = EXCLUDED.source_url, outcomes = EXCLUDED.outcomes,
+                      offline_activities = EXCLUDED.offline_activities, retired = EXCLUDED.retired,
+                      replaced_by = EXCLUDED.replaced_by
+                    """)
+                .params(c.code(), c.book(), c.grade(), subject, c.chapter(), c.title(), c.edition(), c.source(),
+                    json.writeValueAsString(c.outcomes()), json.writeValueAsString(c.offlineActivities()),
+                    c.isRetired(), c.replacedBy())
+                .update();
+            jdbc.sql("DELETE FROM content.chapter_skill WHERE chapter_code = ?").param(c.code()).update();
+            for (ChapterSkill s : c.skills()) {
+                jdbc.sql("""
+                        INSERT INTO content.chapter_skill (chapter_code, skill_code, outcomes)
+                        VALUES (?, ?, CAST(? AS jsonb))
+                        """).params(c.code(), s.code(), json.writeValueAsString(s.outcomes())).update();
+            }
+        }
+
         for (Blob b : media) {
             jdbc.sql("""
                     INSERT INTO content.media (sha256, media_id, mime, alt_text, bytes, data, media_tag)
@@ -261,6 +317,11 @@ public class ContentPackImporter {
         jdbc.sql("UPDATE content.content_pack SET active = FALSE WHERE active AND id <> ?").param(packId).update();
         jdbc.sql("UPDATE content.content_pack SET active = TRUE WHERE id = ?").param(packId).update();
         return new ImportResult(tag, manifest.version(), sha, importedAt, true, false, counts);
+    }
+
+    private boolean chaptersStored(Content content) {
+        return Set.copyOf(jdbc.sql("SELECT code FROM content.chapter").query(String.class).list())
+            .containsAll(content.chapters().stream().map(Chapter::code).toList());
     }
 
     private <T> T read(String tag, byte[] bytes, Class<T> type) {

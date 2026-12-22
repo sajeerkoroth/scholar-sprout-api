@@ -103,6 +103,43 @@ paths:
           description: This tag was imported before with different content
         "422":
           description: The pack is corrupt (checksum or format), nothing was changed
+  /chapters:
+    get:
+      operationId: listChapters
+      summary: The textbook chapters of one grade and subject (any signed-in user)
+      description: |
+        NCERT chapters imported with the content pack, in book and chapter order. Only chapters of exactly this
+        grade are listed, and retired chapters are left out. Outcomes and activities are in our own words; the
+        textbook itself is only linked. Empty when the imported pack has no chapters for this grade and subject.
+      tags: [content]
+      parameters:
+        - name: grade
+          in: query
+          required: true
+          description: School grade, 0 = KG
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 12
+        - name: subject
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [MATHS, ENGLISH, SCIENCE]
+      responses:
+        "200":
+          description: The chapters, by book then chapter number
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Chapter"
+        "400":
+          description: Grade or subject is missing or not valid
+        "401":
+          description: Missing, expired or wrong-audience token
   /me/skills:
     get:
       operationId: getMySkills
@@ -700,6 +737,50 @@ components:
         media:
           type: integer
           description: Images the pack's media release provides
+        chapters:
+          type: integer
+          description: Textbook chapters in the pack (0 for packs released before chapters)
+    Chapter:
+      type: object
+      required: [code, book, number, title, sourceUrl, outcomes, offlineActivities]
+      properties:
+        code:
+          type: string
+          description: Permanent chapter code
+          example: NCERT.MM5.C02
+        book:
+          type: string
+          description: Book name to show
+          example: Maths Mela
+        number:
+          type: integer
+          description: Chapter number in the book
+        title:
+          type: string
+        sourceUrl:
+          type: string
+          format: uri
+          description: The official chapter PDF on ncert.nic.in
+        outcomes:
+          type: array
+          description: What the child learns in this chapter
+          items:
+            $ref: "#/components/schemas/ChapterOutcome"
+        offlineActivities:
+          type: array
+          description: Chapter work the app cannot test, to do at home
+          items:
+            type: string
+    ChapterOutcome:
+      type: object
+      required: [id, text]
+      properties:
+        id:
+          type: string
+          description: Unique within the chapter
+          example: O1
+        text:
+          type: string
     ChildLink:
       type: object
       required: [parentSub, grade]

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import tools.jackson.databind.JsonNode;
 
@@ -41,7 +42,32 @@ final class PackFormat {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Content(int format, String version, List<Skill> skills, List<ErrorTag> errorTags, List<JsonNode> items,
-                   Map<String, Wordlist> wordlists) {
+                   Map<String, Wordlist> wordlists, List<Chapter> chapters) {
+
+        /** Packs before content-v0.4.0 have no chapters. */
+        Content {
+            chapters = chapters == null ? List.of() : chapters;
+        }
+    }
+
+    /** A human-reviewed chapter card (content schemas/chapter.schema.json); only the parts the API uses. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Chapter(String code, String book, int grade, int chapter, String title, String edition, String source,
+                   List<Outcome> outcomes, List<ChapterSkill> skills,
+                   @JsonProperty("offline_activities") List<String> offlineActivities, Boolean retired,
+                   String replacedBy) {
+
+        boolean isRetired() {
+            return Boolean.TRUE.equals(retired);
+        }
+    }
+
+    record Outcome(String id, String text) {
+    }
+
+    /** A skill the chapter teaches and the ids of the outcomes it covers. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record ChapterSkill(String code, List<String> outcomes) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
