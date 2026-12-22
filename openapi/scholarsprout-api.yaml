@@ -1125,6 +1125,12 @@ components:
         examDate:
           type: string
           format: date
+        behind:
+          type: boolean
+          description: |
+            Parent endpoints only, and only until the exam date of an ACTIVE season has passed (docs#65); absent when no
+            chosen chapter has progress. True when the chapters' average progress is more than 10 points below the pace
+            that finishes learning before revision, the last 30% of the days since the subject joined the season.
         chapters:
           type: array
           description: The chosen chapters, by book then number
@@ -1150,6 +1156,11 @@ components:
           description: The official chapter PDF on ncert.nic.in
         progress:
           $ref: "#/components/schemas/ExamProgress"
+        notReady:
+          type: boolean
+          description: |
+            Parent endpoints only, and only until the exam date of an ACTIVE season has passed (docs#65); absent when
+            the chapter has no progress. True when revision has started and progress is under 80.
         readyAt:
           type: string
           format: date-time

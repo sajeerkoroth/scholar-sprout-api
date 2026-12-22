@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -68,12 +69,14 @@ public class ExamSeasons {
     record ExamSeason(UUID id, String name, Status status, List<ExamSubject> subjects) {
     }
 
-    record ExamSubject(Subject subject, LocalDate examDate, List<ChapterProgress> chapters) {
+    /** {@code behind} is for the parent only (docs#65), as is {@code notReady} below: null for the child. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record ExamSubject(Subject subject, LocalDate examDate, Boolean behind, List<ChapterProgress> chapters) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record ChapterProgress(String code, String book, int number, String title, String sourceUrl, Integer progress,
-                           Instant readyAt, int skillsMastered, int skillsInApp, List<String> notInApp,
+                           Boolean notReady, Instant readyAt, int skillsMastered, int skillsInApp, List<String> notInApp,
                            List<OutcomeProgress> outcomes) {
     }
 
@@ -128,11 +131,13 @@ public class ExamSeasons {
         this.mastery = mastery;
     }
 
-    ExamOverview overview(String childSub, boolean withArchived) {
+    /** The parent also sees the archived seasons and the risk wording. */
+    ExamOverview overview(String childSub, boolean forParent) {
         settle(childSub);
         award(childSub, unbadged(childSub, null)); // skills mastered before the season was made
-        List<Season> seasons = seasons(childSub).stream().filter(s -> withArchived || !s.row().archived()).toList();
-        return new ExamOverview(seasons.stream().anyMatch(s -> s.examMode(today())), views(childSub, seasons));
+        List<Season> seasons = seasons(childSub).stream().filter(s -> forParent || !s.row().archived()).toList();
+        return new ExamOverview(seasons.stream().anyMatch(s -> s.examMode(today())),
+            views(childSub, seasons, forParent));
     }
 
     ExamSeason create(ChildProfile child, String parentSub, String name, List<SubjectPlan> plans) {
@@ -488,11 +493,12 @@ public class ExamSeasons {
             chapters.getOrDefault(r.id(), Map.of()))).toList();
     }
 
+    /** As the parent sees it: only parents change seasons. */
     private ExamSeason view(String childSub, UUID seasonId) {
-        return views(childSub, List.of(season(childSub, seasonId))).getFirst();
+        return views(childSub, List.of(season(childSub, seasonId)), true).getFirst();
     }
 
-    private List<ExamSeason> views(String childSub, List<Season> seasons) {
+    private List<ExamSeason> views(String childSub, List<Season> seasons, boolean forParent) {
         Map<String, MappedChapter> known = catalog.mapped(seasons.stream()
             .flatMap(s -> s.chapters().values().stream()).flatMap(List::stream).collect(Collectors.toSet()));
         Set<String> playable = Set.copyOf(items.playableAmong(known.values().stream()
@@ -500,17 +506,30 @@ public class ExamSeasons {
         Map<String, Standing> standings = standings(childSub);
         Map<String, Instant> badges = badges(childSub);
         return seasons.stream().map(s -> new ExamSeason(s.row().id(), s.row().name(), s.status(today()),
-            s.subjects().stream().map(x -> new ExamSubject(x.subject(), x.examDate(), known.values().stream()
-                .filter(c -> s.chapters().getOrDefault(x.subject(), List.of()).contains(c.chapter().code()))
-                .map(c -> progress(c, playable, standings, badges)).toList())).toList())).toList();
+            s.subjects().stream().map(x -> {
+                boolean risk = forParent && s.status(today()) == Status.ACTIVE && !x.examDate().isBefore(today());
+                List<ChapterProgress> chapters = known.values().stream()
+                    .filter(c -> s.chapters().getOrDefault(x.subject(), List.of()).contains(c.chapter().code()))
+                    .map(c -> progress(c, playable, standings, badges, risk ? x : null)).toList();
+                List<Integer> measured = chapters.stream().map(ChapterProgress::progress).filter(Objects::nonNull)
+                    .toList();
+                Boolean behind = risk && !measured.isEmpty()
+                    ? (Boolean) ExamPace.behind(measured, x.planFrom(), x.examDate(), today()) : null;
+                return new ExamSubject(x.subject(), x.examDate(), behind, chapters);
+            }).toList())).toList();
     }
 
-    private static ChapterProgress progress(MappedChapter mapped, Set<String> playable,
-                                            Map<String, Standing> standings, Map<String, Instant> badges) {
+    /** {@code exam} is set when the parent is to see the risk for it, else null. */
+    private ChapterProgress progress(MappedChapter mapped, Set<String> playable,
+                                     Map<String, Standing> standings, Map<String, Instant> badges,
+                                     SubjectRow exam) {
         ChapterCatalog.Chapter c = mapped.chapter();
         List<MappedSkill> inApp = mapped.skills().stream().filter(s -> playable.contains(s.code())).toList();
         List<Standing> all = inApp.stream().map(s -> standings.getOrDefault(s.code(), Standing.NEW)).toList();
-        return new ChapterProgress(c.code(), c.book(), c.number(), c.title(), c.sourceUrl(), ExamProgress.of(all),
+        Integer progress = ExamProgress.of(all);
+        Boolean notReady = exam != null && progress != null
+            ? (Boolean) ExamPace.notReady(progress, exam.planFrom(), exam.examDate(), today()) : null;
+        return new ChapterProgress(c.code(), c.book(), c.number(), c.title(), c.sourceUrl(), progress, notReady,
             badges.get(c.code()),
             (int) all.stream().filter(Standing::mastered).count(), all.size(),
             mapped.skills().stream().filter(s -> !playable.contains(s.code())).map(MappedSkill::title).toList(),

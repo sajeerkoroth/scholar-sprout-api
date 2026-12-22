@@ -31,6 +31,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.scholarstride.scholarsprout.content.pack.ContentPackImporter;
+import org.scholarstride.scholarsprout.exam.ExamPace;
 import org.scholarstride.scholarsprout.practice.PointsTest.MovableClock;
 import org.scholarstride.scholarsprout.support.PostgresTestcontainer;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -495,9 +496,9 @@ class ExamQuestTest {
 
     @Test
     void revisionIsTheLastDaysAndSharesAddUp() {
-        assertThat(ExamQuest.revisionDays(1)).isEqualTo(1);
-        assertThat(ExamQuest.revisionDays(10)).isEqualTo(3);
-        assertThat(ExamQuest.revisionDays(30)).isEqualTo(9);
+        assertThat(ExamPace.revisionDays(1)).isEqualTo(1);
+        assertThat(ExamPace.revisionDays(10)).isEqualTo(3);
+        assertThat(ExamPace.revisionDays(30)).isEqualTo(9);
         assertThat(ExamQuest.shares(10, new double[] {3, 1})).containsExactly(7, 3);
         assertThat(ExamQuest.shares(2, new double[] {5, 1, 1})).containsExactly(1, 1, 0);
         assertThat(ExamQuest.shares(51, new double[] {1, 1})).containsExactly(26, 25);
