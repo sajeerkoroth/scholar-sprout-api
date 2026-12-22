@@ -20,7 +20,8 @@ class DiagramController {
     }
 
     enum Kind { FRACTION_STRIP, SHADED_SHAPE, NUMBER_LINE, BLOCK_STACK, BALANCE, CLOCK, FLAT_SHAPE, SHAPE_ROW, LINES,
-        PICTOGRAPH, PLAN, RULER, SQUARE_GRID, FRACTION_WALL, BAR_GRAPH }
+        PICTOGRAPH, PLAN, RULER, SQUARE_GRID, FRACTION_WALL, BAR_GRAPH, TURN, CLOCK_TURN, ANGLE, GLYPHS, DESIGN, STREET_MAP, KEY_MAP,
+        METRO_MAP, NUMBERED_GRID }
 
     static final List<DiagramSample> SAMPLES = List.of(
         new DiagramSample(Kind.FRACTION_STRIP, Diagrams.fractionStrip(4, 1)),
@@ -73,6 +74,34 @@ class DiagramController {
         // The most bars and steps, to check they still read at phone width.
         new DiagramSample(Kind.BAR_GRAPH, Diagrams.barGraph("Two-wheelers", List.of("Mon", "Tue", "Wed", "Thu",
             "Fri", "Sat"), List.of(20, 110, 40, 0, 70, 90), 10)),
+        new DiagramSample(Kind.TURN, TurnDiagrams.turn(8, 3, true)),
+        new DiagramSample(Kind.TURN, TurnDiagrams.turn(4, 3, false)),
+        new DiagramSample(Kind.CLOCK_TURN, TurnDiagrams.clockTurn(12, 3)),
+        new DiagramSample(Kind.CLOCK_TURN, TurnDiagrams.clockTurn(5, 5)),
+        new DiagramSample(Kind.ANGLE, TurnDiagrams.angle(130, 45)),
+        new DiagramSample(Kind.ANGLE, TurnDiagrams.cornerShape(List.of(new TurnDiagrams.Point(0, 0),
+            new TurnDiagrams.Point(3, 0), new TurnDiagrams.Point(5, 3), new TurnDiagrams.Point(0, 3)))),
+        new DiagramSample(Kind.GLYPHS, SymmetryDiagrams.glyphs(List.of("B", "M", "S", "X"))),
+        new DiagramSample(Kind.GLYPHS, SymmetryDiagrams.glyphs(List.of("609", "818", "866", "991"))),
+        new DiagramSample(Kind.DESIGN, SymmetryDiagrams.designs(null, List.of("A1000C10B1000010"))),
+        new DiagramSample(Kind.DESIGN, SymmetryDiagrams.designs(List.of("1st print", "A", "B", "C", "D"),
+            List.of("110010000", "001011000", "000010011", "011010000", "110010000"))),
+        new DiagramSample(Kind.STREET_MAP, MapDiagrams.streetMap(List.of(new MapDiagrams.Place("school", 0, 0),
+            new MapDiagrams.Place("garden", 1, 0), new MapDiagrams.Place("market", 2, 3),
+            new MapDiagrams.Place("temple", 4, 3), new MapDiagrams.Place("stop A", 4, 1)),
+            List.of(new MapDiagrams.Place("", 0, 0), new MapDiagrams.Place("", 0, 2), new MapDiagrams.Place("", 2, 2),
+                new MapDiagrams.Place("", 2, 3)), 1)),
+        new DiagramSample(Kind.KEY_MAP, MapDiagrams.keyMap(Arrays.asList(MapDiagrams.Mark.CIRCLE, null,
+            MapDiagrams.Mark.CROSS, null, null, MapDiagrams.Mark.TRIANGLE, null, MapDiagrams.Mark.SQUARE,
+            MapDiagrams.Mark.CROSS, null, null, MapDiagrams.Mark.TRIANGLE, null, MapDiagrams.Mark.CIRCLE, null, null),
+            List.of("tent", "well", "bridge", "tree"))),
+        new DiagramSample(Kind.METRO_MAP, MapDiagrams.metroMap("Museum", "Temple", "Palace", List.of(5, 3, 2), 0, 3)),
+        new DiagramSample(Kind.METRO_MAP, MapDiagrams.metroMap("Park", "Zoo", "Fort", List.of(1, 4, 5), 2, 1)),
+        new DiagramSample(Kind.NUMBERED_GRID, MapDiagrams.numberedGrid(6, List.of(new MapDiagrams.Place("lion", 2, 5),
+            new MapDiagrams.Place("zebra", 5, 2)))),
+        // The biggest grid, with signs next to each other and at the edge, to check it still reads at phone width.
+        new DiagramSample(Kind.NUMBERED_GRID, MapDiagrams.numberedGrid(12, List.of(new MapDiagrams.Place("peacock", 12, 7),
+            new MapDiagrams.Place("monkey", 11, 8), new MapDiagrams.Place("tiger", 3, 3), new MapDiagrams.Place("camel", 4, 2)))),
         // The longest labels allowed, to check they still fit at phone width.
         new DiagramSample(Kind.BLOCK_STACK, Diagrams.blockStack(List.of(3, 7, 2),
             List.of("Monday", "Saturday", "Tuesday"))),
