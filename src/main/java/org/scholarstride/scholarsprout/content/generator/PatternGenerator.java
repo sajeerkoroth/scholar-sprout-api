@@ -463,7 +463,8 @@ final class PatternGenerator extends ChapterGenerator {
             wrong.put(o, o.equals(squares(other, at)) ? ErrorTags.WEAVE_ROW_MIXED : ErrorTags.PATTERN_UNIT_BROKEN);
         }
         return Question.choice("weave-missing", weaver(rng) + " Rows 1 and 2 take turns all the way down. Shaded squares go "
-                + "over and white squares go under. What goes in the two empty squares, from left to right?", answer, wrong,
+                + "over and white squares go under. What goes in the two squares with question marks, from left to right?",
+            answer, wrong,
             "Find the row above with the same rule and look at the same places.",
             "Row " + row + " is the same as row " + (row - 2) + ", so the squares are " + answer + ".")
             .withDiagram(ShapeDiagrams.weave(rows));
