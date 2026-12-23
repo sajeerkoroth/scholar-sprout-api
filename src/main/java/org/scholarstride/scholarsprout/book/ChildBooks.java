@@ -40,7 +40,7 @@ public class ChildBooks {
     public record Following(Subject subject, List<Chapter> chapters, Chapter current) {
     }
 
-    private record Row(String publisher, String book, String currentChapter) {
+    private record Row(String bookCode, String currentChapter) {
     }
 
     private final JdbcClient jdbc;
@@ -62,11 +62,11 @@ public class ChildBooks {
     /** The child's book in a subject, or empty when none is set for their grade. */
     public Optional<Following> following(ChildProfile child, Subject subject) {
         return jdbc.sql("""
-                SELECT publisher, book, current_chapter FROM learner.child_book
+                SELECT book_code, current_chapter FROM learner.child_book
                 WHERE child_sub = ? AND subject = ? AND grade = ?
                 """).params(child.childSub(), subject.name(), child.grade()).query(Row.class).optional()
             .flatMap(row -> {
-                List<Chapter> chapters = catalog.ofBook(child.grade(), subject, row.publisher(), row.book());
+                List<Chapter> chapters = catalog.ofBook(child.grade(), subject, row.bookCode());
                 return chapters.isEmpty() ? Optional.empty() : Optional.of(new Following(subject, chapters,
                     chapters.stream().filter(c -> c.code().equals(row.currentChapter())).findFirst().orElse(null)));
             });
@@ -74,18 +74,18 @@ public class ChildBooks {
 
     /** Sets the book, named as {@code GET /chapters} shows it. Another book than before clears the current chapter. */
     ChildBook set(ChildProfile child, Subject subject, String publisher, String book) {
-        String slug = catalog.bookSlug(child.grade(), subject, publisher, book)
+        String code = catalog.bookCode(child.grade(), subject, publisher, book)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "No such book for this subject and the child's grade"));
         jdbc.sql("""
-                INSERT INTO learner.child_book AS b (child_sub, subject, publisher, book, grade, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO learner.child_book AS b (child_sub, subject, book_code, grade, updated_at)
+                VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT (child_sub, subject) DO UPDATE SET
-                  current_chapter = CASE WHEN b.publisher = EXCLUDED.publisher AND b.book = EXCLUDED.book
+                  current_chapter = CASE WHEN b.book_code = EXCLUDED.book_code
                     AND b.grade = EXCLUDED.grade THEN b.current_chapter END,
-                  publisher = EXCLUDED.publisher, book = EXCLUDED.book, grade = EXCLUDED.grade,
+                  book_code = EXCLUDED.book_code, grade = EXCLUDED.grade,
                   updated_at = EXCLUDED.updated_at
-                """).params(child.childSub(), subject.name(), publisher, slug, child.grade(), now()).update();
+                """).params(child.childSub(), subject.name(), code, child.grade(), now()).update();
         return view(required(child, subject));
     }
 

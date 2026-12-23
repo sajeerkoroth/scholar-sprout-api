@@ -224,6 +224,18 @@ class ChildBookTest {
         childSees().andExpect(jsonPath("$[0].currentChapter.code").value("NCERT.TB5.C02"));
     }
 
+    /** A later content pack may correct the names shown; only codes are permanent. */
+    @Test
+    void theBookSurvivesACorrectedName() throws Exception {
+        parent("/MATHS", OTHER_BOOK);
+        parent("/MATHS/current-chapter", at("TP.OB5.C01"));
+        jdbc.sql("UPDATE content.chapter SET publisher = 'Test Press Ltd', book = 'another-book' WHERE code = 'TP.OB5.C01'")
+            .update();
+        childSees().andExpect(jsonPath("$[0].publisher").value("Test Press Ltd"))
+            .andExpect(jsonPath("$[0].book").value("Another Book"))
+            .andExpect(jsonPath("$[0].currentChapter.code").value("TP.OB5.C01"));
+    }
+
     @Test
     void onlyTheChildAndTheirOwnParentGetIn() throws Exception {
         parent("/MATHS", BOOK);
