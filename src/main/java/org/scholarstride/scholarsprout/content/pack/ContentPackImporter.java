@@ -122,8 +122,9 @@ public class ContentPackImporter {
     private static void checkChapters(String tag, Content content) {
         Set<String> known = content.skills().stream().map(Skill::code).collect(Collectors.toSet());
         for (Chapter c : content.chapters()) {
-            if (Stream.of(c.code(), c.book(), c.title(), c.edition(), c.source(), c.outcomes(), c.offlineActivities(),
-                    c.skills()).anyMatch(Objects::isNull) || c.skills().isEmpty()
+            if (Stream.of(c.code(), c.book(), c.title(), c.edition(), c.outcomes(), c.offlineActivities(), c.skills())
+                    .anyMatch(Objects::isNull) || c.skills().isEmpty()
+                    || c.source() == null && c.publisher().equals("NCERT")
                     || c.skills().stream().anyMatch(s -> s.outcomes() == null)) {
                 throw ContentPackException.corrupt(tag, "chapter " + c.code() + " is incomplete");
             }
@@ -300,25 +301,26 @@ public class ContentPackImporter {
             // Chapter cards carry no subject; checkChapters made sure all their skills share one.
             String subject = SkillCatalog.subject(c.skills().getFirst().code());
             jdbc.sql("""
-                    INSERT INTO content.chapter (code, book, grade, subject, number, title, edition, source_url,
+                    INSERT INTO content.chapter (code, publisher, book, grade, subject, number, title, edition, source_url,
                       outcomes, offline_activities, retired, replaced_by)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), CAST(? AS jsonb), ?, ?)
-                    ON CONFLICT (code) DO UPDATE SET book = EXCLUDED.book, grade = EXCLUDED.grade,
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), CAST(? AS jsonb), ?, ?)
+                    ON CONFLICT (code) DO UPDATE SET publisher = EXCLUDED.publisher, book = EXCLUDED.book, grade = EXCLUDED.grade,
                       subject = EXCLUDED.subject, number = EXCLUDED.number, title = EXCLUDED.title,
                       edition = EXCLUDED.edition, source_url = EXCLUDED.source_url, outcomes = EXCLUDED.outcomes,
                       offline_activities = EXCLUDED.offline_activities, retired = EXCLUDED.retired,
                       replaced_by = EXCLUDED.replaced_by
                     """)
-                .params(c.code(), c.book(), c.grade(), subject, c.chapter(), c.title(), c.edition(), c.source(),
+                .params(c.code(), c.publisher(), c.book(), c.grade(), subject, c.chapter(), c.title(), c.edition(), c.source(),
                     json.writeValueAsString(c.outcomes()), json.writeValueAsString(c.offlineActivities()),
                     c.isRetired(), c.replacedBy())
                 .update();
             jdbc.sql("DELETE FROM content.chapter_skill WHERE chapter_code = ?").param(c.code()).update();
             for (ChapterSkill s : c.skills()) {
                 jdbc.sql("""
-                        INSERT INTO content.chapter_skill (chapter_code, skill_code, outcomes)
-                        VALUES (?, ?, CAST(? AS jsonb))
-                        """).params(c.code(), s.code(), json.writeValueAsString(s.outcomes())).update();
+                        INSERT INTO content.chapter_skill (chapter_code, skill_code, outcomes, limits_from)
+                        VALUES (?, ?, CAST(? AS jsonb), CAST(? AS jsonb))
+                        """).params(c.code(), s.code(), json.writeValueAsString(s.outcomes()),
+                    json.writeValueAsString(s.limitsFrom())).update();
             }
         }
 

@@ -43,7 +43,9 @@ public class GeneratorRegistry {
         new MulDivWordGenerator(), new MultiplyGenerator(), new DivideGenerator(), new FactorsGenerator(),
         new FractionsGenerator(), new GraphGenerator(), new TurnsGenerator(), new SymmetryGenerator(),
         new MapsGenerator(), new ClassifyShapesGenerator(), new TilingGenerator(), new ComposeGenerator(),
-        new CircleGenerator(), new CubeNetsGenerator(), new NumberSentenceGenerator());
+        new CircleGenerator(), new CubeNetsGenerator(), new NumberSentenceGenerator(),
+        new DecimalsGenerator(), new DecimalMoneyGenerator(), new PercentGenerator(),
+        new LargeNumbersGenerator(), new TemperatureGenerator(), new AngleMeasureGenerator(), new VolumeGenerator());
     private static final Map<String, ItemGenerator> BY_SKILL = bySkill(CHAPTER_GENERATORS);
 
     GeneratorRegistry(JdbcClient jdbc, JsonMapper json) {

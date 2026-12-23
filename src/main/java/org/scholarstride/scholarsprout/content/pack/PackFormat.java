@@ -51,12 +51,19 @@ final class PackFormat {
         }
     }
 
-    /** A human-reviewed chapter card (content schemas/chapter.schema.json); only the parts the API uses. */
+    /**
+     * A human-reviewed chapter card (content schemas/chapter.schema.json); only the parts the API uses. NCERT cards have
+     * no {@code publisher}, other publishers' cards no {@code source}.
+     */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Chapter(String code, String book, int grade, int chapter, String title, String edition, String source,
-                   List<Outcome> outcomes, List<ChapterSkill> skills,
+    record Chapter(String code, String publisher, String book, int grade, int chapter, String title, String edition,
+                   String source, List<Outcome> outcomes, List<ChapterSkill> skills,
                    @JsonProperty("offline_activities") List<String> offlineActivities, Boolean retired,
                    String replacedBy) {
+
+        Chapter {
+            publisher = publisher == null ? "NCERT" : publisher;
+        }
 
         boolean isRetired() {
             return Boolean.TRUE.equals(retired);
@@ -66,9 +73,13 @@ final class PackFormat {
     record Outcome(String id, String text) {
     }
 
-    /** A skill the chapter teaches and the ids of the outcomes it covers. */
+    /** A skill the chapter teaches, the ids of the outcomes it covers and the chapters whose question limits it follows. */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record ChapterSkill(String code, List<String> outcomes) {
+    record ChapterSkill(String code, List<String> outcomes, @JsonProperty("limits_from") List<String> limitsFrom) {
+
+        ChapterSkill {
+            limitsFrom = limitsFrom == null ? List.of() : limitsFrom;
+        }
     }
 
     /** A chapter mission (content schemas/mission.schema.json); its steps are stored and served as they are. */

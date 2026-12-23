@@ -54,6 +54,12 @@ class ChapterImportTest {
                 "M.TEST.ONE\",\"outcomes\":[\"O1\"]},{\"code\":\"E.TEST.ONE", ""));
             pack("content-v8.5.0", "8.5.0", C01.replace("\"title\":\"Big Numbers\",", ""));
             pack("content-v8.6.0", "8.6.0", C01.replace(",\"outcomes\":[\"O1\",\"O2\"]", ""));
+            // Another publisher's book beside NCERT's: no PDF, and its questions follow an NCERT chapter's limits.
+            String other = chapter("ACME.AM5.C01", 5, 1, "Sharing", "M.TEST.TWO", ",\"publisher\":\"Acme Books\"")
+                .replace("\"book\":\"test-book\"", "\"book\":\"a-maths-book\"").replaceAll("\"source\":\"[^\"]*\",", "")
+                .replace("\"note\":\"test\"", "\"limits_from\":[\"NCERT.TB5.C02\"]");
+            pack("content-v8.7.0", "8.7.0", other, C01, C02);
+            pack("content-v8.8.0", "8.8.0", C01.replaceAll("\"source\":\"[^\"]*\",", ""));
             // A pack from before chapters existed.
             ContentPackImportTest.writePack("content-v8.4.0", "8.4.0",
                 ContentPackImportTest.tinyContent("8.4.0", "Times tables"));
@@ -140,8 +146,9 @@ class ChapterImportTest {
     @Order(5)
     void packsWithBrokenChaptersAreRejectedAndChangeNothing() throws Exception {
         List<String> before = rowVersions();
-        // Unknown skill, two subjects, no title, a skill without outcomes.
-        for (String tag : List.of("content-v8.2.0", "content-v8.3.0", "content-v8.5.0", "content-v8.6.0")) {
+        // Unknown skill, two subjects, no title, a skill without outcomes, an NCERT chapter without its PDF.
+        for (String tag : List.of("content-v8.2.0", "content-v8.3.0", "content-v8.5.0", "content-v8.6.0",
+            "content-v8.8.0")) {
             importPack(tag).andExpect(failedWith("PACK_CORRUPT"));
         }
         assertThat(rowVersions()).isEqualTo(before);
@@ -175,6 +182,22 @@ class ChapterImportTest {
         importPack("content-v8.0.0").andExpect(done()).andExpect(jsonPath("$.result.alreadyImported").value(false));
         chapters(5, "MATHS").andExpect(jsonPath("$.length()").value(3));
         importPack("content-v8.0.0").andExpect(jsonPath("$.result.alreadyImported").value(true));
+    }
+
+    @Test
+    @Order(9)
+    void aBookOfAnotherPublisherIsListedAfterNcertWithoutAPdf() throws Exception {
+        jdbc.sql("DELETE FROM content.chapter").update();
+        importPack("content-v8.7.0").andExpect(done());
+        chapters(5, "MATHS")
+            .andExpect(jsonPath("$[*].code", org.hamcrest.Matchers.contains("NCERT.TB5.C01", "NCERT.TB5.C02",
+                "ACME.AM5.C01")))
+            .andExpect(jsonPath("$[*].publisher", org.hamcrest.Matchers.contains("NCERT", "NCERT", "Acme Books")))
+            .andExpect(jsonPath("$[2].book").value("A Maths Book"))
+            .andExpect(jsonPath("$[2].sourceUrl").doesNotExist());
+        assertThat(jdbc.sql("SELECT chapter_code || limits_from FROM content.chapter_skill ORDER BY 1")
+            .query(String.class).list())
+            .containsExactlyInAnyOrder("ACME.AM5.C01[\"NCERT.TB5.C02\"]", "NCERT.TB5.C01[]", "NCERT.TB5.C02[]");
     }
 
     private ResultActions importPack(String tag) throws Exception {

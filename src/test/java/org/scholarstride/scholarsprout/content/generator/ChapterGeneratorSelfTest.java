@@ -96,6 +96,7 @@ class ChapterGeneratorSelfTest {
             && !Grade5MeasureTimeSelfTest.SKILLS.contains(s) && !Grade5MulDivSelfTest.SKILLS.contains(s)
             && !Grade5FractionSelfTest.SKILLS.contains(s) && !Grade5DataSelfTest.OWN_SKILLS.contains(s)
             && !Grade5TurnsMapsSelfTest.SKILLS.contains(s) && !Grade5ShapesSelfTest.OWN_SKILLS.contains(s)
+            && !DecimalPercentSelfTest.SKILLS.contains(s) && !LargeMeasureSelfTest.SKILLS.contains(s)
             && !s.equals(NumberSentenceGenerator.SKILL));
     }
 
@@ -1257,6 +1258,8 @@ class ChapterGeneratorSelfTest {
         expected.addAll(Grade5DataSelfTest.SKILLS);
         expected.addAll(Grade5TurnsMapsSelfTest.SKILLS);
         expected.addAll(Grade5ShapesSelfTest.SKILLS);
+        expected.addAll(DecimalPercentSelfTest.SKILLS);
+        expected.addAll(LargeMeasureSelfTest.SKILLS);
         expected.add(NumberSentenceGenerator.SKILL);
         assertThat(served).isEqualTo(expected);
         for (String skill : MUL_TIME_MEASURE) {

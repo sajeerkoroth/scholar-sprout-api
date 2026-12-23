@@ -4,7 +4,7 @@ import java.util.List;
 
 /**
  * Number names to 99,999 as Maths Mela 5 writes them (docs#60): "forty-five thousand seventy-eight", with no "and"
- * and no lakhs (chapter NCERT.MM5.C01 stops at ten thousands).
+ * and no lakhs (chapter NCERT.MM5.C01 stops at ten thousands); {@link #lakhs} goes further for other books.
  */
 final class NumberWords {
 
@@ -36,6 +36,17 @@ final class NumberWords {
             out.append(out.isEmpty() ? "" : " ").append(below100(rest % 100));
         }
         return out.toString();
+    }
+
+    /** As {@link #of}, with lakhs, to 99,99,999: "four lakh fifty-two thousand six" (chapter CORDOVA.MME5.C01). */
+    static String lakhs(int n) {
+        if (n < 100_000) {
+            return of(n);
+        }
+        if (n > 9_999_999) {
+            throw new IllegalArgumentException("number names go up to 99,99,999, not " + n);
+        }
+        return below100(n / 100_000) + " lakh" + (n % 100_000 == 0 ? "" : " " + of(n % 100_000));
     }
 
     private static String below100(int n) {
