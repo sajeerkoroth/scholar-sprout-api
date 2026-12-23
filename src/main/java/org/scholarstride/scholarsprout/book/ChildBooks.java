@@ -1,6 +1,7 @@
 package org.scholarstride.scholarsprout.book;
 
 import java.sql.Timestamp;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -10,6 +11,9 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import org.scholarstride.scholarsprout.content.catalog.ChapterCatalog;
 import org.scholarstride.scholarsprout.content.catalog.ChapterCatalog.Chapter;
 import org.scholarstride.scholarsprout.content.catalog.ChapterCatalog.Subject;
+import org.scholarstride.scholarsprout.exam.ExamSeasons;
+import org.scholarstride.scholarsprout.exam.ExamSeasons.ChapterProgress;
+import org.scholarstride.scholarsprout.family.ChildProfiles;
 import org.scholarstride.scholarsprout.family.ChildProfiles.ChildProfile;
 import org.scholarstride.scholarsprout.mastery.Mastery;
 import org.springframework.http.HttpStatus;
@@ -40,14 +44,24 @@ public class ChildBooks {
     public record Following(Subject subject, List<Chapter> chapters, Chapter current) {
     }
 
+    /** Matches {@code BookProgress} in the OpenAPI contract. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record BookProgress(Subject subject, String publisher, String book, CurrentChapter currentChapter,
+                        List<ChapterProgress> chapters) {
+    }
+
     private record Row(String bookCode, String currentChapter) {
     }
 
     private final JdbcClient jdbc;
     private final ChapterCatalog catalog;
     private final Mastery mastery;
+    private final ChildProfiles profiles;
+    private final ExamSeasons exams;
 
-    ChildBooks(JdbcClient jdbc, ChapterCatalog catalog, Mastery mastery) {
+    ChildBooks(JdbcClient jdbc, ChapterCatalog catalog, Mastery mastery, ChildProfiles profiles, ExamSeasons exams) {
+        this.profiles = profiles;
+        this.exams = exams;
         this.jdbc = jdbc;
         this.catalog = catalog;
         this.mastery = mastery;
@@ -55,7 +69,7 @@ public class ChildBooks {
 
     /** The books this child follows now, by subject. */
     List<ChildBook> of(ChildProfile child) {
-        return List.of(Subject.values()).stream().flatMap(s -> following(child, s).stream()).map(ChildBooks::view)
+        return Arrays.stream(Subject.values()).flatMap(s -> following(child, s).stream()).map(ChildBooks::view)
             .toList();
     }
 
@@ -70,6 +84,25 @@ public class ChildBooks {
                 return chapters.isEmpty() ? Optional.empty() : Optional.of(new Following(subject, chapters,
                     chapters.stream().filter(c -> c.code().equals(row.currentChapter())).findFirst().orElse(null)));
             });
+    }
+
+    /** Every book the child follows, by subject; empty without a profile. */
+    public List<Following> all(String childSub) {
+        return profiles.byChildSub(childSub).stream()
+            .flatMap(c -> Arrays.stream(Subject.values()).flatMap(s -> following(c, s).stream())).toList();
+    }
+
+    /** Whether this is a chapter of a book the child follows. */
+    public boolean follows(String childSub, String chapterCode) {
+        return all(childSub).stream().flatMap(f -> f.chapters().stream()).anyMatch(c -> c.code().equals(chapterCode));
+    }
+
+    /** Every chapter of the child's book with their progress, worked out as for an exam (docs#120). */
+    BookProgress progress(ChildProfile child, Subject subject) {
+        Following f = required(child, subject);
+        ChildBook book = view(f);
+        return new BookProgress(subject, book.publisher(), book.book(), book.currentChapter(),
+            exams.progress(child.childSub(), f.chapters().stream().map(Chapter::code).toList()));
     }
 
     /** Sets the book, named as {@code GET /chapters} shows it. Another book than before clears the current chapter. */

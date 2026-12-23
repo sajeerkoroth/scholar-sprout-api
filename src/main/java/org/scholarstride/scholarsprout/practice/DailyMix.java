@@ -149,15 +149,20 @@ class DailyMix {
      * foundational Due skill other than the one practised, or null when none is due.
      */
     List<String> hiddenCheck(String childSub, int grade, String skillCode) {
-        Map<String, Forgetting.State> states = states(childSub);
-        List<String> due = foundationsFirst(items.playableAmong(skillsUpTo(grade)).stream()
-            .filter(c -> !c.equals(skillCode) && states.get(c) == Forgetting.State.DUE).toList());
+        Optional<String> due = mostFoundationalDue(childSub, grade, List.of(skillCode));
         if (due.isEmpty()) {
             return null;
         }
         List<String> plan = new ArrayList<>(Collections.nCopies(HIDDEN_CHECK_SLOT + 1, SlotPlan.TURN));
-        plan.set(HIDDEN_CHECK_SLOT, new SlotPlan.Planned(SlotPlan.Role.HIDDEN_CHECK, due.getFirst(), false).encode());
+        plan.set(HIDDEN_CHECK_SLOT, new SlotPlan.Planned(SlotPlan.Role.HIDDEN_CHECK, due.get(), false).encode());
         return List.copyOf(plan);
+    }
+
+    /** The Due skill most others depend on, leaving out {@code asked}; empty when none is due. */
+    Optional<String> mostFoundationalDue(String childSub, int grade, List<String> asked) {
+        Map<String, Forgetting.State> states = states(childSub);
+        return foundationsFirst(items.playableAmong(skillsUpTo(grade)).stream()
+            .filter(c -> !asked.contains(c) && states.get(c) == Forgetting.State.DUE).toList()).stream().findFirst();
     }
 
     /**

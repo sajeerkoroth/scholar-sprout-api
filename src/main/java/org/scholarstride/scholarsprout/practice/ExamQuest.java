@@ -68,7 +68,7 @@ class ExamQuest {
     }
 
     /** What one slot practises; {@code atom} is null for any item of the skill. */
-    private record Target(String skill, String atom) {
+    record Target(String skill, String atom) {
     }
 
     private final PracticeItems items;
@@ -99,8 +99,8 @@ class ExamQuest {
             .collect(Collectors.toMap(Rating::skillCode, r -> r));
         Set<String> all = subjects.stream().flatMap(s -> s.skills().stream())
             .collect(Collectors.toCollection(LinkedHashSet::new));
-        int count = length != null ? length : nearest == 0 ? capped(WARM_UP_ITEMS, all)
-            : capped(itemCount(grade, mastery.medianAnswerMs(childSub, all)), all);
+        int count = length != null ? length : nearest == 0 ? items.capped(WARM_UP_ITEMS, all)
+            : items.capped(itemCount(grade, mastery.medianAnswerMs(childSub, all)), all);
 
         List<Target> targets;
         Phase phase;
@@ -125,7 +125,7 @@ class ExamQuest {
         }
         // Only the planned skills are served, so they alone decide how many items there can be.
         Set<String> planned = targets.stream().map(Target::skill).collect(Collectors.toCollection(LinkedHashSet::new));
-        int fits = capped(count, planned);
+        int fits = items.capped(count, planned);
         return Optional.of(new Plan(phase, List.copyOf(planned), fits,
             encode(targets.subList(0, fits), ratings, now)));
     }
@@ -241,7 +241,7 @@ class ExamQuest {
         return targets;
     }
 
-    private static List<Target> cycle(List<Target> targets, int count) {
+    static List<Target> cycle(List<Target> targets, int count) {
         List<Target> slots = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             slots.add(targets.get(i % targets.size()));
@@ -250,7 +250,7 @@ class ExamQuest {
     }
 
     /** Skills due for review are served as reviews, as in the Daily Mix, for one review's worth of items. */
-    private static List<String> encode(List<Target> targets, Map<String, Rating> ratings, Instant now) {
+    static List<String> encode(List<Target> targets, Map<String, Rating> ratings, Instant now) {
         Map<String, Integer> served = new HashMap<>();
         return targets.stream().map(t -> {
             int earlier = served.merge(t.skill(), 1, Integer::sum) - 1;
@@ -269,18 +269,5 @@ class ExamQuest {
         long itemMs = medianAnswerMs.orElse(junior ? JUNIOR_ANSWER_MS : EXPLORER_ANSWER_MS) + BETWEEN_ITEMS_MS;
         long fits = (junior ? JUNIOR_MINUTES : EXPLORER_MINUTES) * 60_000L / itemMs;
         return (int) Math.clamp(fits, MIN_ITEMS, junior ? JUNIOR_MAX_ITEMS : EXPLORER_MAX_ITEMS);
-    }
-
-    /** Fewer items only when the skills hold fewer than that (static items only). */
-    private int capped(int count, Set<String> skills) {
-        int capacity = 0;
-        for (String skill : skills) {
-            Optional<Integer> c = items.sessionCapacity(skill);
-            if (c.isEmpty()) {
-                return count;
-            }
-            capacity += c.get();
-        }
-        return Math.min(count, capacity);
     }
 }
