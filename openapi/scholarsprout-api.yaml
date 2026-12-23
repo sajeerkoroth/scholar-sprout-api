@@ -1154,10 +1154,19 @@ components:
           description: |
             On while the child has an active season and the parent has not turned it off. Ends by itself the day after
             the last exam (Asia/Qatar).
+        questToday:
+          $ref: "#/components/schemas/QuestToday"
         seasons:
           type: array
           items:
             $ref: "#/components/schemas/ExamSeason"
+    QuestToday:
+      type: string
+      enum: [NOT_STARTED, IN_PROGRESS, DONE]
+      description: |
+        docs#103. Today's exam quest (Asia/Qatar day). getMyExamSeasons only, and only while exam mode is on; absent
+        otherwise. IN_PROGRESS: started but not all its items are answered, even if it was stopped; startSession resumes
+        it. DONE: all are answered, so starting it again today is a 409.
     ExamSeason:
       type: object
       required: [id, name, status, subjects]

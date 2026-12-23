@@ -63,7 +63,12 @@ public class ExamSeasons {
     record SubjectPlan(Subject subject, LocalDate examDate, List<String> chapterCodes) {
     }
 
-    record ExamOverview(boolean examMode, List<ExamSeason> seasons) {
+    /** Matches {@code QuestToday} in the contract. */
+    enum QuestToday { NOT_STARTED, IN_PROGRESS, DONE }
+
+    /** {@code questToday} is for the child only (docs#103), while exam mode is on: null otherwise. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record ExamOverview(boolean examMode, QuestToday questToday, List<ExamSeason> seasons) {
     }
 
     record ExamSeason(UUID id, String name, Status status, List<ExamSubject> subjects) {
@@ -136,7 +141,8 @@ public class ExamSeasons {
         settle(childSub);
         award(childSub, unbadged(childSub, null)); // skills mastered before the season was made
         List<Season> seasons = seasons(childSub).stream().filter(s -> forParent || !s.row().archived()).toList();
-        return new ExamOverview(seasons.stream().anyMatch(s -> s.examMode(today())),
+        boolean examMode = seasons.stream().anyMatch(s -> s.examMode(today()));
+        return new ExamOverview(examMode, examMode && !forParent ? questToday(childSub) : null,
             views(childSub, seasons, forParent));
     }
 
@@ -251,6 +257,15 @@ public class ExamSeasons {
                 SELECT EXISTS (SELECT 1 FROM learner.exam_season s JOIN learner.exam_subject x ON x.season_id = s.id
                   WHERE s.child_sub = ? AND s.status = 'ACTIVE' AND s.exam_mode AND x.exam_date >= ?)
                 """).params(childSub, today()).query(Boolean.class).single();
+    }
+
+    /** Today's quest as PracticeService.startQuest sees it: done once every item is answered, whatever its status. */
+    private QuestToday questToday(String childSub) {
+        return jdbc.sql("""
+                SELECT (SELECT count(*) FROM learner.attempt a WHERE a.session_id = p.id) >= p.item_count
+                FROM learner.practice_session p WHERE p.child_sub = ? AND p.kind = 'EXAM' AND p.quest_day = ?
+                """).params(childSub, today()).query(Boolean.class).optional()
+            .map(done -> done ? QuestToday.DONE : QuestToday.IN_PROGRESS).orElse(QuestToday.NOT_STARTED);
     }
 
     /** The exams from today on, by date, or empty when exam mode is off. */

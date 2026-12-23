@@ -335,6 +335,48 @@ class ExamQuestTest {
         next(second).andExpect(status().isConflict()); // yesterday's
     }
 
+    /** docs#103: what the child's Home shows. */
+    @Test
+    void theChildsSeasonsSayHowTodaysQuestStands() throws Exception {
+        questToday().andExpect(jsonPath("$.questToday").doesNotExist()); // no season
+        created(subject("MATHS", "2026-12-18", ONE));
+        questToday().andExpect(jsonPath("$.questToday").value("NOT_STARTED"));
+
+        String id = JsonPath.read(startedBody("EXAM"), "$.id");
+        questToday().andExpect(jsonPath("$.questToday").value("IN_PROGRESS"));
+        play(id, 2);
+        finish(id).andExpect(jsonPath("$.complete").value(false));
+        questToday().andExpect(jsonPath("$.questToday").value("IN_PROGRESS")); // stopped early
+
+        start("EXAM").andExpect(status().isCreated());
+        jdbc.sql("UPDATE learner.practice_session SET item_count = 3").update();
+        play(id, 1);
+        questToday().andExpect(jsonPath("$.questToday").value("DONE")); // before its summary is opened
+        finish(id).andExpect(jsonPath("$.complete").value(true));
+        questToday().andExpect(jsonPath("$.questToday").value("DONE"));
+        start("EXAM").andExpect(status().isConflict());
+
+        mvc.perform(get("/api/v1/children/" + kidId + "/exam-seasons").with(as("parent-1", "PARENT")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.examMode").value(true))
+            .andExpect(jsonPath("$.questToday").doesNotExist());
+        examMode(false);
+        questToday().andExpect(jsonPath("$.examMode").value(false)).andExpect(jsonPath("$.questToday").doesNotExist());
+        examMode(true);
+
+        clock.now = Instant.parse("2026-12-16T20:59:00Z"); // 23:59 in Qatar
+        questToday().andExpect(jsonPath("$.questToday").value("DONE"));
+        clock.now = Instant.parse("2026-12-16T21:00:00Z"); // midnight in Qatar
+        questToday().andExpect(jsonPath("$.questToday").value("NOT_STARTED"));
+        start("EXAM").andExpect(status().isCreated());
+
+        clock.now = clock.now.plus(Duration.ofDays(2)); // the season is over
+        questToday().andExpect(jsonPath("$.examMode").value(false)).andExpect(jsonPath("$.questToday").doesNotExist());
+    }
+
+    ResultActions questToday() throws Exception {
+        return mvc.perform(get("/api/v1/me/exam-seasons").with(child(KID))).andExpect(status().isOk());
+    }
+
     @Test
     void anOpenDailyMixPausesAndGoesOn() throws Exception {
         String mix = JsonPath.read(startedBody("DAILY_MIX"), "$.id");
