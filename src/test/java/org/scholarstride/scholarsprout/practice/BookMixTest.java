@@ -226,6 +226,26 @@ class BookMixTest {
     }
 
     @Test
+    void aSubjectWithNothingNewLeftKeepsItsPlacesWithLearnedSkills() throws Exception {
+        follow(C2);
+        // Everything learned but later chapters' skills, a Grade 5 skill outside the book, and English.
+        jdbc.sql("SELECT code FROM content.skill WHERE NOT retired AND grade <= 5 AND code LIKE 'M.%'")
+            .query(String.class).list().stream().filter(s -> !LATER_ONLY.contains(s) && !s.equals(NOT_IN_BOOK))
+            .forEach(s -> mastered(s, 0));
+        List<String> practice = mix().practice();
+        assertThat(practice).contains(AI_AY).doesNotContainAnyElementsOf(LATER_ONLY).doesNotContain(NOT_IN_BOOK);
+        assertThat(maths(practice)).isGreaterThan(15);
+    }
+
+    @Test
+    void placesLeftByAFinishedPowerUpTakeTurns() {
+        List<String> plan = List.of("PRACTICE:M.A", "POWER_UP:*", "REVIEW:M.B", "POWER_UP:*", "PRACTICE:M.C", "POWER_UP:*");
+        assertThat(List.of(SlotPlan.turn(plan, 1), SlotPlan.turn(plan, 3), SlotPlan.turn(plan, 5))).containsExactly(0, 1, 2);
+        // With turn-taking slots, as before.
+        assertThat(SlotPlan.turn(List.of("", "POWER_UP:*", "", "POWER_UP:*"), 3)).isEqualTo(2);
+    }
+
+    @Test
     void focusSkillsGoBeforeTheBook() throws Exception {
         follow(C2);
         mvc.perform(put("/api/v1/admin/children/" + KID + "/focus-skills").with(as("admin-1", "ADMIN"))

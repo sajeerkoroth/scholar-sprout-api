@@ -82,14 +82,19 @@ final class SlotPlan {
         return plan == null || slot >= plan.size() ? Optional.empty() : Planned.decode(plan.get(slot));
     }
 
-    /** The turn index of a slot: how many turn-taking slots come before it, so planned slots do not skip a skill. */
+    /**
+     * The turn index of a slot: how many turn-taking slots come before it, so planned slots do not skip a skill. A plan
+     * with no turn-taking slot (a Mix that follows a book, docs#122) counts Power-up slots instead: when the Power-up is
+     * over, the slots it leaves take turns rather than all asking the first skill.
+     */
     static int turn(List<String> plan, int slot) {
         if (plan == null) {
             return slot;
         }
+        boolean noTurns = plan.stream().noneMatch(String::isEmpty);
         int planned = 0;
         for (int i = 0; i < Math.min(slot, plan.size()); i++) {
-            if (!plan.get(i).isEmpty()) {
+            if (noTurns ? !plan.get(i).startsWith(Role.POWER_UP.name()) : !plan.get(i).isEmpty()) {
                 planned++;
             }
         }

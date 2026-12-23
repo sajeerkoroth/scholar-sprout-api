@@ -6,12 +6,15 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
+import org.scholarstride.scholarsprout.content.catalog.SkillCatalog;
 import org.scholarstride.scholarsprout.exam.ExamSeasons;
 import org.scholarstride.scholarsprout.mastery.Forgetting;
 import org.scholarstride.scholarsprout.mastery.Mastery;
@@ -98,7 +101,15 @@ class DailyMix {
         List<String> allowed = inGrade.stream().filter(c -> BookMix.allows(scopes, c)).toList();
         List<String> allowedOpen = open.stream().filter(allowed::contains).toList();
         LocalDate today = LocalDate.ofInstant(mastery.now(), Points.ZONE);
-        List<String> pool = !focus.isEmpty() ? focus : allowedOpen.isEmpty() ? allowed : allowedOpen;
+        // A subject whose book allows nothing new keeps its places with skills learned before (docs#122).
+        Set<String> learnedOut = new HashSet<>(scopes.keySet());
+        learnedOut.retainAll(open.stream().map(SkillCatalog::subject).collect(Collectors.toSet()));
+        allowedOpen.forEach(c -> learnedOut.remove(SkillCatalog.subject(c)));
+        List<String> pool = !focus.isEmpty() ? focus : allowed.stream().filter(c -> allowedOpen.contains(c)
+            || learnedOut.contains(SkillCatalog.subject(c)) && states.get(c) == Forgetting.State.MASTERED).toList();
+        if (pool.isEmpty()) {
+            pool = allowed;
+        }
         if (pool.isEmpty()) {
             return Optional.empty();
         }
