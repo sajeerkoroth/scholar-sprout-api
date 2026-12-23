@@ -16,7 +16,10 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-/** Missions in a content pack (docs#106). All packs are synthetic. */
+/**
+ * Missions in a content pack (docs#106). All packs are synthetic. The import tests share one pack folder, so each class
+ * needs its own tags: here v6, ChapterImportTest v8, ContentPackImportTest v9.
+ */
 @SpringBootTest
 @ActiveProfiles("test")
 @Import(PostgresTestcontainer.class)
@@ -24,11 +27,11 @@ class MissionImportTest {
 
     static {
         try {
-            pack("content-v9.0.0", "9.0.0", mission("Same share", "M.TEST.ONE", "scale-up", ""));
-            pack("content-v9.1.0", "9.1.0", mission("New title", "M.TEST.ONE", "scale-up", ",\"retired\":true"));
-            pack("content-v9.2.0", "9.2.0", mission("Not taught", "M.TEST.TWO", "scale-up", ""));
-            pack("content-v9.3.0", "9.3.0", mission("Bad atom", "M.TEST.ONE", "a,b", ""));
-            pack("content-v9.4.0", "9.4.0", mission("No steps", "M.TEST.ONE", "scale-up", "").replace(
+            pack("content-v6.0.0", "6.0.0", mission("Same share", "M.TEST.ONE", "scale-up", ""));
+            pack("content-v6.1.0", "6.1.0", mission("New title", "M.TEST.ONE", "scale-up", ",\"retired\":true"));
+            pack("content-v6.2.0", "6.2.0", mission("Not taught", "M.TEST.TWO", "scale-up", ""));
+            pack("content-v6.3.0", "6.3.0", mission("Bad atom", "M.TEST.ONE", "a,b", ""));
+            pack("content-v6.4.0", "6.4.0", mission("No steps", "M.TEST.ONE", "scale-up", "").replace(
                 "{\"kind\":\"recap\",\"say\":\"Well done!\"}", ""));
         } catch (IOException e) {
             throw new ExceptionInInitializerError(e);
@@ -49,21 +52,21 @@ class MissionImportTest {
 
     @Test
     void missionsAreStoredUpdatedAndNeverHalfImported() {
-        assertThat(importer.importPack("content-v9.0.0").counts().missions()).isEqualTo(1);
+        assertThat(importer.importPack("content-v6.0.0").counts().missions()).isEqualTo(1);
         assertThat(titles()).containsExactly("Same share");
-        assertThat(importer.importPack("content-v9.0.0").alreadyImported()).isTrue();
+        assertThat(importer.importPack("content-v6.0.0").alreadyImported()).isTrue();
 
         // As if an API from before missions had imported the pack.
         jdbc.sql("DELETE FROM content.mission").update();
-        assertThat(importer.importPack("content-v9.0.0").alreadyImported()).isFalse();
+        assertThat(importer.importPack("content-v6.0.0").alreadyImported()).isFalse();
         assertThat(titles()).containsExactly("Same share");
 
-        for (String tag : List.of("content-v9.2.0", "content-v9.3.0", "content-v9.4.0")) {
+        for (String tag : List.of("content-v6.2.0", "content-v6.3.0", "content-v6.4.0")) {
             assertThatThrownBy(() -> importer.importPack(tag)).isInstanceOf(ContentPackException.class);
         }
         assertThat(titles()).containsExactly("Same share");
 
-        importer.importPack("content-v9.1.0");
+        importer.importPack("content-v6.1.0");
         assertThat(titles()).isEmpty();
         assertThat(jdbc.sql("SELECT title FROM content.mission WHERE retired").query(String.class).list())
             .containsExactly("New title");
