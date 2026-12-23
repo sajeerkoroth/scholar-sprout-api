@@ -307,6 +307,21 @@ class ExamQuestScopeTest {
     }
 
     @Test
+    void aChapterOfAnotherPublisherKeepsTheLimitsOfTheNcertChaptersItFollows() throws Exception {
+        String other = "ACME.AM5.C03";
+        chapter(other, 3, CONVERT);
+        jdbc.sql("UPDATE content.chapter SET publisher = 'Acme Books', source_url = NULL").update();
+        jdbc.sql("UPDATE content.chapter_skill SET limits_from = jsonb_build_array(?::text)").param(WEIGHT).update();
+        exam("2026-12-26", other);
+        mvc.perform(get("/api/v1/me/exam-seasons").with(child(KID))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.seasons[0].subjects[0].chapters[0].publisher").value("Acme Books"))
+            .andExpect(jsonPath("$.seasons[0].subjects[0].chapters[0].sourceUrl").doesNotExist());
+        List<Served> served = play(JsonPath.read(quest(), "$.id"), 25);
+        assertThat(served).allSatisfy(s -> assertThat(s.chapters()).isEqualTo(WEIGHT))
+            .allSatisfy(s -> assertThat(s.words()).doesNotContainPattern(LENGTH));
+    }
+
+    @Test
     void theDailyMixAndSingleSkillPracticeKeepTheWholeSkill() throws Exception {
         chapter(FAR, 5, CONVERT);
         chapter(WEIGHT, 8, CONVERT);

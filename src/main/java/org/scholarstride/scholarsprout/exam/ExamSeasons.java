@@ -81,8 +81,8 @@ public class ExamSeasons {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record ChapterProgress(String code, String book, int number, String title, String sourceUrl, Integer progress,
-                           Boolean notReady, Instant readyAt, int skillsMastered, int skillsInApp, List<String> notInApp,
+    record ChapterProgress(String code, String publisher, String book, int number, String title, String sourceUrl,
+                           Integer progress, Boolean notReady, Instant readyAt, int skillsMastered, int skillsInApp, List<String> notInApp,
                            List<OutcomeProgress> outcomes) {
     }
 
@@ -98,7 +98,8 @@ public class ExamSeasons {
 
     /**
      * One exam still to come, for the exam quest (docs#64); its playable skills are in chapter order, each once.
-     * {@code chapters} has the chosen chapters that map each skill (docs#102).
+     * {@code chapters} has the chapters whose question limits hold for each skill (docs#102): the chosen ones that map
+     * it, or for another publisher's chapter those it follows.
      */
     public record QuestSubject(UUID seasonId, Subject subject, LocalDate from, LocalDate examDate,
                                List<String> skills, Map<String, List<String>> chapters) {
@@ -280,9 +281,12 @@ public class ExamSeasons {
     }
 
     private QuestSubject quest(UUID seasonId, SubjectRow exam, List<String> chosen) {
-        Map<String, List<String>> chapters = new LinkedHashMap<>();
+        Map<String, Set<String>> limits = new LinkedHashMap<>();
         catalog.mapped(chosen).forEach((code, chapter) -> chapter.skills()
-            .forEach(k -> chapters.computeIfAbsent(k.code(), c -> new ArrayList<>()).add(code)));
+            .forEach(k -> limits.computeIfAbsent(k.code(), c -> new TreeSet<>())
+                .addAll(k.limitsFrom().isEmpty() ? List.of(code) : k.limitsFrom())));
+        Map<String, List<String>> chapters = new LinkedHashMap<>();
+        limits.forEach((skill, codes) -> chapters.put(skill, List.copyOf(codes)));
         return new QuestSubject(seasonId, exam.subject(), exam.planFrom(), exam.examDate(),
             items.playableAmong(List.copyOf(chapters.keySet())), chapters);
     }
@@ -561,7 +565,8 @@ public class ExamSeasons {
         Integer progress = ExamProgress.of(all);
         Boolean notReady = exam != null && progress != null
             ? (Boolean) ExamPace.notReady(progress, exam.planFrom(), exam.examDate(), today()) : null;
-        return new ChapterProgress(c.code(), c.book(), c.number(), c.title(), c.sourceUrl(), progress, notReady,
+        return new ChapterProgress(c.code(), c.publisher(), c.book(), c.number(), c.title(), c.sourceUrl(), progress,
+            notReady,
             badges.get(c.code()),
             (int) all.stream().filter(Standing::mastered).count(), all.size(),
             mapped.skills().stream().filter(s -> !playable.contains(s.code())).map(MappedSkill::title).toList(),

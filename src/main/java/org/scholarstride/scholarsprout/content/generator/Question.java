@@ -106,12 +106,14 @@ record Question(String atom, String stem, String hint, String explanation, Diagr
             new GeneratorRef(gen.id(), gen.version(), req.seed(), req.params()), atom, diagram);
     }
 
-    /** The stem as it is read aloud: signs as words, and fractions as words (3/4 as "3 quarters", docs#60). */
+    /** The stem as it is read aloud: signs as words, ₹12.50 as rupees and paise, and fractions as words (3/4 as "3 quarters", docs#60). */
     static String spoken(String stem) {
         boolean fractions = Fractions.hasFraction(stem);
         String text = fractions ? Fractions.spoken(stem) : stem;
         text = text.replace(" + ", " plus ").replace(" − ", " minus ").replace(" × ", " times ").replace(" = ?", " equals what?")
-            .replaceAll("₹(\\d+(?:,\\d+)*)", "$1 rupees");
+            .replaceAll("₹(\\d+(?:,\\d+)*)\\.0?(\\d+)", "$1 rupees $2 paise").replaceAll("₹(\\d+(?:,\\d+)*)", "$1 rupees")
+            .replaceAll("(\\d)%", "$1 percent")
+            .replace(" °C", " degrees Celsius").replace("°C", " degrees Celsius").replace("°", " degrees");
         return fractions ? text.replace(" = ", " equals ").replace(" > ", " is more than ").replace(" < ", " is less than ")
             : text;
     }

@@ -148,9 +148,10 @@ paths:
       operationId: listChapters
       summary: The textbook chapters of one grade and subject (any signed-in user)
       description: |
-        NCERT chapters imported with the content pack, in book and chapter order. Only chapters of exactly this
+        Chapters of every textbook imported with the content pack: NCERT first, then other publishers, each in book and
+        chapter order. A grade may have more than one book for a subject. Only chapters of exactly this
         grade are listed, and retired chapters are left out. Outcomes and activities are in our own words; the
-        textbook itself is only linked. Empty when the imported pack has no chapters for this grade and subject.
+        textbook itself is only linked, when it has a free official PDF. Empty when the imported pack has no chapters for this grade and subject.
       tags: [content]
       parameters:
         - name: grade
@@ -169,7 +170,7 @@ paths:
             enum: [MATHS, ENGLISH, SCIENCE]
       responses:
         "200":
-          description: The chapters, by book then chapter number
+          description: The chapters, NCERT first, by book then chapter number
           content:
             application/json:
               schema:
@@ -1153,12 +1154,16 @@ components:
           description: Chapter missions in the pack (0 for packs released before missions)
     Chapter:
       type: object
-      required: [code, book, number, title, sourceUrl, outcomes, offlineActivities]
+      required: [code, publisher, book, number, title, outcomes, offlineActivities]
       properties:
         code:
           type: string
           description: Permanent chapter code
           example: NCERT.MM5.C02
+        publisher:
+          type: string
+          description: Who publishes the book, to show with its name
+          example: NCERT
         book:
           type: string
           description: Book name to show
@@ -1171,7 +1176,7 @@ components:
         sourceUrl:
           type: string
           format: uri
-          description: The official chapter PDF on ncert.nic.in
+          description: The official chapter PDF on ncert.nic.in; absent for books with no free official PDF
         outcomes:
           type: array
           description: What the child learns in this chapter
@@ -1292,11 +1297,15 @@ components:
             $ref: "#/components/schemas/ChapterProgress"
     ChapterProgress:
       type: object
-      required: [code, book, number, title, sourceUrl, skillsMastered, skillsInApp, notInApp, outcomes]
+      required: [code, publisher, book, number, title, skillsMastered, skillsInApp, notInApp, outcomes]
       properties:
         code:
           type: string
           example: NCERT.MM5.C02
+        publisher:
+          type: string
+          description: Who publishes the book, to show with its name
+          example: NCERT
         book:
           type: string
           example: Maths Mela
@@ -1307,7 +1316,7 @@ components:
         sourceUrl:
           type: string
           format: uri
-          description: The official chapter PDF on ncert.nic.in
+          description: The official chapter PDF on ncert.nic.in; absent for books with no free official PDF
         progress:
           $ref: "#/components/schemas/ExamProgress"
         notReady:
