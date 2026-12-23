@@ -173,7 +173,8 @@ public class ContentPackImporter {
             throw ContentPackException.corrupt(tag, "bad media tag " + pin.tag());
         }
         PackFiles files = mediaSource.fetch(pin.tag())
-            .orElseThrow(() -> ContentPackException.corrupt(tag, "media release " + pin.tag() + " not found"));
+            .orElseThrow(() -> ContentPackException.corrupt(tag, "media release " + pin.tag()
+                + " not found, or the server's GitHub token cannot read the media repo"));
         if (!sha256(files.manifest()).equals(pin.manifestSha256())) {
             throw ContentPackException.corrupt(tag, "media manifest of " + pin.tag() + " is not the one the pack pins");
         }

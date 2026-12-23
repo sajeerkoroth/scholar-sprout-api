@@ -1,6 +1,7 @@
 package org.scholarstride.scholarsprout.content.pack;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -15,8 +16,11 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+
+import com.jayway.jsonpath.JsonPath;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.MethodOrderer;
@@ -37,6 +41,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -104,6 +110,44 @@ class ContentPackImportTest {
             .authorities(new KeycloakRealmRoleConverter());
     }
 
+    /** Starts an import as an ADMIN, waits for it to end, and returns its final status. */
+    static ResultActions importPack(MockMvc mvc, String tag) throws Exception {
+        String started = mvc.perform(post("/api/v1/admin/content-packs/" + tag + "/import").with(as("ADMIN")))
+            .andExpect(status().isAccepted())
+            .andExpect(jsonPath("$.status").value("RUNNING"))
+            .andReturn().getResponse().getContentAsString();
+        return ended(mvc, JsonPath.read(started, "$.id"));
+    }
+
+    static ResultActions ended(MockMvc mvc, String id) {
+        return await().atMost(Duration.ofSeconds(60)).until(
+            () -> mvc.perform(get("/api/v1/admin/content-packs/imports/" + id).with(as("ADMIN")))
+                .andExpect(status().isOk()),
+            r -> !"RUNNING".equals(JsonPath.read(body(r), "$.status")));
+    }
+
+    private static String body(ResultActions r) {
+        return new String(r.andReturn().getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
+    }
+
+    static ResultMatcher failedWith(String code) {
+        return result -> {
+            jsonPath("$.status").value("FAILED").match(result);
+            jsonPath("$.error.code").value(code).match(result);
+            jsonPath("$.error.reason").isNotEmpty().match(result);
+            jsonPath("$.finishedAt").isNotEmpty().match(result);
+            jsonPath("$.result").doesNotExist().match(result);
+        };
+    }
+
+    static ResultMatcher done() {
+        return result -> {
+            jsonPath("$.status").value("DONE").match(result);
+            jsonPath("$.finishedAt").isNotEmpty().match(result);
+            jsonPath("$.error").doesNotExist().match(result);
+        };
+    }
+
     @Test
     @Order(1)
     void onlyAdminsMayImport() throws Exception {
@@ -117,8 +161,9 @@ class ContentPackImportTest {
 
     @Test
     @Order(2)
-    void unknownOrMalformedTagIs404() throws Exception {
-        mvc.perform(post("/api/v1/admin/content-packs/content-v7.7.7/import").with(as("ADMIN")))
+    void anUnknownTagFailsAndAMalformedOneIsRefusedAtOnce() throws Exception {
+        importPack(mvc, "content-v7.7.7").andExpect(failedWith("PACK_NOT_FOUND"));
+        mvc.perform(post("/api/v1/admin/content-packs/content-v1/import").with(as("ADMIN")))
             .andExpect(status().isNotFound());
         mvc.perform(post("/api/v1/admin/content-packs/..%2Fsecrets/import").with(as("ADMIN")))
             .andExpect(status().is4xxClientError());
@@ -127,8 +172,7 @@ class ContentPackImportTest {
     @Test
     @Order(3)
     void corruptPackIsRejectedAndChangesNothing() throws Exception {
-        mvc.perform(post("/api/v1/admin/content-packs/content-v9.9.9/import").with(as("ADMIN")))
-            .andExpect(status().isUnprocessableContent());
+        importPack(mvc, "content-v9.9.9").andExpect(failedWith("PACK_CORRUPT"));
         assertThat(packCount()).isZero();
         assertThat(jdbc.sql("SELECT count(*) FROM content.skill").query(Long.class).single()).isZero();
     }
@@ -136,14 +180,13 @@ class ContentPackImportTest {
     @Test
     @Order(4)
     void importsTheFirstRealRelease() throws Exception {
-        mvc.perform(post("/api/v1/admin/content-packs/content-v0.1.0/import").with(as("ADMIN")))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.tag").value("content-v0.1.0"))
-            .andExpect(jsonPath("$.version").value("0.1.0"))
-            .andExpect(jsonPath("$.active").value(true))
-            .andExpect(jsonPath("$.alreadyImported").value(false))
-            .andExpect(jsonPath("$.counts.skills").value(157))
-            .andExpect(jsonPath("$.counts.wordlists").value(1));
+        importPack(mvc, "content-v0.1.0").andExpect(done())
+            .andExpect(jsonPath("$.result.tag").value("content-v0.1.0"))
+            .andExpect(jsonPath("$.result.version").value("0.1.0"))
+            .andExpect(jsonPath("$.result.active").value(true))
+            .andExpect(jsonPath("$.result.alreadyImported").value(false))
+            .andExpect(jsonPath("$.result.counts.skills").value(157))
+            .andExpect(jsonPath("$.result.counts.wordlists").value(1));
 
         assertThat(jdbc.sql("SELECT grade FROM content.skill WHERE code = 'E.SPELL.AI_AY'").query(Integer.class).single())
             .isEqualTo(2);
@@ -159,9 +202,8 @@ class ContentPackImportTest {
     void importingTheSameTagAgainIsANoOp() throws Exception {
         Object before = jdbc.sql("SELECT imported_at FROM content.content_pack WHERE tag = 'content-v0.1.0'")
             .query().singleValue();
-        mvc.perform(post("/api/v1/admin/content-packs/content-v0.1.0/import").with(as("ADMIN")))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.alreadyImported").value(true));
+        importPack(mvc, "content-v0.1.0").andExpect(done())
+            .andExpect(jsonPath("$.result.alreadyImported").value(true));
         assertThat(packCount()).isEqualTo(1);
         assertThat(jdbc.sql("SELECT imported_at FROM content.content_pack WHERE tag = 'content-v0.1.0'")
             .query().singleValue()).isEqualTo(before);
@@ -180,9 +222,8 @@ class ContentPackImportTest {
     @Test
     @Order(7)
     void aNewPackWithAnItemBecomesTheOnlyActivePack() throws Exception {
-        mvc.perform(post("/api/v1/admin/content-packs/content-v9.0.0/import").with(as("ADMIN")))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.counts.items").value(1));
+        importPack(mvc, "content-v9.0.0").andExpect(done())
+            .andExpect(jsonPath("$.result.counts.items").value(1));
         assertThat(jdbc.sql("SELECT tag FROM content.content_pack WHERE active").query(String.class).list())
             .containsExactly("content-v9.0.0");
         assertThat(jdbc.sql("SELECT body->>'hint' FROM content.item").query(String.class).single())
@@ -198,8 +239,7 @@ class ContentPackImportTest {
     @Order(8)
     void sameTagWithDifferentContentIsAConflict() throws Exception {
         writePack("content-v9.0.0", "9.0.0", tinyContent("9.0.0", "Changed title"));
-        mvc.perform(post("/api/v1/admin/content-packs/content-v9.0.0/import").with(as("ADMIN")))
-            .andExpect(status().isConflict());
+        importPack(mvc, "content-v9.0.0").andExpect(failedWith("TAG_CONFLICT"));
         assertThat(jdbc.sql("SELECT title FROM content.skill WHERE code = 'M.MUL.FACTS.6-9'").query(String.class).single())
             .isEqualTo("Times tables 6, 7, 8 and 9");
     }
@@ -208,8 +248,7 @@ class ContentPackImportTest {
     @Order(9)
     void packsWithBrokenImagesAreRejected() throws Exception {
         for (String tag : List.of("content-v9.1.0", "content-v9.2.0", "content-v9.3.0")) {
-            mvc.perform(post("/api/v1/admin/content-packs/" + tag + "/import").with(as("ADMIN")))
-                .andExpect(status().isUnprocessableContent());
+            importPack(mvc, tag).andExpect(failedWith("PACK_CORRUPT"));
         }
         assertThat(jdbc.sql("SELECT count(*) FROM content.media").query(Long.class).single()).isZero();
         assertThat(jdbc.sql("SELECT tag FROM content.content_pack WHERE active").query(String.class).list())
@@ -219,10 +258,9 @@ class ContentPackImportTest {
     @Test
     @Order(10)
     void importsTheFirstReleaseWithAnImage() throws Exception {
-        mvc.perform(post("/api/v1/admin/content-packs/content-v0.2.0/import").with(as("ADMIN")))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.counts.items").value(1))
-            .andExpect(jsonPath("$.counts.media").value(1));
+        importPack(mvc, "content-v0.2.0").andExpect(done())
+            .andExpect(jsonPath("$.result.counts.items").value(1))
+            .andExpect(jsonPath("$.result.counts.media").value(1));
         assertThat(jdbc.sql("SELECT media_id FROM content.media WHERE sha256 = ?").param(DOTS_SHA)
             .query(String.class).single()).isEqualTo("mul-array-6x7");
     }
