@@ -33,6 +33,13 @@ final class EstimateGenerator extends ChapterGenerator {
             "closest-product", "estimating products"));
     }
 
+    /** C04 adds and subtracts only; C06 estimates products (docs#102). */
+    @Override
+    Map<String, List<String>> chapterAtoms(String skill) {
+        return Map.of("NCERT.MM5.C04", List.of("closest-sum", "budget-check"),
+            "NCERT.MM5.C06", List.of("closest-product"));
+    }
+
     @Override
     protected String pickAtom(String skill, int d, SplittableRandom rng) {
         return switch (d) {

@@ -101,6 +101,13 @@ final class PatternGenerator extends ChapterGenerator {
         return grade >= 5 ? GROW5_ATOMS : GROW_ATOMS;
     }
 
+    /** Grade 2: C04 adds the same number each time; the other growing patterns are C03 (docs#102). */
+    @Override
+    Map<String, List<String>> chapterAtoms(String skill) {
+        return skill.equals(GROW) ? Map.of("NCERT.JM2.C03", List.of("chart-pattern", "decreasing-pattern",
+            "block-pattern"), "NCERT.JM2.C04", List.of("add-same")) : Map.of();
+    }
+
     @Override
     protected String pickAtom(String skill, int grade, int d, SplittableRandom rng) {
         if (grade < 5) {

@@ -100,6 +100,13 @@ final class SolidsGenerator extends ChapterGenerator {
         return grade >= 5 ? ATOMS5 : ATOMS2;
     }
 
+    /** Grade 2: C04 has only which flat shape a face makes, and C02 leaves that to it (docs#102). */
+    @Override
+    Map<String, List<String>> chapterAtoms(String skill) {
+        return Map.of("NCERT.JM2.C02", ATOMS2.stream().filter(a -> !a.equals("face-shape")).toList(),
+            "NCERT.JM2.C04", List.of("face-shape"));
+    }
+
     @Override
     protected String pickAtom(String skill, int grade, int d, SplittableRandom rng) {
         return grade < 5 ? pickAtom(skill, d, rng) : pick(rng, d <= 2 ? ATOMS5.subList(0, 2) : ATOMS5);

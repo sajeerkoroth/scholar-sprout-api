@@ -22,6 +22,13 @@ final class MentalJumpGenerator extends ChapterGenerator {
             "jump-add", "jumping on in tens and ones", "jump-sub", "jumping back in tens and ones"));
     }
 
+    /** C03 has 10 more and 10 less on the chart only; C06 jumps tens, then ones (docs#102). */
+    @Override
+    Map<String, List<String>> chapterAtoms(String skill) {
+        return Map.of("NCERT.JM2.C03", List.of("ten-more", "ten-less"),
+            "NCERT.JM2.C06", List.of("jump-add", "jump-sub"));
+    }
+
     @Override
     protected String pickAtom(String skill, int d, SplittableRandom rng) {
         return d <= 2 ? pick(rng, List.of("ten-more", "ten-less")) : pick(rng, List.of("jump-add", "jump-sub"));

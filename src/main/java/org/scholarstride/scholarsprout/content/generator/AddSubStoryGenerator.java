@@ -24,6 +24,9 @@ final class AddSubStoryGenerator extends ChapterGenerator {
     static final String SKILL = "M.ADDSUB.WORD1";
     static final List<String> ATOMS = List.of("story-add", "story-sub", "story-compare");
 
+    private static final String FESTIVAL = "NCERT.JM2.C06";
+    private static final String FAIR = "NCERT.JM2.C10";
+
     private static final List<String> ADD = List.of(
         "A shop sold %d diyas in the morning and %d diyas in the evening. How many diyas did it sell in all?",
         "A team scored %d runs and then %d more runs. How many runs did the team score in all?",
@@ -46,6 +49,17 @@ final class AddSubStoryGenerator extends ChapterGenerator {
             "story-compare", "how-many-more stories"));
     }
 
+    /** Both chapters have all three kinds of story; C10's are about money only (docs#102). */
+    @Override
+    Map<String, List<String>> chapterAtoms(String skill) {
+        return Map.of(FESTIVAL, ATOMS, FAIR, ATOMS);
+    }
+
+    /** The stories the chapters have: C06 has them all, C10 those in rupees. */
+    private static List<String> stories(List<String> all, ChapterLimits limits) {
+        return limits.allow(FESTIVAL) ? all : all.stream().filter(s -> s.contains("₹")).toList();
+    }
+
     @Override
     protected String pickAtom(String skill, int d, SplittableRandom rng) {
         return d <= 2 ? pick(rng, List.of("story-add", "story-sub")) : pick(rng, ATOMS);
@@ -53,6 +67,12 @@ final class AddSubStoryGenerator extends ChapterGenerator {
 
     @Override
     protected Question question(String skill, String atom, int d, SplittableRandom rng) {
+        return question(skill, 0, atom, d, ChapterLimits.NONE, rng);
+    }
+
+    @Override
+    protected Question question(String skill, int grade, String atom, int d, ChapterLimits limits,
+                                SplittableRandom rng) {
         int limit = d == 1 ? 20 : d == 2 ? 50 : 99;
         Boolean regroup = d == 1 || d == 5 ? null : d == 4; // null: either
         int a;
@@ -67,7 +87,7 @@ final class AddSubStoryGenerator extends ChapterGenerator {
             if (a % 10 + b % 10 >= 10) {
                 m.add(answer - 10, ErrorTags.FORGOT_CARRY);
             }
-            return Question.number(atom, String.format(Locale.ROOT, pick(rng, ADD), a, b), answer, m,
+            return Question.number(atom, String.format(Locale.ROOT, pick(rng, stories(ADD, limits)), a, b), answer, m,
                 "The story puts two amounts together, so add them.",
                 "Put them together: " + a + " + " + b + " = " + answer + ".");
         }
@@ -82,10 +102,10 @@ final class AddSubStoryGenerator extends ChapterGenerator {
                 .add(answer + 10, ErrorTags.FORGOT_BORROW);
         }
         if (atom.equals("story-sub")) {
-            return Question.number(atom, String.format(Locale.ROOT, pick(rng, SUB), a, b), answer, m,
+            return Question.number(atom, String.format(Locale.ROOT, pick(rng, stories(SUB, limits)), a, b), answer, m,
                 "Some are taken away, so subtract.", "Take away: " + a + " − " + b + " = " + answer + ".");
         }
-        return Question.number(atom, String.format(Locale.ROOT, pick(rng, COMPARE), a, b), answer, m,
+        return Question.number(atom, String.format(Locale.ROOT, pick(rng, stories(COMPARE, limits)), a, b), answer, m,
             "To find how many more, take the smaller number away from the bigger one.",
             "The difference is " + a + " − " + b + " = " + answer + ".");
     }

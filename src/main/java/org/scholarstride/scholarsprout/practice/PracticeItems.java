@@ -1,6 +1,7 @@
 package org.scholarstride.scholarsprout.practice;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -53,6 +54,9 @@ public class PracticeItems {
     /** Generators whose items are about hearing a word (dictation, spoken spelling prompts). */
     static final Set<String> SPOKEN_WORD_GENERATORS = Set.of(AiAyWordGenerator.ID, VowelTeamWordGenerator.ID);
 
+    /** The generator param that names the chapters an item stays inside. */
+    private static final String CHAPTERS = ItemGenerator.CHAPTERS;
+
     private record StaticRow(UUID id, int version, int difficulty) {
     }
 
@@ -93,16 +97,28 @@ public class PracticeItems {
      */
     Optional<ItemRef> refFor(String childSub, UUID sessionId, String skill, int slot, int level,
                              Set<String> servedStatic) {
+        return refFor(childSub, sessionId, skill, slot, level, servedStatic, List.of());
+    }
+
+    /**
+     * As above, inside the scope of {@code chapters} (docs#102): the chosen chapters that map the skill, or none for
+     * the whole skill. Where they limit the skill only its generator is used, because a static item does not say
+     * which chapter it belongs to.
+     */
+    Optional<ItemRef> refFor(String childSub, UUID sessionId, String skill, int slot, int level,
+                             Set<String> servedStatic, Collection<String> chapters) {
+        Optional<ItemGenerator> generator = generators.forSkill(skill);
+        Map<String, String> limits = generator.map(g -> limits(g, childSub, skill, chapters)).orElse(Map.of());
         long seed = seed(childSub, sessionId, slot);
-        List<StaticRow> unserved = staticItems(skill).stream()
+        List<StaticRow> unserved = limits.containsKey(CHAPTERS) ? List.of() : staticItems(skill).stream()
             .filter(r -> !servedStatic.contains(r.id() + "/" + r.version())).toList();
         Optional<StaticRow> atLevel = unserved.stream().filter(r -> r.difficulty() == level).findFirst();
         if (atLevel.isPresent()) {
             return Optional.of(ItemRef.ofStatic(atLevel.get().id(), atLevel.get().version(), seed, level));
         }
-        Optional<ItemRef> generated = generators.forSkill(skill)
+        Optional<ItemRef> generated = generator
             .map(g -> ItemRef.ofGenerated(g.id(), g.version(), seed,
-                merge(pinnedParams(g, seed, skill, level), gradeParams(g, childSub, skill)), level));
+                merge(pinnedParams(g, seed, skill, level), limits), level));
         if (generated.isPresent()) {
             return generated;
         }
@@ -115,10 +131,16 @@ public class PracticeItems {
      * has no generator or the generator does not make that atom; the caller then serves an ordinary item.
      */
     Optional<ItemRef> refForAtom(String childSub, UUID sessionId, String skill, int slot, int level, String atom) {
+        return refForAtom(childSub, sessionId, skill, slot, level, atom, List.of());
+    }
+
+    /** As above, inside the scope of {@code chapters}; also empty when the atom is outside it. */
+    Optional<ItemRef> refForAtom(String childSub, UUID sessionId, String skill, int slot, int level, String atom,
+                                 Collection<String> chapters) {
         long seed = seed(childSub, sessionId, slot);
         return generators.forSkill(skill).flatMap(g -> {
             Map<String, String> params = merge(SPOKEN_WORD_GENERATORS.contains(g.id()) ? Map.of("word", atom)
-                : Map.of("atom", atom), gradeParams(g, childSub, skill));
+                : Map.of("atom", atom), limits(g, childSub, skill, chapters));
             ItemRef ref = ItemRef.ofGenerated(g.id(), g.version(), seed, params, level);
             try {
                 GeneratedItem item = g.generate(new GenRequest(seed, skill, level, params));
@@ -129,16 +151,34 @@ public class PracticeItems {
         });
     }
 
+    /** Whether a fact is in the scope of {@code chapters}, so an exam quest may plan it (docs#102). */
+    boolean inScope(String skill, String atom, Collection<String> chapters) {
+        return generators.forSkill(skill).map(g -> g.inScope(skill, atom, chapters)).orElse(true);
+    }
+
+    /** Whether an item already served is sure to be inside the scope of {@code chapters} (docs#102). */
+    boolean inScope(String childSub, ItemRef ref, String skill, Collection<String> chapters) {
+        if (chapters.isEmpty()) {
+            return true;
+        }
+        String allowed = generators.forSkill(skill).map(g -> limits(g, childSub, skill, chapters).get(CHAPTERS))
+            .orElse(null);
+        String served = ref.params().get(CHAPTERS);
+        return allowed == null || served != null
+            && Set.of(allowed.split(",")).containsAll(List.of(served.split(",")));
+    }
+
     /**
-     * The child's grade for a skill whose limits differ by grade (docs#60), stored with the item so grading rebuilds
-     * the same one; nothing for other skills, and nothing (no extra query) when the generator has one set of limits.
+     * What limits an item of a skill, stored with it so grading rebuilds the same one: the child's grade where the
+     * limits differ by grade (docs#60), and the chosen chapters where they differ by chapter (docs#102). Nothing for
+     * other skills, and nothing (no extra query) when the generator has one set of limits.
      */
-    private Map<String, String> gradeParams(ItemGenerator g, String childSub, String skill) {
+    private Map<String, String> limits(ItemGenerator g, String childSub, String skill, Collection<String> chapters) {
         if (!g.usesGrade(skill)) {
-            return Map.of();
+            return g.paramsFor(skill, 0, chapters);
         }
         return jdbc.sql("SELECT grade FROM learner.child_profile WHERE child_sub = ?").param(childSub)
-            .query(Integer.class).optional().map(grade -> g.paramsFor(skill, grade)).orElse(Map.of());
+            .query(Integer.class).optional().map(grade -> g.paramsFor(skill, grade, chapters)).orElse(Map.of());
     }
 
     private static Map<String, String> merge(Map<String, String> a, Map<String, String> b) {

@@ -18,6 +18,9 @@ final class AddSubWord2Generator extends ChapterGenerator {
 
     static final String SKILL = "M.ADDSUB.WORD2";
     static final List<String> ATOMS = List.of("two-step", "three-step", "four-step");
+    private static final String TRAVEL = "NCERT.MM5.C04";
+    private static final String LENGTH = "NCERT.MM5.C05";
+    private static final String WEIGHT = "NCERT.MM5.C08";
     static final List<String> ORDINALS = List.of("first", "second", "third", "fourth", "fifth");
     private static final List<String> SPENT_ON = List.of("books", "paint", "plants", "sports kit", "a banner",
         "snacks");
@@ -27,6 +30,23 @@ final class AddSubWord2Generator extends ChapterGenerator {
             "two-step", "stories with two steps",
             "three-step", "stories with three steps",
             "four-step", "stories with four steps"));
+    }
+
+    /** Every number of steps in each chapter; they differ in what the stories are about (docs#102). */
+    @Override
+    Map<String, List<String>> chapterAtoms(String skill) {
+        return Map.of(TRAVEL, ATOMS, LENGTH, ATOMS, WEIGHT, ATOMS);
+    }
+
+    private enum Kind { MONEY, JOURNEY, CARGO, CLIMB }
+
+    /** C04 has all four stories; C05 those in km or m, C08 the one in kg. */
+    private static List<Kind> kinds(ChapterLimits limits) {
+        return List.of(Kind.values()).stream().filter(k -> switch (k) {
+            case MONEY -> limits.allow(TRAVEL);
+            case JOURNEY, CLIMB -> limits.allow(TRAVEL, LENGTH);
+            case CARGO -> limits.allow(TRAVEL, WEIGHT);
+        }).toList();
     }
 
     @Override
@@ -49,6 +69,12 @@ final class AddSubWord2Generator extends ChapterGenerator {
 
     @Override
     protected Question question(String skill, String atom, int d, SplittableRandom rng) {
+        return question(skill, 0, atom, d, ChapterLimits.NONE, rng);
+    }
+
+    @Override
+    protected Question question(String skill, int grade, String atom, int d, ChapterLimits limits,
+                                SplittableRandom rng) {
         int ops = switch (atom) {
             case "two-step" -> 2;
             case "three-step" -> 3;
@@ -56,13 +82,14 @@ final class AddSubWord2Generator extends ChapterGenerator {
         };
         int cap = d == 1 ? 999 : d == 2 ? 9999 : 99_999;
         int lo = d == 1 ? 10 : d == 2 ? 100 : 1000;
+        List<Kind> kinds = kinds(limits);
         Story story;
         do {
-            story = switch (rng.nextInt(4)) {
-                case 0 -> money(ops, cap, lo, rng);
-                case 1 -> journey(ops, cap, lo, rng);
-                case 2 -> cargo(ops, cap, lo, rng);
-                default -> climb(ops, cap, lo, rng);
+            story = switch (pick(rng, kinds)) {
+                case MONEY -> money(ops, cap, lo, rng);
+                case JOURNEY -> journey(ops, cap, lo, rng);
+                case CARGO -> cargo(ops, cap, lo, rng);
+                case CLIMB -> climb(ops, cap, lo, rng);
             };
         } while (!valid(story, cap));
         int answer = story.answer();
