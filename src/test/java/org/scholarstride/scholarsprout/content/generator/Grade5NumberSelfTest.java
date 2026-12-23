@@ -714,7 +714,7 @@ class Grade5NumberSelfTest {
         assertThat(((Mcq) item.body()).options()).allMatch(o -> o.text().matches("\\d{1,2},\\d{3}|\\d{1,3}"));
         assertThat(item.stemAudio()).contains(" plus ");
         assertThat(Question.spoken("You change ₹7,934 into ₹100 notes, ₹20, then")).isEqualTo(
-            "You change 7,934 rupees into 100 rupees notes, 20 rupees, then");
+            "You change 7,934 rupees into 100 rupee notes, 20 rupees, then");
     }
 
     @Test

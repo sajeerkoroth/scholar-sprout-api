@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
 
@@ -25,9 +27,27 @@ class MeasureDiagramsTest {
     void theLiquidAndTheArmAreDrawnAtTheReading() {
         // 26 of 10 to 40 is 16/30 up a tube of 200 from 230: 230 - 106.67 = 123.33.
         assertThat(MeasureDiagrams.thermometer(10, 40, 2, 26).svg()).contains("<rect x=\"138\" y=\"123.33\"");
-        // 60 degrees from the right and from the left end mirror each other: 170 ± 55, 160 − 95.26.
-        assertThat(MeasureDiagrams.protractor(60, false, false, false).svg()).contains("x2=\"225\" y2=\"64.74\" stroke=\"#2a9d8f\"");
-        assertThat(MeasureDiagrams.protractor(60, true, false, false).svg()).contains("x2=\"115\" y2=\"64.74\" stroke=\"#2a9d8f\"");
+        // 60 degrees from the right and from the left end mirror each other: 180 ± 55, 170 − 95.26.
+        assertThat(MeasureDiagrams.protractor(60, false, false, false).svg()).contains("x2=\"235\" y2=\"74.74\" stroke=\"#2a9d8f\"");
+        assertThat(MeasureDiagrams.protractor(60, true, false, false).svg()).contains("x2=\"125\" y2=\"74.74\" stroke=\"#2a9d8f\"");
+    }
+
+    @Test
+    void theTwoRowsOfNumbersDoNotRunTogether() {
+        Pattern text = Pattern.compile("<text x=\"([\\d.]+)\" y=\"([\\d.]+)\"[^>]*>(\\d+)</text>");
+        List<MatchResult> labels = text.matcher(MeasureDiagrams.protractor(100, true, true, true).svg()).results().toList();
+        assertThat(labels).hasSize(14);
+        // Size 16 digits are about 9 wide and 12 high. Each pair must be clear of the other by 4 across or 2 down.
+        for (int i = 0; i < labels.size(); i++) {
+            for (int j = i + 1; j < labels.size(); j++) {
+                MatchResult a = labels.get(i);
+                MatchResult b = labels.get(j);
+                double across = Math.abs(Double.parseDouble(a.group(1)) - Double.parseDouble(b.group(1)))
+                    - 4.5 * (a.group(3).length() + b.group(3).length());
+                double down = Math.abs(Double.parseDouble(a.group(2)) - Double.parseDouble(b.group(2))) - 12;
+                assertThat(across >= 4 || down >= 2).as(a.group(3) + " and " + b.group(3)).isTrue();
+            }
+        }
     }
 
     @Test

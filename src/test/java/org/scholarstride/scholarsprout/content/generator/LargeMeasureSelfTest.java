@@ -127,6 +127,7 @@ class LargeMeasureSelfTest {
             .find()).as("hint gives away answer: " + where).isFalse();
         assertThat(item.explanation().replace(",", "")).as("explanation reaches the answer: " + where)
             .containsIgnoringCase(answer.replace(",", ""));
+        assertThat(item.explanation()).as("one mark, not 1 marks: " + where).doesNotContainPattern("\\b1 marks");
         checkSums(item.explanation(), where);
         return item;
     }
