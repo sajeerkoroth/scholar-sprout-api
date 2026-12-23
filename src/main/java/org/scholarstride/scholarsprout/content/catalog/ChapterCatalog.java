@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -51,6 +52,28 @@ public class ChapterCatalog {
             .params(grade, subject.name())
             .query((rs, i) -> chapter(rs))
             .list();
+    }
+
+    /** The current chapters of one book, in book order; {@code slug} is the stored book name (docs#118). */
+    public List<Chapter> ofBook(int grade, Subject subject, String publisher, String slug) {
+        return jdbc.sql("""
+                SELECT code, publisher, book, number, title, source_url, outcomes, offline_activities FROM content.chapter
+                WHERE NOT retired AND grade = ? AND subject = ? AND publisher = ? AND book = ?
+                ORDER BY number, code
+                """)
+            .params(grade, subject.name(), publisher, slug)
+            .query((rs, i) -> chapter(rs))
+            .list();
+    }
+
+    /** The stored name of a book shown as {@code name}, if it has current chapters for this grade and subject. */
+    public Optional<String> bookSlug(int grade, Subject subject, String publisher, String name) {
+        return jdbc.sql("""
+                SELECT DISTINCT book FROM content.chapter
+                WHERE NOT retired AND grade = ? AND subject = ? AND publisher = ?
+                """)
+            .params(grade, subject.name(), publisher).query(String.class).stream()
+            .filter(slug -> bookName(slug).equals(name)).findFirst();
     }
 
     /** A chapter with what an exam season needs (docs#63): where it belongs, and which skill teaches which outcome. */

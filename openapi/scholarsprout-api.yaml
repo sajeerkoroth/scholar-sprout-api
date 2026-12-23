@@ -332,6 +332,199 @@ paths:
           description: Caller is not a STUDENT
         "404":
           description: No child profile, or the mission is unknown, retired or of a grade above the child's
+  /me/books:
+    get:
+      operationId: getMyBooks
+      summary: The school textbooks the signed-in child follows (STUDENT only)
+      description: See listChildBooks.
+      tags: [book]
+      responses:
+        "200":
+          description: The books, one per subject at most (empty when none is set)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ChildBook"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile for this student yet
+  /me/books/{subject}/current-chapter:
+    put:
+      operationId: setMyCurrentChapter
+      summary: Set the chapter the signed-in child's class is on (STUDENT only)
+      description: See setChildCurrentChapter.
+      tags: [book]
+      parameters:
+        - name: subject
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/ExamSubjectName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CurrentChapterInput"
+      responses:
+        "200":
+          description: The book as it is now
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChildBook"
+        "400":
+          description: The chapter is not one of the child's book
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile yet, or no book set for this subject
+  /children/{childId}/books:
+    get:
+      operationId: listChildBooks
+      summary: The school textbooks one child follows (PARENT only, own children only)
+      description: |
+        docs#118. One book per subject at most. It only says where the child is in a book: mastery and points belong to
+        skills and never change with it. A book counts as not set once the child's grade is no longer the one it was
+        picked for, or while its chapters are not in the released content.
+      tags: [book]
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The books, by subject (empty when none is set)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ChildBook"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a PARENT
+        "404":
+          description: No such child for this parent
+  /children/{childId}/books/{subject}:
+    put:
+      operationId: setChildBook
+      summary: Set or change a child's textbook in a subject (PARENT only, own children only)
+      description: |
+        docs#118. The book is named as listChapters shows it for the child's grade. Changing to another book clears the
+        current chapter and nothing else; setting the same book again keeps it.
+      tags: [book]
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: subject
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/ExamSubjectName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChildBookInput"
+      responses:
+        "200":
+          description: The book as it is now
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChildBook"
+        "400":
+          description: No such book for this subject and the child's grade
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a PARENT
+        "404":
+          description: No such child for this parent
+    delete:
+      operationId: clearChildBook
+      summary: Stop following a textbook in a subject (PARENT only, own children only)
+      description: The child goes back to practising by skill. Clearing a book that is not set changes nothing.
+      tags: [book]
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: subject
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/ExamSubjectName"
+      responses:
+        "204":
+          description: No book is set for this subject
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a PARENT
+        "404":
+          description: No such child for this parent
+  /children/{childId}/books/{subject}/current-chapter:
+    put:
+      operationId: setChildCurrentChapter
+      summary: Set the chapter the child's class is on (PARENT only, own children only)
+      description: |
+        docs#118. The parent and the child may both change it; the last change counts. Without chapterCode the current
+        chapter is cleared.
+      tags: [book]
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: subject
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/ExamSubjectName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CurrentChapterInput"
+      responses:
+        "200":
+          description: The book as it is now
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChildBook"
+        "400":
+          description: The chapter is not one of the child's book
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a PARENT
+        "404":
+          description: No such child for this parent, or no book set for this subject
   /children/{childId}/exam-seasons:
     get:
       operationId: getChildExamSeasons
@@ -1197,6 +1390,53 @@ components:
           example: O1
         text:
           type: string
+    ChildBook:
+      type: object
+      required: [subject, publisher, book]
+      properties:
+        subject:
+          $ref: "#/components/schemas/ExamSubjectName"
+        publisher:
+          type: string
+          example: NCERT
+        book:
+          type: string
+          description: Book name to show
+          example: Maths Mela
+        currentChapter:
+          $ref: "#/components/schemas/CurrentChapter"
+    CurrentChapter:
+      type: object
+      description: The chapter the child's class is on; absent when not set
+      required: [code, number, title]
+      properties:
+        code:
+          type: string
+          example: NCERT.MM5.C02
+        number:
+          type: integer
+          description: Chapter number in the book
+        title:
+          type: string
+    ChildBookInput:
+      type: object
+      required: [publisher, book]
+      properties:
+        publisher:
+          type: string
+          description: As in Chapter
+          example: NCERT
+        book:
+          type: string
+          description: As in Chapter
+          example: Maths Mela
+    CurrentChapterInput:
+      type: object
+      properties:
+        chapterCode:
+          type: string
+          description: A chapter of the child's book; absent to clear the current chapter
+          example: NCERT.MM5.C02
     ExamSubjectName:
       type: string
       enum: [MATHS, ENGLISH, SCIENCE]
