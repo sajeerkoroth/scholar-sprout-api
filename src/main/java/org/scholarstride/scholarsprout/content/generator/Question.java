@@ -23,14 +23,15 @@ import org.scholarstride.scholarsprout.content.generator.GeneratedItem.Option;
  *       difficulty 1 and up to 4 from 2. When the question itself names the choices ({@link #offerAll}), every
  *       one of them is an option at every difficulty.</li>
  * </ul>
+ * {@code audio} is the stem as read aloud when {@link #spoken} would not read it right; null otherwise.
  */
 record Question(String atom, String stem, String hint, String explanation, Diagram diagram,
                 int answer, Map<Integer, String> mistakes, int specific,
-                String choice, Map<String, String> wrong, boolean offerAll) {
+                String choice, Map<String, String> wrong, boolean offerAll, String audio) {
 
     static Question number(String atom, String stem, int answer, Mistakes mistakes, String hint, String explanation) {
         return new Question(atom, stem, hint, explanation, null, answer, mistakes.all(), mistakes.specificCount(),
-            null, Map.of(), false);
+            null, Map.of(), false, null);
     }
 
     /** @param wrong wrong options with their error tags, in the order they should be preferred */
@@ -38,16 +39,23 @@ record Question(String atom, String stem, String hint, String explanation, Diagr
                            String explanation) {
         Map<String, String> copy = new LinkedHashMap<>(wrong);
         copy.remove(answer);
-        return new Question(atom, stem, hint, explanation, null, 0, Map.of(), 0, answer, copy, false);
+        return new Question(atom, stem, hint, explanation, null, 0, Map.of(), 0, answer, copy, false, null);
     }
 
     Question withDiagram(Diagram picture) {
-        return new Question(atom, stem, hint, explanation, picture, answer, mistakes, specific, choice, wrong, offerAll);
+        return new Question(atom, stem, hint, explanation, picture, answer, mistakes, specific, choice, wrong, offerAll,
+            audio);
     }
 
     /** For a stem that names its choices ("Which is even: 87; 23; 16 or 43?"): offers them all, never only three. */
     Question offeringAll() {
-        return new Question(atom, stem, hint, explanation, diagram, answer, mistakes, specific, choice, wrong, true);
+        return new Question(atom, stem, hint, explanation, diagram, answer, mistakes, specific, choice, wrong, true, audio);
+    }
+
+    /** For a stem with a sum on both sides of the equals sign (7 × 6 = ? + 17): the words to read aloud. */
+    Question readAs(String words) {
+        return new Question(atom, stem, hint, explanation, diagram, answer, mistakes, specific, choice, wrong, offerAll,
+            words);
     }
 
     GeneratedItem toItem(ItemGenerator gen, GenRequest req, SplittableRandom rng) {
@@ -94,7 +102,7 @@ record Question(String atom, String stem, String hint, String explanation, Diagr
             body = new NumberAnswer(answer, Map.copyOf(tags));
             type = "NUMBER";
         }
-        return new GeneratedItem(type, req.skill(), d, stem, "tts:" + spoken(stem), body, hint, explanation,
+        return new GeneratedItem(type, req.skill(), d, stem, "tts:" + (audio == null ? spoken(stem) : audio), body, hint, explanation,
             new GeneratorRef(gen.id(), gen.version(), req.seed(), req.params()), atom, diagram);
     }
 

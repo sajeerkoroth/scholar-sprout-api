@@ -89,7 +89,7 @@ final class ElapsedTimeGenerator extends ChapterGenerator {
             default -> unit(rng);
         };
         return new Question(q.atom(), tidy(q.stem()), tidy(q.hint()), tidy(q.explanation()), q.diagram(), q.answer(),
-            q.mistakes(), q.specific(), q.choice(), q.wrong(), q.offerAll());
+            q.mistakes(), q.specific(), q.choice(), q.wrong(), q.offerAll(), q.audio());
     }
 
     /** A sentence ending in a time keeps one full stop: "ends at 3:25 p.m." not "p.m..". */

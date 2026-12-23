@@ -63,22 +63,23 @@ class DailyMixTest {
     /**
      * Every playable skill up to Grade 2 on content-v0.2.0, in Daily Mix order (by code): ai/ay spelling and the
      * Grade 2 chapter skills generated since docs#59 (M.NUM.ORDINAL, M.TIME.DURATION, M.MEAS.NONSTD,
-     * M.MEAS.CAPNONSTD and M.GEO.DIRECTIONS are not in that pack), and M.MEAS.LEN and M.GEO.COMPOSE since docs#60.
+     * M.MEAS.CAPNONSTD and M.GEO.DIRECTIONS are not in that pack), and M.MEAS.LEN, M.GEO.COMPOSE and M.ALG.MISSING since
+     * docs#60.
      * More than a Junior Mix has items.
      */
     static final List<String> G2_SKILLS = List.of(PracticeSessionTest.AI_AY, "M.ADD.2D", "M.ADD.2D.CARRY",
-        "M.ADD.MENTAL", "M.ADDSUB.MISSING", "M.ADDSUB.WORD1", "M.ALG.GROW", "M.ALG.REPEAT", "M.DATA.PICTO",
+        "M.ADD.MENTAL", "M.ADDSUB.MISSING", "M.ADDSUB.WORD1", "M.ALG.GROW", "M.ALG.MISSING", "M.ALG.REPEAT", "M.DATA.PICTO",
         "M.DATA.SORT", "M.DIV.CONCEPT", "M.GEO.COMPOSE", "M.GEO.LINES", "M.GEO.SHAPES2D", "M.GEO.SHAPES3D", "M.MEAS.COMPARE",
         "M.MEAS.LEN", "M.MONEY.BILLS", "M.MONEY.COUNT", "M.MUL.CONCEPT", "M.NUM.COMPARE100", "M.NUM.EVENODD", "M.NUM.PV100",
         "M.NUM.SKIP", "M.SUB.2D", "M.SUB.2D.BORROW", "M.TIME.CALENDAR", "M.TIME.HOUR");
     /**
      * Every playable skill up to Grade 5 on content-v0.2.0, in Daily Mix order (by code), with the measurement, time,
-     * multiplication, division, factors, primes, fractions, data and shape skills generated since docs#60
+     * multiplication, division, factors, primes, fractions, data, shape and number-sentence skills generated since docs#60
      * (M.FRAC.IMPROPER is newer than this pack).
      */
     static final List<String> G5_SKILLS = List.of(PracticeSessionTest.AI_AY, "M.ADD.2D", "M.ADD.2D.CARRY",
         "M.ADD.BIG", "M.ADD.MENTAL", "M.ADDSUB.MISSING", "M.ADDSUB.WORD1", "M.ADDSUB.WORD2", "M.ALG.GROW",
-        "M.ALG.REPEAT", "M.DATA.BAR", "M.DATA.INTERPRET", "M.DATA.PICTO", "M.DATA.SORT", "M.DIV.2D", "M.DIV.CONCEPT", "M.DIV.FACTS", "M.DIV.LONG",
+        "M.ALG.MISSING", "M.ALG.REPEAT", "M.DATA.BAR", "M.DATA.INTERPRET", "M.DATA.PICTO", "M.DATA.SORT", "M.DIV.2D", "M.DIV.CONCEPT", "M.DIV.FACTS", "M.DIV.LONG",
         "M.DIV.REMAINDER", "M.ENR.PRIMES", "M.FRAC.ADDLIKE", "M.FRAC.COMPARE", "M.FRAC.EQUIV", "M.GEO.ANGLES", "M.GEO.CIRCLE",
         "M.GEO.COMPOSE", "M.GEO.LINES", "M.GEO.MAPS", "M.GEO.NETS", "M.GEO.SHAPES2D", "M.GEO.SHAPES3D", "M.GEO.SYMMETRY", "M.MEAS.AREA",
         "M.MEAS.CAPACITY", "M.MEAS.COMPARE", "M.MEAS.CONVERT", "M.MEAS.LEN", "M.MEAS.PERIM", "M.MEAS.WEIGHT",
