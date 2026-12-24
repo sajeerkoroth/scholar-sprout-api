@@ -6,12 +6,15 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
+import org.scholarstride.scholarsprout.content.catalog.SkillCatalog;
 import org.scholarstride.scholarsprout.exam.ExamSeasons;
 import org.scholarstride.scholarsprout.mastery.Forgetting;
 import org.scholarstride.scholarsprout.mastery.Mastery;
@@ -32,6 +35,7 @@ import org.springframework.web.server.ResponseStatusException;
  *       Relearning (all of them when none is left). Sorted by code, then rotated to start at a different skill
  *       each Asia/Qatar day (docs#76), so a list longer than the Mix still gives every skill turns; they take
  *       turns.</li>
+ *   <li>Textbooks (docs#122): in a subject with a book, that share follows the book instead ({@link BookMix}).</li>
  *   <li>Reviews (30%, {@value #REVIEW_SHARE_PERCENT}% of the items, when any skill needs one): a Rusty (or
  *       Relearning) skill gets a refresher block first, {@value #REFRESHER_ITEMS} items in a row, the first with
  *       its hint shown (until worked examples exist); then Due skills fill the rest of the share, foundations first
@@ -69,8 +73,11 @@ class DailyMix {
     private final Mastery mastery;
     private final PowerUps powerUps;
     private final ExamSeasons exams;
+    private final BookMix books;
 
-    DailyMix(JdbcClient jdbc, PracticeItems items, Mastery mastery, PowerUps powerUps, ExamSeasons exams) {
+    DailyMix(JdbcClient jdbc, PracticeItems items, Mastery mastery, PowerUps powerUps, ExamSeasons exams,
+             BookMix books) {
+        this.books = books;
         this.exams = exams;
         this.jdbc = jdbc;
         this.items = items;
@@ -89,8 +96,24 @@ class DailyMix {
         List<String> focus = focusSkills(childSub).stream().filter(inGrade::contains).toList();
         List<String> open = inGrade.stream().filter(c -> !REVIEWED.contains(states.get(c))
             && states.get(c) != Forgetting.State.MASTERED).toList();
-        List<String> skills = rotatedForDay(!focus.isEmpty() ? focus : open.isEmpty() ? inGrade : open,
-            LocalDate.ofInstant(mastery.now(), Points.ZONE));
+        // A child's textbooks decide which new skills may come (docs#122); an ADMIN's focus skills go before them.
+        Map<String, BookMix.Scope> scopes = focus.isEmpty() ? books.scopes(childSub, grade) : Map.of();
+        List<String> allowed = inGrade.stream().filter(c -> BookMix.allows(scopes, c)).toList();
+        List<String> allowedOpen = open.stream().filter(allowed::contains).toList();
+        LocalDate today = LocalDate.ofInstant(mastery.now(), Points.ZONE);
+        // A subject whose book allows nothing new keeps its places with skills learned before (docs#122).
+        Set<String> learnedOut = new HashSet<>(scopes.keySet());
+        learnedOut.retainAll(open.stream().map(SkillCatalog::subject).collect(Collectors.toSet()));
+        allowedOpen.forEach(c -> learnedOut.remove(SkillCatalog.subject(c)));
+        List<String> pool = !focus.isEmpty() ? focus : allowed.stream().filter(c -> allowedOpen.contains(c)
+            || learnedOut.contains(SkillCatalog.subject(c)) && states.get(c) == Forgetting.State.MASTERED).toList();
+        if (pool.isEmpty()) {
+            pool = allowed;
+        }
+        if (pool.isEmpty()) {
+            return Optional.empty();
+        }
+        List<String> skills = rotatedForDay(pool, today);
         List<String> carried = items.playableAmong(exams.carryOverSkills(childSub));
         List<String> rusty = foundationsFirst(inGrade.stream().filter(c -> !carried.contains(c))
             .filter(c -> states.get(c) == Forgetting.State.RUSTY || states.get(c) == Forgetting.State.RELEARNING)
@@ -138,6 +161,16 @@ class DailyMix {
             for (int k = 0; k < share; k++) {
                 int at = free.get((int) ((k + 0.5) * free.size() / share));
                 plan.set(at, new SlotPlan.Planned(SlotPlan.Role.POWER_UP, POWER_UP_SKILL, false).encode());
+            }
+        }
+        if (!scopes.isEmpty()) {
+            List<String> turns = BookMix.fill((int) plan.stream().filter(String::isEmpty).count(), pool,
+                open.isEmpty() ? inGrade : open, scopes, today);
+            int next = 0;
+            for (int i = 0; i < itemCount; i++) {
+                if (plan.get(i).isEmpty()) {
+                    plan.set(i, new SlotPlan.Planned(SlotPlan.Role.PRACTICE, turns.get(next++), false).encode());
+                }
             }
         }
         boolean anyPlanned = plan.stream().anyMatch(e -> !e.isEmpty());

@@ -1079,6 +1079,10 @@ paths:
         the skills have fewer items than that. The Mix is complete when that many items are answered (right or
         wrong): the answer that completes it also writes the 30-point Daily Mix bonus, once per Asia/Qatar day
         per child and within the daily cap. Finishing earlier ends it with no bonus.
+        In a subject where the child follows a textbook (docs#122), the new and in-progress share follows it: at most
+        half from the current chapter, then skills of earlier chapters, then lower-grade skills, and none that only later
+        chapters teach. With a book but no current chapter it is any skill of the book. The subject keeps the number of
+        items it would have had. Reviews, carry-over, Power-ups and focus skills are unchanged.
         While exam mode is on (docs#64) the Daily Mix is paused: starting one is a 409. After an exam, the child's
         carry-over skills open the Mix and take up to half of it, least recently practised first.
 
