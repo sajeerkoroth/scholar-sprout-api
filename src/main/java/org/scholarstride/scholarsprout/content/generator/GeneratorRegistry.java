@@ -46,7 +46,8 @@ public class GeneratorRegistry {
         new MapsGenerator(), new ClassifyShapesGenerator(), new TilingGenerator(), new ComposeGenerator(),
         new CircleGenerator(), new CubeNetsGenerator(), new NumberSentenceGenerator(),
         new DecimalsGenerator(), new DecimalMoneyGenerator(), new PercentGenerator(),
-        new LargeNumbersGenerator(), new TemperatureGenerator(), new AngleMeasureGenerator(), new VolumeGenerator());
+        new LargeNumbersGenerator(), new TemperatureGenerator(), new AngleMeasureGenerator(), new VolumeGenerator(),
+        new HcfLcmGenerator(), new FractionSumsGenerator());
     /**
      * Advanced questions (docs#131) by chapter code. Kept apart from {@link #forSkill}, so no other practice serves them.
      */
