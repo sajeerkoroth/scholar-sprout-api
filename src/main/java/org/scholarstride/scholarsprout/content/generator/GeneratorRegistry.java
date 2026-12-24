@@ -51,7 +51,10 @@ public class GeneratorRegistry {
      * Advanced questions (docs#131) by chapter code. Kept apart from {@link #forSkill}, so no other practice serves them.
      */
     static final Map<String, ChapterGenerator> ADVANCED =
-        Map.of("CORDOVA.MME5.C12", new AdvancedPerimeterAreaVolumeGenerator());
+        Map.of("CORDOVA.MME5.C09", new AdvancedMeasurementGenerator(),
+            "CORDOVA.MME5.C12", new AdvancedPerimeterAreaVolumeGenerator(),
+            "CORDOVA.MME5.C13", new AdvancedSymmetryPatternsGenerator(),
+            "CORDOVA.MME5.C14", new AdvancedDataGenerator());
     private static final Map<String, ItemGenerator> BY_SKILL = bySkill(CHAPTER_GENERATORS);
 
     GeneratorRegistry(JdbcClient jdbc, JsonMapper json) {
