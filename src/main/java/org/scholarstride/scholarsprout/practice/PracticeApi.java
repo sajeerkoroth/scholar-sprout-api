@@ -22,8 +22,12 @@ final class PracticeApi {
     /** SKILL: one skill, open-ended (docs#13). DAILY_MIX: mixed skills, a fixed number of items (docs#16). EXAM: the day's exam quest (docs#64). MISSION: a chapter mission's quick check (docs#106). BOOK: practice on one chapter of the child's textbook (docs#120). */
     enum Kind { SKILL, DAILY_MIX, PLACEMENT, EXAM, MISSION, BOOK }
 
-    /** kind defaults to SKILL; skillCode is required for SKILL, missionCode for MISSION and chapterCode for BOOK; no other kind takes one. */
-    record SessionStart(Kind kind, String skillCode, String missionCode, String chapterCode) {
+    /** kind defaults to SKILL; skillCode is required for SKILL, missionCode for MISSION and chapterCode for BOOK; no other kind takes one. advanced (docs#131) is for BOOK only. */
+    record SessionStart(Kind kind, String skillCode, String missionCode, String chapterCode, Boolean advanced) {
+
+        boolean wantsAdvanced() {
+            return Boolean.TRUE.equals(advanced);
+        }
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

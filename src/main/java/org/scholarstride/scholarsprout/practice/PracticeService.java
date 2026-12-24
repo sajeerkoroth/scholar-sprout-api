@@ -2,11 +2,15 @@ package org.scholarstride.scholarsprout.practice;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -21,6 +25,7 @@ import org.scholarstride.scholarsprout.practice.PracticeApi.ServedItem;
 import org.scholarstride.scholarsprout.practice.PracticeApi.SessionSummary;
 import org.scholarstride.scholarsprout.book.ChildBooks;
 import org.scholarstride.scholarsprout.content.catalog.ChapterCatalog;
+import org.scholarstride.scholarsprout.content.generator.GeneratorRegistry.AdvancedKind;
 import org.scholarstride.scholarsprout.exam.ExamSeasons;
 import org.scholarstride.scholarsprout.exam.ExamSeasons.QuestSubject;
 import org.scholarstride.scholarsprout.mastery.Mastery;
@@ -51,13 +56,16 @@ class PracticeService {
     static final String ACTIVE = "ACTIVE";
     static final String FINISHED = "FINISHED";
 
+    /** Questions in an advanced practice (docs#131): fewer than ordinary ones, because each has several steps. */
+    static final int ADVANCED_ITEMS = 5;
+
     /** A row of learner.practice_session. */
     record SessionRow(UUID id, String childSub, String kind, String skillCode, String mixSkills, Integer itemCount,
                       String status, OffsetDateTime startedAt, OffsetDateTime finishedAt, int nextSlot,
                       Integer currentSlot, String currentItem, String currentSkillCode,
                       OffsetDateTime currentServedAt, boolean currentHintUsed, String slotPlan,
                       String currentRole, LocalDate questDay, String questPhase, String missionCode, boolean missionKnown,
-                      String chapterCode) {
+                      String chapterCode, boolean advanced) {
 
         boolean isMix() {
             return Kind.DAILY_MIX.name().equals(kind);
@@ -110,7 +118,7 @@ class PracticeService {
         id, child_sub, kind, skill_code, array_to_string(mix_skills, ',') AS mix_skills, item_count, status,
         started_at, finished_at, next_slot, current_slot, current_item::text AS current_item, current_skill_code,
         current_served_at, current_hint_used, array_to_string(slot_plan, ',') AS slot_plan, current_slot_role AS current_role,
-        quest_day, quest_phase, mission_code, mission_known, chapter_code
+        quest_day, quest_phase, mission_code, mission_known, chapter_code, advanced
         """;
 
     private final JdbcClient jdbc;
@@ -276,6 +284,43 @@ class PracticeService {
             row.status(), row.startedAt(), first);
     }
 
+    /**
+     * Starts the advanced practice of a chapter of the child's textbook (docs#131); 404 when the chapter is not in their
+     * book or has no advanced questions. Kinds the child has not answered yet come first, then those answered longest ago.
+     */
+    @Transactional
+    public PracticeSession startAdvanced(String childSub, String chapterCode) {
+        grade(childSub);
+        if (!books.follows(childSub, chapterCode)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such chapter in this child's book");
+        }
+        ChapterCatalog.MappedChapter chapter = chapters.mapped(List.of(chapterCode)).get(chapterCode);
+        List<AdvancedKind> kinds = new ArrayList<>(chapter == null ? List.of() : items.advancedKinds(chapter));
+        if (kinds.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No advanced question in this chapter");
+        }
+        List<AdvancedKind> answered = jdbc.sql("""
+                SELECT skill_code AS skill, atom FROM learner.attempt WHERE child_sub = ? AND advanced
+                GROUP BY skill_code, atom ORDER BY max(answered_at), atom
+                """).param(childSub).query(AdvancedKind.class).list();
+        UUID id = UUID.randomUUID();
+        Collections.shuffle(kinds, new Random(id.getMostSignificantBits()));
+        kinds.sort(Comparator.comparingInt(answered::indexOf)); // -1, not answered yet, sorts first
+        List<AdvancedKind> asked = kinds.subList(0, Math.min(ADVANCED_ITEMS, kinds.size()));
+        List<String> skills = asked.stream().map(AdvancedKind::skill).distinct().toList();
+        jdbc.sql("""
+                INSERT INTO learner.practice_session (id, child_sub, kind, advanced, chapter_code, mix_skills, item_count,
+                  slot_plan)
+                VALUES (?, ?, 'BOOK', TRUE, ?, string_to_array(?, ','), ?, string_to_array(?, ','))
+                """).params(id, childSub, chapterCode, String.join(",", skills), asked.size(),
+                asked.stream().map(k -> new SlotPlan.Planned(SlotPlan.Role.PRACTICE, k.skill(), k.atom(), false).encode())
+                    .collect(Collectors.joining(","))).update();
+        SessionRow row = lock(childSub, id);
+        ServedItem first = serve(row).orElse(null);
+        return new PracticeSession(id, Kind.BOOK, null, null, chapterCode, skills, asked.size(), null, null,
+            row.status(), row.startedAt(), first);
+    }
+
     /** The chapters whose question limits hold for each skill of a chapter; 409 while it is not in the content. */
     private Map<String, List<String>> chapterLimits(String chapterCode) {
         ChapterCatalog.MappedChapter chapter = chapters.mapped(List.of(chapterCode)).get(chapterCode);
@@ -378,7 +423,7 @@ class PracticeService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "This exam quest's day is over");
             }
             return serve(inChosenChapters(row, coming), ExamQuest.chapters(coming));
-        } else if (row.isBook()) {
+        } else if (row.isBook() && !row.advanced()) {
             return serve(row, chapterLimits(row.chapterCode()));
         }
         return serve(row);
@@ -428,26 +473,31 @@ class PracticeService {
         SlotPlan.Role role = row.role();
         // Placement answers earn no points and leave the guardrails alone (DECISIONS, M4 mastery, answer B).
         Points.Award award = row.isPlacement() ? Points.Award.NONE
+            : row.advanced() ? points.forAdvancedAnswer(childSub, grade.correct(), row.currentHintUsed(), durationMs)
             : points.forAnswer(childSub, skill, grade.correct(), row.currentHintUsed(), durationMs, role.isReview());
         jdbc.sql("""
                 INSERT INTO learner.attempt (id, session_id, child_sub, slot, skill_code, item_kind, item_id,
                   item_version, generator_id, generator_version, generator_seed, generator_params, item_type,
                   difficulty, response, correct, error_tag, hint_used, served_at, duration_ms, points_awarded, atom,
-                  role)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                  role, advanced)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)
             .params(req.attemptId(), sessionId, childSub, row.currentSlot(), skill, ref.kind(), ref.id(),
                 ref.version(), ref.generator(), ref.generatorVersion(), ref.isStatic() ? null : ref.seed(),
                 ref.isStatic() ? null : json.writeValueAsString(ref.params()), item.type(), ref.difficulty(),
                 req.response(), grade.correct(), grade.errorTag(), row.currentHintUsed(), row.currentServedAt(),
-                durationMs, award.points(), item.atom(), role.name())
+                durationMs, award.points(), item.atom(), role.name(), row.advanced())
             .update();
         points.record(childSub, sessionId, req.attemptId(), award);
-        if (!row.isPlacement()) {
+        if (!row.isPlacement() && !row.advanced()) {
             levels.record(childSub, skill, grade.correct());
         }
-        mastery.record(childSub, skill, item.atom(), ref.difficulty(), grade.correct(), row.currentHintUsed(),
-            durationMs);
+        if (!row.advanced()) {
+            mastery.record(childSub, skill, item.atom(), ref.difficulty(), grade.correct(), row.currentHintUsed(),
+                durationMs);
+        } else if (grade.correct()) { // a child tries advanced questions freely: a wrong answer changes nothing
+            mastery.recordAdvancedRight(childSub, skill, row.currentHintUsed(), durationMs);
+        }
         clearCurrent(sessionId);
         exams.awardBadges(childSub, skill);
         // The answer that completes a Daily Mix earns its bonus (once a day: Points decides). The session row is
@@ -466,7 +516,7 @@ class PracticeService {
                 .ifPresent(p -> placement.afterAnswer(p, grade.correct() && !row.currentHintUsed()));
         } else if (role == SlotPlan.Role.POWER_UP) {
             powerUps.afterPowerUpAnswer(childSub, grade.correct() && !row.currentHintUsed());
-        } else {
+        } else if (!row.advanced()) {
             powerUps.afterPractice(childSub, skill, grade.errorTag());
         }
         return result(req.attemptId(), row.currentSlot(), grade.correct(), grade.errorTag(), row.currentHintUsed(),
@@ -552,6 +602,9 @@ class PracticeService {
         if (row.isPlacement()) {
             return servePlacement(row, slot, servedStatic, skippedWithHint);
         }
+        if (row.advanced()) {
+            return serveAdvanced(row, slot, skippedWithHint);
+        }
         // A planned slot (docs#35) serves its skill for its role; otherwise, or when the planned skill has nothing
         // left, skills take turns, and a skill with nothing left to serve passes its turn to the next one.
         List<String> plan = row.plan();
@@ -608,11 +661,7 @@ class PracticeService {
         // An item that opens with its hint shown counts as hint used, like asking for it. No hint text, no hint.
         // A refresher opens with its hint until worked examples exist (DECISIONS, M4 mastery, answer G).
         boolean showHint = (level.showHint() || skippedWithHint || hintFirst) && !item.hint().isBlank();
-        jdbc.sql("""
-                UPDATE learner.practice_session SET current_slot = ?, current_item = ?::jsonb, current_skill_code = ?,
-                  current_served_at = now(), current_hint_used = ?, next_slot = ?, current_slot_role = ? WHERE id = ?
-                """).params(slot, json.writeValueAsString(ref.get()), skill, showHint, slot + 1, role.name(), row.id())
-            .update();
+        open(row, slot, ref.get(), skill, showHint, role);
         if (level.showHint()) {
             levels.hintShown(row.childSub(), skill);
         }
@@ -633,13 +682,37 @@ class PracticeService {
         }
         PracticeItem item = items.build(ref.get(), skill.get());
         boolean showHint = skippedWithHint && !item.hint().isBlank();
+        open(row, slot, ref.get(), skill.get(), showHint, SlotPlan.Role.PLACEMENT);
+        return Optional.of(item.served(slot, showHint));
+    }
+
+    /** The next advanced item (docs#131): the first planned kind not answered yet, so a skipped slot loses none. */
+    private Optional<ServedItem> serveAdvanced(SessionRow row, int slot, boolean skippedWithHint) {
+        Set<String> answered = Set.copyOf(jdbc.sql("SELECT atom FROM learner.attempt WHERE session_id = ?")
+            .param(row.id()).query(String.class).list());
+        for (String entry : row.plan()) {
+            SlotPlan.Planned planned = SlotPlan.Planned.decode(entry).orElseThrow();
+            if (answered.contains(planned.atom())) {
+                continue;
+            }
+            Optional<ItemRef> ref = items.refForAdvanced(row.childSub(), row.id(), slot, row.chapterCode(),
+                new AdvancedKind(planned.skillCode(), planned.atom()));
+            if (ref.isPresent()) {
+                PracticeItem item = items.build(ref.get(), planned.skillCode());
+                open(row, slot, ref.get(), planned.skillCode(), skippedWithHint, SlotPlan.Role.PRACTICE);
+                return Optional.of(item.served(slot, skippedWithHint));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Makes an item the session's open one. */
+    private void open(SessionRow row, int slot, ItemRef ref, String skill, boolean showHint, SlotPlan.Role role) {
         jdbc.sql("""
                 UPDATE learner.practice_session SET current_slot = ?, current_item = ?::jsonb, current_skill_code = ?,
                   current_served_at = now(), current_hint_used = ?, next_slot = ?, current_slot_role = ? WHERE id = ?
-                """).params(slot, json.writeValueAsString(ref.get()), skill.get(), showHint, slot + 1,
-                SlotPlan.Role.PLACEMENT.name(), row.id())
+                """).params(slot, json.writeValueAsString(ref), skill, showHint, slot + 1, role.name(), row.id())
             .update();
-        return Optional.of(item.served(slot, showHint));
     }
 
     /** The current item, or empty when the content or generator it came from has changed so it cannot be rebuilt. */

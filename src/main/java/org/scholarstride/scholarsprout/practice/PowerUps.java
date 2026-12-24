@@ -216,6 +216,7 @@ class PowerUps {
         List<Boolean> recent = jdbc.sql("""
                 SELECT correct FROM learner.attempt
                 WHERE child_sub = ? AND skill_code = ? AND duration_ms >= ? AND role NOT IN ('PLACEMENT', 'POWER_UP')
+                  AND NOT advanced
                 ORDER BY answered_at DESC, id LIMIT ?
                 """).params(childSub, skillCode, EloRule.MIN_ANSWER_MS, TRIGGER_WINDOW).query(Boolean.class).list();
         long right = recent.stream().filter(Boolean::booleanValue).count();

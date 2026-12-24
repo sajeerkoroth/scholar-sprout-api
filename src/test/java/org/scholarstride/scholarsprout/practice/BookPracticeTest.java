@@ -66,6 +66,10 @@ class BookPracticeTest {
     static final String C2 = "TP.TB5.C02";
     static final String C3 = "TP.TB5.C03";
     static final String C4 = "TP.TB5.C04";
+    static final String PERIM = "M.MEAS.PERIM";
+    static final String AREA = "M.MEAS.AREA";
+    /** The one chapter with advanced questions (docs#131), here in a book of its own. */
+    static final String ADVANCED = "CORDOVA.MME5.C12";
     static final String ELSEWHERE = "NCERT.OB5.C01";
 
     @DynamicPropertySource
@@ -327,5 +331,167 @@ class BookPracticeTest {
 
     ResultActions missions() throws Exception {
         return mvc.perform(get("/api/v1/me/missions").with(child(KID))).andExpect(status().isOk());
+    }
+
+    void advancedBook() throws Exception {
+        chapter("CORDOVA.MME5.C11", "Cordova", "made-easy", 11, List.of("M.GEO.ANGLES"));
+        chapter(ADVANCED, "Cordova", "made-easy", 12, List.of(PERIM, AREA));
+        follow("/MATHS", "{\"publisher\":\"Cordova\",\"book\":\"Made Easy\"}");
+    }
+
+    ResultActions advanced(String chapter) throws Exception {
+        return start("{\"kind\":\"BOOK\",\"advanced\":true,\"chapterCode\":\"" + chapter + "\"}");
+    }
+
+    String startedAdvanced() throws Exception {
+        return JsonPath.read(advanced(ADVANCED).andExpect(status().isCreated())
+            .andExpect(jsonPath("$.itemCount").value(5)).andReturn().getResponse().getContentAsString(), "$.id");
+    }
+
+    /** Answers the open item wrong in 18 s. */
+    void miss(String session) throws Exception {
+        int slot = JsonPath.read(mvc.perform(get("/api/v1/sessions/" + session + "/next").with(child(KID)))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.slot");
+        Map<String, Object> row = jdbc.sql("""
+                UPDATE learner.practice_session SET current_served_at = now() - interval '18 seconds'
+                WHERE id = ?::uuid RETURNING current_item::text AS item, current_skill_code AS skill
+                """).param(session).query().singleRow();
+        String wrong = items.build(json.readValue((String) row.get("item"), ItemRef.class), (String) row.get("skill"))
+            .choices().stream().filter(c -> !c.correct()).map(PracticeItem.Choice::id).findFirst().orElse("999999");
+        mvc.perform(post("/api/v1/sessions/" + session + "/attempts").with(child(KID))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("attemptId",
+                    UUID.randomUUID().toString(), "slot", slot, "response", wrong))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.correct").value(false))
+            .andExpect(jsonPath("$.pointsAwarded").value(0))
+            .andExpect(jsonPath("$.feedback.explanation").isNotEmpty());
+    }
+
+    List<Map<String, Object>> rows(String table) {
+        return jdbc.sql("SELECT * FROM learner." + table + " WHERE child_sub = ? ORDER BY skill_code").param(KID).query()
+            .listOfRows();
+    }
+
+    @Test
+    void advancedPracticeAsksFiveKindsAndThenTheOthers() throws Exception {
+        advancedBook();
+        practised(FACTS69, 1500, 11); // Due, but an advanced practice has no hidden check
+        String session = startedAdvanced();
+        List<Served> first = play(session, 5);
+        assertThat(first).allSatisfy(s -> {
+            assertThat(s.item().ref().generator()).startsWith("advanced-");
+            assertThat(s.item().difficulty()).isEqualTo(5);
+            assertThat(s.role()).isEqualTo("PRACTICE");
+        }).extracting(s -> s.item().atom()).doesNotHaveDuplicates();
+        mvc.perform(get("/api/v1/sessions/" + session + "/next").with(child(KID))).andExpect(status().isNoContent());
+        mvc.perform(post("/api/v1/sessions/" + session + "/finish").with(child(KID)))
+            .andExpect(jsonPath("$.complete").value(true)).andExpect(jsonPath("$.pointsAwarded").value(15))
+            .andExpect(jsonPath("$.bonusPoints").value(0));
+        // The chapter's two skills have eight kinds: the three not asked yet come first.
+        List<Served> second = play(startedAdvanced(), 5);
+        assertThat(second.subList(0, 3)).extracting(s -> s.item().atom())
+            .doesNotContainAnyElementsOf(first.stream().map(s -> s.item().atom()).toList());
+    }
+
+    @Test
+    void anAdvancedItemThatCannotBeRebuiltCostsNoKind() throws Exception {
+        advancedBook();
+        String session = startedAdvanced();
+        jdbc.sql("""
+                UPDATE learner.practice_session
+                SET current_item = jsonb_set(current_item, '{generatorVersion}', '99') WHERE id = ?::uuid
+                """).param(session).update();
+        assertThat(play(session, 5)).allSatisfy(s -> assertThat(s.item().ref().generator()).startsWith("advanced-"))
+            .extracting(s -> s.item().atom()).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void wrongAdvancedAnswersChangeNothing() throws Exception {
+        advancedBook();
+        practised(AREA, 1500, 11); // Due: wrong ordinary answers would fail this review
+        practised(PERIM, 1200, 0);
+        List<Map<String, Object>> mastery = rows("skill_mastery");
+        for (int practice = 0; practice < 3; practice++) { // enough low answers to open a Power-up
+            String session = startedAdvanced();
+            for (int i = 0; i < 5; i++) {
+                miss(session);
+            }
+        }
+        assertThat(rows("skill_mastery")).isEqualTo(mastery);
+        assertThat(rows("skill_level")).isEmpty();
+        assertThat(rows("atom_mastery")).isEmpty();
+        assertThat(rows("power_up")).isEmpty();
+        assertThat(rows("points_guard")).isEmpty();
+        assertThat(jdbc.sql("SELECT count(*) FROM learner.attempt WHERE advanced").query(Integer.class).single())
+            .isEqualTo(15);
+        // Nor do they count when an ordinary answer is checked for a Power-up afterwards.
+        play(started(ADVANCED), 1);
+        assertThat(rows("power_up")).isEmpty();
+    }
+
+    @Test
+    void rightAdvancedAnswersRaiseMasteryOnly() throws Exception {
+        advancedBook();
+        practised(AREA, 1300, 11);
+        practised(PERIM, 1300, 11);
+        List<Map<String, Object>> before = rows("skill_mastery");
+        play(startedAdvanced(), 5);
+        play(startedAdvanced(), 5);
+        List<Map<String, Object>> after = rows("skill_mastery");
+        for (int i = 0; i < before.size(); i++) {
+            assertThat(((Number) after.get(i).get("rating")).doubleValue())
+                .isGreaterThan(((Number) before.get(i).get("rating")).doubleValue());
+            for (String same : List.of("half_life_days", "last_practised_at", "review_passes", "review_answers", "rusty")) {
+                assertThat(after.get(i).get(same)).as(same).isEqualTo(before.get(i).get(same));
+            }
+            assertThat(after.get(i).get("median_answer_ms")).isNull();
+        }
+        assertThat(rows("skill_level")).isEmpty();
+        assertThat(rows("atom_mastery")).isEmpty();
+    }
+
+    @Test
+    void aPointsLockFromOrdinaryPracticeDoesNotHoldBackAdvancedAnswers() throws Exception {
+        advancedBook();
+        jdbc.sql("INSERT INTO learner.points_guard (child_sub, skill_code, wrong_run, locked) VALUES (?, ?, 3, TRUE), (?, ?, 3, TRUE)")
+            .params(KID, AREA, KID, PERIM).update();
+        String session = startedAdvanced();
+        play(session, 5);
+        mvc.perform(post("/api/v1/sessions/" + session + "/finish").with(child(KID)))
+            .andExpect(jsonPath("$.pointsAwarded").value(15));
+        assertThat(rows("points_guard")).allSatisfy(g -> assertThat(g).containsEntry("locked", true));
+    }
+
+    @Test
+    void aFirstRightAdvancedAnswerStartsTheSkill() throws Exception {
+        advancedBook();
+        Served s = play(startedAdvanced(), 1).getFirst();
+        assertThat(rows("skill_mastery")).singleElement().satisfies(r -> {
+            assertThat(r).containsEntry("skill_code", s.skill()).containsEntry("attempts", 1);
+            assertThat(((Timestamp) r.get("last_practised_at")).toInstant()).isEqualTo(clock.now);
+        });
+    }
+
+    @Test
+    void ordinaryPracticeOfTheChapterHasNoAdvancedQuestions() throws Exception {
+        advancedBook();
+        jdbc.sql("INSERT INTO learner.skill_level (child_sub, skill_code, level) VALUES (?, ?, 5), (?, ?, 5)")
+            .params(KID, AREA, KID, PERIM).update();
+        assertThat(play(started(ADVANCED), 10)).extracting(s -> s.item().ref().generator())
+            .containsOnly("area-perimeter");
+    }
+
+    @Test
+    void theBookSaysWhichChaptersHaveAdvancedQuestions() throws Exception {
+        advancedBook();
+        myBook().andExpect(jsonPath("$.chapters[*].advanced", contains(false, true)));
+        exam(ADVANCED);
+        mvc.perform(get("/api/v1/me/exam-seasons").with(child(KID))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.seasons[0].subjects[0].chapters[0].advanced").value(true));
+        advanced("CORDOVA.MME5.C11").andExpect(status().isNotFound());
+        advanced(C1).andExpect(status().isNotFound());
+        start("{\"kind\":\"DAILY_MIX\",\"advanced\":true}").andExpect(status().isBadRequest());
+        start("{\"skillCode\":\"" + AREA + "\",\"advanced\":true}").andExpect(status().isBadRequest());
+        follow("/MATHS", "{\"publisher\":\"Test Press\",\"book\":\"Test Book\"}");
+        advanced(ADVANCED).andExpect(status().isNotFound());
     }
 }

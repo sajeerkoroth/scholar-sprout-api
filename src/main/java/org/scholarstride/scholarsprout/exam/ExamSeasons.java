@@ -82,7 +82,7 @@ public class ExamSeasons {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ChapterProgress(String code, String publisher, String book, int number, String title, String sourceUrl,
-                           Integer progress, Boolean notReady, Instant readyAt, int skillsMastered, int skillsInApp, List<String> notInApp,
+                           Integer progress, Boolean notReady, Instant readyAt, int skillsMastered, int skillsInApp, List<String> notInApp, boolean advanced,
                            List<OutcomeProgress> outcomes) {
     }
 
@@ -581,6 +581,7 @@ public class ExamSeasons {
             badges.get(c.code()),
             (int) all.stream().filter(Standing::mastered).count(), all.size(),
             mapped.skills().stream().filter(s -> !playable.contains(s.code())).map(MappedSkill::title).toList(),
+            !items.advancedKinds(mapped).isEmpty(),
             c.outcomes().stream().map(o -> new OutcomeProgress(o.id(), o.text(), ExamProgress.of(inApp.stream()
                 .filter(s -> s.outcomes().contains(o.id()))
                 .map(s -> standings.getOrDefault(s.code(), Standing.NEW)).toList()))).toList());
