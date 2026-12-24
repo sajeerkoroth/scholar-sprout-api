@@ -11,11 +11,13 @@ import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.UUID;
 
+import org.scholarstride.scholarsprout.content.catalog.ChapterCatalog;
 import org.scholarstride.scholarsprout.content.generator.AiAyWordGenerator;
 import org.scholarstride.scholarsprout.content.generator.VowelTeamWordGenerator;
 import org.scholarstride.scholarsprout.content.generator.GenRequest;
 import org.scholarstride.scholarsprout.content.generator.GeneratedItem;
 import org.scholarstride.scholarsprout.content.generator.GeneratorRegistry;
+import org.scholarstride.scholarsprout.content.generator.GeneratorRegistry.AdvancedKind;
 import org.scholarstride.scholarsprout.content.generator.ItemGenerator;
 import org.scholarstride.scholarsprout.practice.PracticeItem.Choice;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -164,6 +166,20 @@ public class PracticeItems {
         });
     }
 
+    /** The kinds of advanced question (docs#131) a chapter has on the skills it maps; none for most chapters. */
+    public List<AdvancedKind> advancedKinds(ChapterCatalog.MappedChapter chapter) {
+        return generators.advancedKinds(chapter.chapter().code(),
+            chapter.skills().stream().map(ChapterCatalog.MappedSkill::code).toList());
+    }
+
+    /** An advanced item of one kind, always at the top difficulty; empty when the chapter no longer has the kind. */
+    Optional<ItemRef> refForAdvanced(String childSub, UUID sessionId, int slot, String chapterCode, AdvancedKind kind) {
+        return generators.advanced(chapterCode)
+            .filter(g -> generators.advancedKinds(chapterCode, List.of(kind.skill())).contains(kind))
+            .map(g -> ItemRef.ofGenerated(g.id(), g.version(), seed(childSub, sessionId, slot),
+                Map.of("atom", kind.atom()), SkillLevels.MAX));
+    }
+
     /** Whether a fact is in the scope of {@code chapters}, so an exam quest may plan it (docs#102). */
     boolean inScope(String skill, String atom, Collection<String> chapters) {
         return generators.forSkill(skill).map(g -> g.inScope(skill, atom, chapters)).orElse(true);
@@ -230,8 +246,8 @@ public class PracticeItems {
     }
 
     private PracticeItem buildGenerated(ItemRef ref, String skill) {
-        ItemGenerator generator = generators.forSkill(skill)
-            .filter(g -> g.id().equals(ref.generator()) && g.version() == ref.generatorVersion())
+        ItemGenerator generator = generators.made(ref.generator(), skill)
+            .filter(g -> g.version() == ref.generatorVersion())
             .orElseThrow(() -> new IllegalStateException("generator " + ref.generator() + " v"
                 + ref.generatorVersion() + " is not available for " + skill));
         GeneratedItem item = generator.generate(new GenRequest(ref.seed(), skill, ref.difficulty(), ref.params()));

@@ -1,5 +1,6 @@
 package org.scholarstride.scholarsprout.content.generator;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +47,11 @@ public class GeneratorRegistry {
         new CircleGenerator(), new CubeNetsGenerator(), new NumberSentenceGenerator(),
         new DecimalsGenerator(), new DecimalMoneyGenerator(), new PercentGenerator(),
         new LargeNumbersGenerator(), new TemperatureGenerator(), new AngleMeasureGenerator(), new VolumeGenerator());
+    /**
+     * Advanced questions (docs#131) by chapter code. Kept apart from {@link #forSkill}, so no other practice serves them.
+     */
+    static final Map<String, ChapterGenerator> ADVANCED =
+        Map.of("CORDOVA.MME5.C12", new AdvancedPerimeterAreaVolumeGenerator());
     private static final Map<String, ItemGenerator> BY_SKILL = bySkill(CHAPTER_GENERATORS);
 
     GeneratorRegistry(JdbcClient jdbc, JsonMapper json) {
@@ -74,6 +80,29 @@ public class GeneratorRegistry {
             return cache.computeIfAbsent(skill, s -> wordGenerator(s, "vowel_teams", VowelTeamWordGenerator::new));
         }
         return Optional.empty();
+    }
+
+    /** The generator that made an item of {@code skill}, an advanced one included; the caller checks its version. */
+    public Optional<ItemGenerator> made(String generatorId, String skill) {
+        return ADVANCED.values().stream().filter(g -> g.id().equals(generatorId) && g.skills().contains(skill))
+            .map(ItemGenerator.class::cast).findFirst()
+            .or(() -> forSkill(skill).filter(g -> g.id().equals(generatorId)));
+    }
+
+    /** One kind of advanced question: an atom of a skill. */
+    public record AdvancedKind(String skill, String atom) {
+    }
+
+    /** The kinds of advanced question a chapter has on these skills, in a fixed order; none for most chapters. */
+    public List<AdvancedKind> advancedKinds(String chapterCode, Collection<String> skills) {
+        ChapterGenerator g = ADVANCED.get(chapterCode);
+        return g == null ? List.of() : skills.stream().filter(g.skills()::contains).sorted()
+            .flatMap(s -> g.atoms(s).stream().map(a -> new AdvancedKind(s, a))).toList();
+    }
+
+    /** The generator of a chapter's advanced questions. */
+    public Optional<ItemGenerator> advanced(String chapterCode) {
+        return Optional.ofNullable(ADVANCED.get(chapterCode));
     }
 
     /**

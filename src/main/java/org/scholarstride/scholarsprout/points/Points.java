@@ -88,6 +88,19 @@ public class Points {
             : new Award(Reason.ITEM_FIRST_TRY, capped(childSub, FIRST_TRY));
     }
 
+    /**
+     * As {@link #forAnswer}, for an advanced question (docs#131): the same points and caps, but outside the 3-wrong
+     * guardrail both ways, so a child can try freely without locking the skill's ordinary points.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Award forAdvancedAnswer(String childSub, boolean correct, boolean hintUsed, long durationMs) {
+        if (!correct || durationMs < MIN_ANSWER_MS) {
+            return Award.NONE;
+        }
+        return hintUsed ? new Award(Reason.ITEM_AFTER_HINT, capped(childSub, AFTER_HINT))
+            : new Award(Reason.ITEM_FIRST_TRY, capped(childSub, FIRST_TRY));
+    }
+
     /** Writes a decided award for a stored attempt. An award of 0 writes nothing. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(String childSub, UUID sessionId, UUID attemptId, Award award) {

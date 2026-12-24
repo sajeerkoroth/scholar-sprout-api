@@ -89,7 +89,7 @@ public class Mastery {
                   median_answer_ms = coalesce((
                     SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms)::bigint FROM (
                       SELECT duration_ms FROM learner.attempt
-                      WHERE child_sub = ? AND skill_code = ? AND correct AND NOT hint_used AND duration_ms >= ?
+                      WHERE child_sub = ? AND skill_code = ? AND correct AND NOT advanced AND NOT hint_used AND duration_ms >= ?
                       ORDER BY answered_at DESC, id LIMIT ?) recent), median_answer_ms),
                 """ + MEMORY_SET + " WHERE child_sub = ? AND skill_code = ?")
             .params(withMemory(List.of(skillNext, childSub, skillCode, EloRule.MIN_ANSWER_MS, FLUENCY_WINDOW),
@@ -114,13 +114,38 @@ public class Mastery {
                   median_answer_ms = coalesce((
                     SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms)::bigint FROM (
                       SELECT duration_ms FROM learner.attempt
-                      WHERE child_sub = ? AND skill_code = ? AND atom = ? AND correct AND NOT hint_used
+                      WHERE child_sub = ? AND skill_code = ? AND atom = ? AND correct AND NOT advanced AND NOT hint_used
                         AND duration_ms >= ?
                       ORDER BY answered_at DESC, id LIMIT ?) recent), median_answer_ms),
                 """ + MEMORY_SET + " WHERE child_sub = ? AND skill_code = ? AND atom = ?")
             .params(withMemory(List.of(atomNext, childSub, skillCode, atom, EloRule.MIN_ANSWER_MS, FLUENCY_WINDOW),
                 atomMemory, childSub, skillCode, atom))
             .update();
+    }
+
+    /**
+     * Applies one right answer to an advanced question (docs#131): it raises the skill rating as a top-difficulty answer
+     * does and leaves the review schedule, the atoms and the median answer time alone. A skill never practised before
+     * starts its schedule here. Wrong advanced answers change nothing, so there is no call for them.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordAdvancedRight(String childSub, String skillCode, boolean hintUsed, long durationMs) {
+        if (!EloRule.counts(durationMs)) {
+            return;
+        }
+        Timestamp now = Timestamp.from(clock.instant());
+        jdbc.sql("""
+                INSERT INTO learner.skill_mastery (child_sub, skill_code, last_practised_at) VALUES (?, ?, ?)
+                ON CONFLICT DO NOTHING
+                """).params(childSub, skillCode, now).update();
+        Rating skill = jdbc.sql("SELECT skill_code, NULL AS atom, " + COLUMNS
+                + " FROM learner.skill_mastery WHERE child_sub = ? AND skill_code = ? FOR UPDATE")
+            .params(childSub, skillCode).query(Mastery::rating).single();
+        double next = next(skill, EloRule.TOP_DIFFICULTY, true, hintUsed, durationMs);
+        Forgetting.Memory memory = skill.attempts() == 0 ? Forgetting.Memory.first(clock.instant()) : skill.memory();
+        jdbc.sql("UPDATE learner.skill_mastery SET rating = ?, attempts = attempts + 1," + MEMORY_SET
+                + " WHERE child_sub = ? AND skill_code = ?")
+            .params(withMemory(List.of(next), memory, childSub, skillCode)).update();
     }
 
     /** The child's skill ratings, sorted by skill code. */

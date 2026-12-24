@@ -48,11 +48,15 @@ class PracticeController {
         if (body.chapterCode() != null && body.kind() != Kind.BOOK) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only a book session takes a chapterCode");
         }
+        if (body.wantsAdvanced() && body.kind() != Kind.BOOK) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only a book session can be advanced");
+        }
         if (body.kind() == Kind.BOOK) {
             if (body.chapterCode() == null || body.chapterCode().isBlank() || body.skillCode() != null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A book session takes a chapterCode only");
             }
-            started = practice.startBook(jwt.getSubject(), body.chapterCode());
+            started = body.wantsAdvanced() ? practice.startAdvanced(jwt.getSubject(), body.chapterCode())
+                : practice.startBook(jwt.getSubject(), body.chapterCode());
         } else if (body.kind() == Kind.MISSION) {
             if (body.missionCode() == null || body.missionCode().isBlank() || body.skillCode() != null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A mission session takes a missionCode only");
