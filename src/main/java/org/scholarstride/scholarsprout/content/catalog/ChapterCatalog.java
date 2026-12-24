@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -51,6 +52,32 @@ public class ChapterCatalog {
             .params(grade, subject.name())
             .query((rs, i) -> chapter(rs))
             .list();
+    }
+
+    /** What the codes of a book's chapters share, e.g. NCERT.MM5: permanent, while the names shown may be corrected. */
+    private static final String BOOK_CODE = "regexp_replace(code, '\\.C[0-9]+$', '')";
+
+    /** The current chapters of one book, in book order (docs#118). */
+    public List<Chapter> ofBook(int grade, Subject subject, String bookCode) {
+        return jdbc.sql("""
+                SELECT code, publisher, book, number, title, source_url, outcomes, offline_activities FROM content.chapter
+                WHERE NOT retired AND grade = ? AND subject = ? AND %s = ?
+                ORDER BY number, code
+                """.formatted(BOOK_CODE))
+            .params(grade, subject.name(), bookCode)
+            .query((rs, i) -> chapter(rs))
+            .list();
+    }
+
+    /** The code of a book shown as {@code name}, if it has current chapters for this grade and subject. */
+    public Optional<String> bookCode(int grade, Subject subject, String publisher, String name) {
+        return jdbc.sql("""
+                SELECT DISTINCT book, %s AS code FROM content.chapter
+                WHERE NOT retired AND grade = ? AND subject = ? AND publisher = ? ORDER BY code
+                """.formatted(BOOK_CODE))
+            .params(grade, subject.name(), publisher)
+            .query((rs, i) -> Map.entry(rs.getString("code"), bookName(rs.getString("book")))).stream()
+            .filter(b -> b.getValue().equals(name)).map(Map.Entry::getKey).findFirst();
     }
 
     /** A chapter with what an exam season needs (docs#63): where it belongs, and which skill teaches which outcome. */
