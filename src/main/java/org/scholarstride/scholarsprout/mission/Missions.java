@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -14,6 +15,7 @@ import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import org.scholarstride.scholarsprout.book.ChildBooks;
 import org.scholarstride.scholarsprout.exam.ExamSeasons;
 import org.scholarstride.scholarsprout.mastery.Forgetting.State;
 import org.scholarstride.scholarsprout.mastery.Mastery;
@@ -61,8 +63,10 @@ public class Missions {
     private final ExamSeasons exams;
     private final Mastery mastery;
     private final Points points;
+    private final ChildBooks books;
 
-    Missions(JdbcClient jdbc, JsonMapper json, ExamSeasons exams, Mastery mastery, Points points) {
+    Missions(JdbcClient jdbc, JsonMapper json, ExamSeasons exams, Mastery mastery, Points points, ChildBooks books) {
+        this.books = books;
         this.jdbc = jdbc;
         this.json = json;
         this.exams = exams;
@@ -70,11 +74,18 @@ public class Missions {
         this.points = points;
     }
 
-    /** The missions of the chapters the child's coming exams are on. */
+    /**
+     * The missions of the chapters the child's coming exams are on, then of their textbooks (docs#120): the current
+     * chapter first, then the rest in book order. {@code next} never comes from those other chapters.
+     */
     @Transactional
     MissionOverview overview(String childSub) {
         int grade = grade(childSub);
-        List<String> chapters = exams.comingChapters(childSub);
+        Set<String> chapters = new LinkedHashSet<>(exams.comingChapters(childSub));
+        List<ChildBooks.Following> following = books.all(childSub);
+        following.stream().filter(f -> f.current() != null).forEach(f -> chapters.add(f.current().code()));
+        Set<String> nextFrom = Set.copyOf(chapters);
+        following.forEach(f -> f.chapters().forEach(c -> chapters.add(c.code())));
         Map<String, Instant> done = new HashMap<>();
         jdbc.sql("SELECT mission_code, done_at FROM learner.mission_done WHERE child_sub = ?").param(childSub)
             .query(rs -> {
@@ -99,7 +110,7 @@ public class Missions {
                 continue;
             }
             for (Row r : rows) {
-                if (next == null && !done.containsKey(r.code())) {
+                if (next == null && nextFrom.contains(chapter) && !done.containsKey(r.code())) {
                     next = r.code();
                 }
             }

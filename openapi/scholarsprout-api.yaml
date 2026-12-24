@@ -286,14 +286,14 @@ paths:
   /me/missions:
     get:
       operationId: getMyMissions
-      summary: The chapter missions of the signed-in child's coming exams (STUDENT only)
+      summary: The chapter missions of the signed-in child's coming exams and textbooks (STUDENT only)
       description: |
-        docs#106. Chapters of the active season's exams still to come, nearest exam first, then by chapter number; only
-        chapters with missions are listed. Steps are left out: getMyMission has them.
+        docs#106. Chapters of the active season's exams still to come, nearest exam first, then by chapter number; then
+        the chapters of the child's textbooks (docs#120), the current one first. Only chapters with missions are listed. Steps are left out: getMyMission has them.
       tags: [mission]
       responses:
         "200":
-          description: Missions by chapter; empty when there is no active season
+          description: Missions by chapter; empty when there is no active season and no textbook
           content:
             application/json:
               schema:
@@ -353,6 +353,33 @@ paths:
           description: Caller is not a STUDENT
         "404":
           description: No child profile for this student yet
+  /me/books/{subject}:
+    get:
+      operationId: getMyBook
+      summary: Every chapter of the signed-in child's textbook with their progress (STUDENT only)
+      description: |
+        docs#120. In book order, with progress worked out as for an exam (see ChapterProgress) and no exam season needed.
+        A chapter with skillsInApp 0 has no questions in the app yet, so it cannot be practised.
+      tags: [book]
+      parameters:
+        - name: subject
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/ExamSubjectName"
+      responses:
+        "200":
+          description: The book and its chapters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookProgress"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile yet, or no book set for this subject
   /me/books/{subject}/current-chapter:
     put:
       operationId: setMyCurrentChapter
@@ -1070,6 +1097,11 @@ paths:
         its 15 points, once per child and mission, within the daily cap; none when the child had already mastered all
         its skills. It can be played again. Exam mode does not matter.
 
+        kind BOOK (docs#120): needs chapterCode, a chapter of a textbook the child follows. Ten questions (fewer only
+        when the chapter's skills have fewer) on its weakest skills, three each in turn, inside the chapter's question
+        limits. The fourth is a hidden check, as in kind SKILL, when a skill not already asked is Due. Answers earn their
+        normal points; there is no bonus. Exam mode does not matter.
+
         Adaptive difficulty (docs#14): each item is served at the child's working level for the skill (1–5,
         level 1 for a new skill), which carries over from session to session. Two correct answers in a row
         move the level up one; one wrong answer holds it; two wrong answers in a row move it down one and the
@@ -1091,7 +1123,7 @@ paths:
                 $ref: "#/components/schemas/PracticeSession"
         "400":
           description: |
-            Missing skill code (kind SKILL) or mission code (kind MISSION), or a code sent with a kind that does not take it
+            Missing skill code (kind SKILL), mission code (kind MISSION) or chapter code (kind BOOK), or a code sent with a kind that does not take it
         "401":
           description: Missing, expired or wrong-audience token
         "403":
@@ -1101,7 +1133,7 @@ paths:
             No child profile, or the skill is unknown, retired, above the child's grade or has no playable items
             (kind SKILL), or the child has no playable skill at all (kind DAILY_MIX), or the exam's chapters have
             none (kind EXAM), or the mission is unknown, retired, above the child's grade or has no playable question
-            (kind MISSION)
+            (kind MISSION), or the chapter is not in a book the child follows or has no playable question (kind BOOK)
         "409":
           description: |
             kind DAILY_MIX while exam mode is on; kind EXAM while it is off, or when today's quest is already done
@@ -1136,7 +1168,8 @@ paths:
         "409":
           description: |
             The session is finished; or a Daily Mix while exam mode is on (paused: it goes on once exam mode is off);
-            or an exam quest when exam mode is off or its day is over
+            or an exam quest when exam mode is off or its day is over; or chapter practice while the chapter is not in
+            the content
   /sessions/{sessionId}/attempts:
     post:
       operationId: submitAttempt
@@ -1405,6 +1438,26 @@ components:
           example: Maths Mela
         currentChapter:
           $ref: "#/components/schemas/CurrentChapter"
+    BookProgress:
+      type: object
+      required: [subject, publisher, book, chapters]
+      properties:
+        subject:
+          $ref: "#/components/schemas/ExamSubjectName"
+        publisher:
+          type: string
+          example: NCERT
+        book:
+          type: string
+          description: Book name to show
+          example: Maths Mela
+        currentChapter:
+          $ref: "#/components/schemas/CurrentChapter"
+        chapters:
+          type: array
+          description: In book order; notReady is never set here
+          items:
+            $ref: "#/components/schemas/ChapterProgress"
     CurrentChapter:
       type: object
       description: The chapter the child's class is on; absent when not set
@@ -1609,7 +1662,9 @@ components:
       properties:
         next:
           type: string
-          description: Code of the first mission not done yet, in the order listed; absent when all are done
+          description: |
+            Code of the first mission not done yet, in the order listed, from the coming exams' chapters and the
+            textbooks' current chapters only; absent when those are all done
         doneToday:
           type: boolean
           description: True when the child completed a mission for the first time today (Asia/Qatar)
@@ -2214,15 +2269,20 @@ components:
           type: string
           description: Required for kind MISSION; not allowed for the other kinds
           example: NCERT.MM5.C02.M1
+        chapterCode:
+          type: string
+          description: Required for kind BOOK; not allowed for the other kinds
+          example: NCERT.MM5.C02
     SessionKind:
       type: string
-      enum: [SKILL, DAILY_MIX, PLACEMENT, EXAM, MISSION]
+      enum: [SKILL, DAILY_MIX, PLACEMENT, EXAM, MISSION, BOOK]
       default: SKILL
       description: |
         SKILL is one skill, open-ended; DAILY_MIX mixes skills and ends after itemCount answers (docs#16).
         PLACEMENT (docs#36) is started only with startPlacement; POST /sessions refuses it with 400.
         EXAM is the day's exam quest while exam mode is on; it ends after itemCount answers (docs#64).
         MISSION is the quick check of a chapter mission; it ends after itemCount answers (docs#106).
+        BOOK is practice on one chapter of the child's textbook; it ends after itemCount answers (docs#120).
     QuestPhase:
       type: string
       enum: [LEARNING, REVISION, EXAM_EVE, WARM_UP]
@@ -2308,14 +2368,17 @@ components:
         missionCode:
           type: string
           description: The mission (kind MISSION)
+        chapterCode:
+          type: string
+          description: The chapter (kind BOOK)
         skills:
           type: array
           items:
             type: string
-          description: Daily Mix, exam quest and mission only. For a quest or mission, its skills. For a Mix, the skill codes that take turns, in serving order; the first changes each Asia/Qatar day so every skill gets turns (review and refresher items may come from others)
+          description: Daily Mix, exam quest, mission and chapter practice only. For a quest, mission or chapter, its skills. For a Mix, the skill codes that take turns, in serving order; the first changes each Asia/Qatar day so every skill gets turns (review and refresher items may come from others)
         itemCount:
           type: integer
-          description: Daily Mix, exam quest and mission only, the answers that complete it
+          description: Daily Mix, exam quest, mission and chapter practice only, the answers that complete it
         answered:
           type: integer
           minimum: 0
@@ -2465,10 +2528,10 @@ components:
           description: The skill (kind SKILL); absent on a Daily Mix or exam quest
         itemCount:
           type: integer
-          description: Daily Mix, exam quest and mission only, the answers that complete it
+          description: Daily Mix, exam quest, mission and chapter practice only, the answers that complete it
         complete:
           type: boolean
-          description: Daily Mix, exam quest and mission only, true when itemCount answers were given
+          description: Daily Mix, exam quest, mission and chapter practice only, true when itemCount answers were given
         bonusPoints:
           type: integer
           minimum: 0

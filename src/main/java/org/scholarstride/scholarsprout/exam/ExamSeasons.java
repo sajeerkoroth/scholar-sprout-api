@@ -81,13 +81,13 @@ public class ExamSeasons {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record ChapterProgress(String code, String publisher, String book, int number, String title, String sourceUrl,
+    public record ChapterProgress(String code, String publisher, String book, int number, String title, String sourceUrl,
                            Integer progress, Boolean notReady, Instant readyAt, int skillsMastered, int skillsInApp, List<String> notInApp,
                            List<OutcomeProgress> outcomes) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record OutcomeProgress(String id, String text, Integer progress) {
+    public record OutcomeProgress(String id, String text, Integer progress) {
     }
 
     record CarryOver(List<CarryOverSkill> skills) {
@@ -284,7 +284,7 @@ public class ExamSeasons {
         Map<String, Set<String>> limits = new LinkedHashMap<>();
         catalog.mapped(chosen).forEach((code, chapter) -> chapter.skills()
             .forEach(k -> limits.computeIfAbsent(k.code(), c -> new TreeSet<>())
-                .addAll(k.limitsFrom().isEmpty() ? List.of(code) : k.limitsFrom())));
+                .addAll(k.limits(code))));
         Map<String, List<String>> chapters = new LinkedHashMap<>();
         limits.forEach((skill, codes) -> chapters.put(skill, List.copyOf(codes)));
         return new QuestSubject(seasonId, exam.subject(), exam.planFrom(), exam.examDate(),
@@ -553,6 +553,17 @@ public class ExamSeasons {
                     ? (Boolean) ExamPace.behind(measured, x.planFrom(), x.examDate(), today()) : null;
                 return new ExamSubject(x.subject(), x.examDate(), behind, chapters);
             }).toList())).toList();
+    }
+
+    /** A child's progress on these chapters, in the order given, with no exam season needed (docs#120). */
+    public List<ChapterProgress> progress(String childSub, List<String> chapterCodes) {
+        Map<String, MappedChapter> known = catalog.mapped(chapterCodes);
+        Set<String> playable = Set.copyOf(items.playableAmong(known.values().stream()
+            .flatMap(c -> c.skills().stream()).map(MappedSkill::code).distinct().toList()));
+        Map<String, Standing> standings = standings(childSub);
+        Map<String, Instant> badges = badges(childSub);
+        return chapterCodes.stream().map(known::get).filter(Objects::nonNull)
+            .map(c -> progress(c, playable, standings, badges, null)).toList();
     }
 
     /** {@code exam} is set when the parent is to see the risk for it, else null. */

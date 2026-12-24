@@ -52,6 +52,11 @@ class ChildBookController {
         return books.of(me(jwt));
     }
 
+    @GetMapping("/me/books/{subject}")
+    ChildBooks.BookProgress myProgress(@AuthenticationPrincipal Jwt jwt, @PathVariable Subject subject) {
+        return books.progress(me(jwt), subject);
+    }
+
     @PutMapping("/me/books/{subject}/current-chapter")
     ChildBook setMyCurrentChapter(@AuthenticationPrincipal Jwt jwt, @PathVariable Subject subject,
                                   @RequestBody CurrentChapterInput input) {

@@ -88,6 +88,19 @@ public class PracticeItems {
         return generators.forSkill(skill).isPresent() ? Optional.empty() : Optional.of(staticItems(skill).size());
     }
 
+    /** {@code count} items, or fewer when the skills hold fewer than that in one session (static items only). */
+    int capped(int count, Set<String> skills) {
+        int capacity = 0;
+        for (String skill : skills) {
+            Optional<Integer> c = sessionCapacity(skill);
+            if (c.isEmpty()) {
+                return count;
+            }
+            capacity += c.get();
+        }
+        return Math.min(count, capacity);
+    }
+
     /**
      * The item for a new slot at the child's working level (docs#14), or empty when the skill has nothing more to
      * serve. An unserved static item at the level comes first, then a generated item at the level. A skill without

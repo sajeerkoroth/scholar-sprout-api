@@ -3,6 +3,7 @@ package org.scholarstride.scholarsprout.practice;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -18,6 +19,8 @@ import org.scholarstride.scholarsprout.practice.PracticeApi.Kind;
 import org.scholarstride.scholarsprout.practice.PracticeApi.PracticeSession;
 import org.scholarstride.scholarsprout.practice.PracticeApi.ServedItem;
 import org.scholarstride.scholarsprout.practice.PracticeApi.SessionSummary;
+import org.scholarstride.scholarsprout.book.ChildBooks;
+import org.scholarstride.scholarsprout.content.catalog.ChapterCatalog;
 import org.scholarstride.scholarsprout.exam.ExamSeasons;
 import org.scholarstride.scholarsprout.exam.ExamSeasons.QuestSubject;
 import org.scholarstride.scholarsprout.mastery.Mastery;
@@ -53,7 +56,8 @@ class PracticeService {
                       String status, OffsetDateTime startedAt, OffsetDateTime finishedAt, int nextSlot,
                       Integer currentSlot, String currentItem, String currentSkillCode,
                       OffsetDateTime currentServedAt, boolean currentHintUsed, String slotPlan,
-                      String currentRole, LocalDate questDay, String questPhase, String missionCode, boolean missionKnown) {
+                      String currentRole, LocalDate questDay, String questPhase, String missionCode, boolean missionKnown,
+                      String chapterCode) {
 
         boolean isMix() {
             return Kind.DAILY_MIX.name().equals(kind);
@@ -67,16 +71,20 @@ class PracticeService {
             return Kind.MISSION.name().equals(kind);
         }
 
+        boolean isBook() {
+            return Kind.BOOK.name().equals(kind);
+        }
+
         /** Several skills, complete after item_count answers. */
         boolean isFixedLength() {
-            return isMix() || isQuest() || isMission();
+            return isMix() || isQuest() || isMission() || isBook();
         }
 
         boolean isPlacement() {
             return Kind.PLACEMENT.name().equals(kind);
         }
 
-        /** The skills of a Mix, quest or mission in serving order; the one skill of a SKILL session. */
+        /** The skills of a Mix, quest, mission or chapter in serving order; the one skill of a SKILL session. */
         List<String> skills() {
             return isFixedLength() ? Arrays.asList(mixSkills.split(",")) : List.of(skillCode);
         }
@@ -102,7 +110,7 @@ class PracticeService {
         id, child_sub, kind, skill_code, array_to_string(mix_skills, ',') AS mix_skills, item_count, status,
         started_at, finished_at, next_slot, current_slot, current_item::text AS current_item, current_skill_code,
         current_served_at, current_hint_used, array_to_string(slot_plan, ',') AS slot_plan, current_slot_role AS current_role,
-        quest_day, quest_phase, mission_code, mission_known
+        quest_day, quest_phase, mission_code, mission_known, chapter_code
         """;
 
     private final JdbcClient jdbc;
@@ -117,10 +125,17 @@ class PracticeService {
     private final ExamSeasons exams;
     private final ExamQuest quests;
     private final Missions missions;
+    private final ChildBooks books;
+    private final BookPractice bookPractice;
+    private final ChapterCatalog chapters;
 
     PracticeService(JdbcClient jdbc, JsonMapper json, PracticeItems items, SkillLevels levels, Points points,
                     DailyMix mix, Mastery mastery, Placement placement, PowerUps powerUps,
-                    ExamSeasons exams, ExamQuest quests, Missions missions) {
+                    ExamSeasons exams, ExamQuest quests, Missions missions, ChildBooks books,
+                    BookPractice bookPractice, ChapterCatalog chapters) {
+        this.books = books;
+        this.bookPractice = bookPractice;
+        this.chapters = chapters;
         this.missions = missions;
         this.exams = exams;
         this.quests = quests;
@@ -151,7 +166,7 @@ class PracticeService {
                 """).params(id, childSub, skillCode, check == null ? null : String.join(",", check)).update();
         SessionRow row = lock(childSub, id);
         ServedItem first = serve(row).orElse(null);
-        return new PracticeSession(id, Kind.SKILL, skillCode, null, null, null, null, null, row.status(), row.startedAt(),
+        return new PracticeSession(id, Kind.SKILL, skillCode, null, null, null, null, null, null, row.status(), row.startedAt(),
             first);
     }
 
@@ -169,7 +184,7 @@ class PracticeService {
                 plan.slotPlan() == null ? null : String.join(",", plan.slotPlan())).update();
         SessionRow row = lock(childSub, id);
         ServedItem first = serve(row).orElse(null);
-        return new PracticeSession(id, Kind.DAILY_MIX, null, null, plan.skills(), plan.itemCount(), null, null,
+        return new PracticeSession(id, Kind.DAILY_MIX, null, null, null, plan.skills(), plan.itemCount(), null, null,
             row.status(), row.startedAt(), first);
     }
 
@@ -205,7 +220,7 @@ class PracticeService {
         }
         row = inChosenChapters(lock(childSub, id), coming);
         ServedItem first = serve(row, ExamQuest.chapters(coming)).orElse(null);
-        return new PracticeSession(id, Kind.EXAM, null, null, row.skills(), row.itemCount(), answered,
+        return new PracticeSession(id, Kind.EXAM, null, null, null, row.skills(), row.itemCount(), answered,
             ExamQuest.Phase.valueOf(row.questPhase()), row.status(), row.startedAt(), first);
     }
 
@@ -232,8 +247,44 @@ class PracticeService {
                 String.join(",", slots)).update();
         SessionRow row = lock(childSub, id);
         ServedItem first = serve(row).orElse(null);
-        return new PracticeSession(id, Kind.MISSION, null, missionCode, skills, slots.size(), null, null,
+        return new PracticeSession(id, Kind.MISSION, null, missionCode, null, skills, slots.size(), null, null,
             row.status(), row.startedAt(), first);
+    }
+
+    /**
+     * Starts practice on one chapter of the child's textbook (docs#120), exam mode or not; 404 when the chapter is not in
+     * their book or has no questions in this API. Every item stays inside the chapter's question limits (docs#102).
+     */
+    @Transactional
+    public PracticeSession startBook(String childSub, String chapterCode) {
+        int grade = grade(childSub);
+        if (!books.follows(childSub, chapterCode)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such chapter in this child's book");
+        }
+        Map<String, List<String>> limits = chapterLimits(chapterCode);
+        BookPractice.Plan plan = bookPractice.plan(childSub, grade, List.copyOf(limits.keySet()))
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No playable question in this chapter"));
+        UUID id = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO learner.practice_session (id, child_sub, kind, chapter_code, mix_skills, item_count, slot_plan)
+                VALUES (?, ?, 'BOOK', ?, string_to_array(?, ','), ?, string_to_array(?, ','))
+                """).params(id, childSub, chapterCode, String.join(",", plan.skills()), plan.itemCount(),
+                String.join(",", plan.slotPlan())).update();
+        SessionRow row = lock(childSub, id);
+        ServedItem first = serve(row, limits).orElse(null);
+        return new PracticeSession(id, Kind.BOOK, null, null, chapterCode, plan.skills(), plan.itemCount(), null, null,
+            row.status(), row.startedAt(), first);
+    }
+
+    /** The chapters whose question limits hold for each skill of a chapter; 409 while it is not in the content. */
+    private Map<String, List<String>> chapterLimits(String chapterCode) {
+        ChapterCatalog.MappedChapter chapter = chapters.mapped(List.of(chapterCode)).get(chapterCode);
+        if (chapter == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This chapter is not available now");
+        }
+        Map<String, List<String>> limits = new LinkedHashMap<>();
+        chapter.skills().forEach(k -> limits.put(k.code(), k.limits(chapterCode)));
+        return limits;
     }
 
     private Optional<UUID> questOf(String childSub, LocalDate day) {
@@ -306,7 +357,7 @@ class PracticeService {
         }
         SessionRow row = lock(childSub, id);
         ServedItem first = serve(row).orElse(null);
-        return new PracticeSession(id, Kind.PLACEMENT, null, null, null, null, null, null, row.status(), row.startedAt(),
+        return new PracticeSession(id, Kind.PLACEMENT, null, null, null, null, null, null, null, row.status(), row.startedAt(),
             first);
     }
 
@@ -327,6 +378,8 @@ class PracticeService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "This exam quest's day is over");
             }
             return serve(inChosenChapters(row, coming), ExamQuest.chapters(coming));
+        } else if (row.isBook()) {
+            return serve(row, chapterLimits(row.chapterCode()));
         }
         return serve(row);
     }
@@ -404,7 +457,7 @@ class PracticeService {
                 points.dailyMixBonus(childSub, sessionId);
             } else if (row.isMission()) {
                 missions.completed(childSub, row.missionCode(), sessionId, row.missionKnown());
-            } else {
+            } else if (row.isQuest()) { // chapter practice pays no bonus
                 exams.questCompleted(childSub, sessionId, row.questDay());
             }
         }
@@ -471,7 +524,7 @@ class PracticeService {
     /**
      * The current unanswered item, or a new one; empty when the skill has nothing more to serve.
      *
-     * @param chapters for an exam quest, the chosen chapters that map each skill: items stay inside their scope
+     * @param chapters for an exam quest or chapter practice, the chapters whose limits hold for each skill: items stay inside their scope
      *                 (docs#102), so an open item that may be outside it is replaced
      */
     private Optional<ServedItem> serve(SessionRow row, Map<String, List<String>> chapters) {

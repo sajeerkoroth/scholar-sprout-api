@@ -90,6 +90,11 @@ public class ChapterCatalog {
      * question limits it follows (another publisher's chapter follows NCERT ones), empty for its own.
      */
     public record MappedSkill(String code, String title, List<String> outcomes, List<String> limitsFrom) {
+
+        /** The chapters whose question limits hold for this skill of chapter {@code chapterCode} (docs#102). */
+        public List<String> limits(String chapterCode) {
+            return limitsFrom.isEmpty() ? List.of(chapterCode) : limitsFrom;
+        }
     }
 
     /** The chapters with these codes, retired ones included, by book and number; unknown codes and retired skills are left out. */
