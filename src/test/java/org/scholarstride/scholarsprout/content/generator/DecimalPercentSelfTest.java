@@ -74,6 +74,10 @@ class DecimalPercentSelfTest {
         assertThat(Question.spoken("A pen costs ₹12.50 and a cap costs ₹1,120.05."))
             .isEqualTo("A pen costs 12 rupees 50 paise and a cap costs 1,120 rupees 5 paise.");
         assertThat(Question.spoken("Pay ₹50. What is 25% of 80?")).isEqualTo("Pay 50 rupees. What is 25 percent of 80?");
+        assertThat(Question.spoken("A bun costs ₹1.50 and a pen costs ₹1. Together ₹11.50, not ₹1,120."))
+            .isEqualTo("A bun costs 1 rupee 50 paise and a pen costs 1 rupee. Together 11 rupees 50 paise, not 1,120 rupees.");
+        assertThat(Question.spoken("Pay with a ₹10 note, two ₹5 coins and a ₹1 coin."))
+            .isEqualTo("Pay with a 10 rupee note, two 5 rupee coins and a 1 rupee coin.");
         assertThat(Question.spoken("2.4 + 1.35 = ?")).isEqualTo("2.4 plus 1.35 equals what?");
     }
 

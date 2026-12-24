@@ -62,10 +62,10 @@ public final class MeasureDiagrams {
         if (degrees < step || degrees > 180 - step || degrees % step != 0) {
             throw new IllegalArgumentException("the arm lies on a mark between the ends, not at " + degrees);
         }
-        double cx = 170;
-        double cy = 160;
+        double cx = 180;
+        double cy = 170;
         double r = 110;
-        Svg svg = new Svg(340, 180);
+        Svg svg = new Svg(360, 190);
         svg.sector(cx, cy, r, -0.25, 0.25, Fill.PAPER);
         for (int a = 0; a <= 180; a += step) {
             double cos = Math.cos(Math.toRadians(a));
@@ -79,7 +79,8 @@ public final class MeasureDiagrams {
                 svg.text(cx + (r + 16) * cos, cy - (r + 14) * sin + 6, used, 16, Anchor.MIDDLE);
                 if (twoScales) {
                     String other = Integer.toString(fromLeft ? a : 180 - a);
-                    svg.text(cx + (r + 43) * cos, cy - (r + 36) * sin + 6, other, 16, Anchor.MIDDLE);
+                    // Far enough out that 30 and 150 don't run together as "15030" (docs#114).
+                    svg.text(cx + (r + 50) * cos, cy - (r + 44) * sin + 6, other, 16, Anchor.MIDDLE);
                 }
             }
         }

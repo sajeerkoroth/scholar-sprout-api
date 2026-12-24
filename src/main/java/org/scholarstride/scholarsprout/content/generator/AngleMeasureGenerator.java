@@ -46,13 +46,15 @@ final class AngleMeasureGenerator extends ChapterGenerator {
         boolean fives = d == 5;
         int answer = d == 1 ? 30 * between(rng, 1, 5) : fives ? 5 * between(rng, 2, 34) : 10 * between(rng, 1, 17);
         int step = fives ? 5 : 10;
+        int marks = answer / step;
         boolean left = d >= 3 && rng.nextBoolean();
         Mistakes m = new Mistakes(answer, 1, 180).add(180 - answer, ErrorTags.PROTRACTOR_SCALE_MIXED)
             .add(answer - step, ErrorTags.SCALE_MARKS_MISREAD).add(answer + step, ErrorTags.SCALE_MARKS_MISREAD);
         return Question.number("read-protractor", "What is the size of this angle, in degrees?", answer, m,
             "Find the arm on the flat edge and use the numbers that start from 0 there. Count on to the other arm.",
-            "The marks are " + step + " degrees apart. The second arm is " + answer / step + " marks round from 0: "
-                + answer / step + " × " + step + " = " + answer + ", so the angle is " + answer + "°.")
+            "The marks are " + step + " degrees apart. The second arm is " + marks
+                + (marks == 1 ? " mark" : " marks") + " round from 0: " + marks + " × " + step + " = "
+                + answer + ", so the angle is " + answer + "°.")
             .withDiagram(MeasureDiagrams.protractor(answer, left, d >= 3, fives));
     }
 
