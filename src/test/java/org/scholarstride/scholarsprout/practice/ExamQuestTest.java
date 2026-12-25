@@ -337,6 +337,50 @@ class ExamQuestTest {
 
     /** docs#103: what the child's Home shows. */
     @Test
+    void theAnsweredQuestionsCanBeLookedBackAtAfterAResume() throws Exception {
+        created(subject("MATHS", "2026-12-26", ONE));
+        String id = JsonPath.read(startedBody("EXAM"), "$.id");
+        String path = "/api/v1/sessions/" + id + "/attempts";
+        mvc.perform(get(path).with(child(KID))).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        List<String> asked = new ArrayList<>();
+        beforeAnswer = () -> asked.add(jdbc.sql("""
+                SELECT current_item::text FROM learner.practice_session WHERE id = ?::uuid
+                """).param(id).query(String.class).single());
+        play(id, 3);
+        finish(id);
+        startedBody("EXAM"); // resumed, with a fourth question open
+        long ledger = jdbc.sql("SELECT count(*) FROM learner.points_ledger").query(Long.class).single();
+
+        ResultActions back = mvc.perform(get(path).with(child(KID))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(3));
+        List<Map<String, Object>> stored = jdbc.sql("""
+                SELECT slot, skill_code, response FROM learner.attempt ORDER BY slot
+                """).query().listOfRows();
+        for (int i = 0; i < 3; i++) {
+            String skill = (String) stored.get(i).get("skill_code");
+            PracticeItem item = items.build(json.readValue(asked.get(i), ItemRef.class), skill);
+            back.andExpect(jsonPath("$[" + i + "].number").value(i + 1))
+                .andExpect(jsonPath("$[" + i + "].item.slot").value(stored.get(i).get("slot")))
+                .andExpect(jsonPath("$[" + i + "].item.stem.text").value(item.stemText()))
+                .andExpect(jsonPath("$[" + i + "].response").value(stored.get(i).get("response")))
+                .andExpect(jsonPath("$[" + i + "].result.correct").value(true))
+                .andExpect(jsonPath("$[" + i + "].result.feedback.correctAnswer").value(item.correctAnswer()));
+        }
+        assertThat(jdbc.sql("SELECT count(*) FROM learner.points_ledger").query(Long.class).single()).isEqualTo(ledger);
+
+        // One that can no longer be built leaves a gap; the others keep their numbers.
+        jdbc.sql("""
+                UPDATE learner.attempt SET generator_version = generator_version + 999, item_version = item_version + 999
+                WHERE slot = ?
+                """).param(stored.get(1).get("slot")).update();
+        mvc.perform(get(path).with(child(KID))).andExpect(jsonPath("$[*].number", org.hamcrest.Matchers.contains(1, 3)));
+
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).with(as("parent-1", "PARENT"))).andExpect(status().isForbidden());
+        mvc.perform(get(path).with(child("someone-else"))).andExpect(status().isNotFound());
+    }
+
+    @Test
     void theChildsSeasonsSayHowTodaysQuestStands() throws Exception {
         questToday().andExpect(jsonPath("$.questToday").doesNotExist()); // no season
         created(subject("MATHS", "2026-12-18", ONE));

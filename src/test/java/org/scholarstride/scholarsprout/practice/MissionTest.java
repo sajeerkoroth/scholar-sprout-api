@@ -10,6 +10,7 @@ import static org.scholarstride.scholarsprout.practice.PracticeSessionTest.right
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -112,6 +113,7 @@ class MissionTest {
     @AfterEach
     void clean() {
         jdbc.sql("DELETE FROM learner.mission_done").update();
+        jdbc.sql("DELETE FROM learner.mission_progress").update();
         ExamQuestTest.TABLES.forEach(t -> jdbc.sql("DELETE FROM learner." + t).update());
     }
 
@@ -286,6 +288,44 @@ class MissionTest {
             mvc.perform(get("/api/v1/me/missions/" + code).with(child(KID))).andExpect(status().isNotFound());
             start("{\"kind\":\"MISSION\",\"missionCode\":\"" + code + "\"}").andExpect(status().isNotFound());
         }
+    }
+
+    ResultActions played(String code, String body) throws Exception {
+        return mvc.perform(put("/api/v1/me/missions/" + code + "/progress").with(child(KID))
+            .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    ResultActions mission(String code) throws Exception {
+        return mvc.perform(get("/api/v1/me/missions/" + code).with(child(KID))).andExpect(status().isOk());
+    }
+
+    @Test
+    void aMissionRemembersItsPlayedStepsButTheyCompleteNothing() throws Exception {
+        String code = ONE + ".M1";
+        jdbc.sql("""
+                UPDATE content.mission SET steps = '[{"kind":"story","say":"1"},{"kind":"story","say":"2"},
+                  {"kind":"recap","say":"3"}]' WHERE code = ?
+                """).param(code).update();
+        mission(code).andExpect(jsonPath("$.playedSteps").value(0)).andExpect(jsonPath("$.done").value(false));
+        played(code, "{\"playedSteps\":2}").andExpect(status().isNoContent());
+        played(code, "{\"playedSteps\":1}").andExpect(status().isNoContent()); // never goes back
+        mission(code).andExpect(jsonPath("$.playedSteps").value(2));
+        mission(ONE + ".M2").andExpect(jsonPath("$.playedSteps").value(0));
+        played(code, "{\"playedSteps\":99}").andExpect(status().isNoContent());
+        mission(code).andExpect(jsonPath("$.playedSteps").value(3)).andExpect(jsonPath("$.done").value(false));
+        assertThat(jdbc.sql("SELECT count(*) FROM learner.points_ledger").query(Long.class).single()).isZero();
+
+        // Done without any saved progress (played before docs#138): every step is open.
+        jdbc.sql("DELETE FROM learner.mission_progress").update();
+        answer(started(code), 3, true);
+        mission(code).andExpect(jsonPath("$.playedSteps").value(3)).andExpect(jsonPath("$.done").value(true));
+
+        for (String body : List.of("{}", "{\"playedSteps\":0}")) {
+            played(code, body).andExpect(status().isBadRequest());
+        }
+        played(ONE + ".M3", "{\"playedSteps\":1}").andExpect(status().isNotFound()); // retired
+        mvc.perform(put("/api/v1/me/missions/" + code + "/progress").with(as("parent-1", "PARENT"))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"playedSteps\":1}")).andExpect(status().isForbidden());
     }
 
     @Test

@@ -1,9 +1,11 @@
 package org.scholarstride.scholarsprout.practice;
 
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
 
+import org.scholarstride.scholarsprout.practice.PracticeApi.AnsweredItem;
 import org.scholarstride.scholarsprout.practice.PracticeApi.AttemptRequest;
 import org.scholarstride.scholarsprout.practice.PracticeApi.AttemptResult;
 import org.scholarstride.scholarsprout.practice.PracticeApi.Hint;
@@ -24,7 +26,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/** STUDENT only (SecurityConfig). Contract: startSession, getNextItem, submitAttempt, getHint, finishSession. */
+/** STUDENT only (SecurityConfig). Contract: startSession, getNextItem, submitAttempt, getSessionAnswers, getHint, finishSession. */
 @RestController
 @RequestMapping("/api/v1/sessions")
 class PracticeController {
@@ -87,6 +89,11 @@ class PracticeController {
     AttemptResult attempt(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID sessionId,
                           @Valid @RequestBody AttemptRequest body) {
         return practice.attempt(jwt.getSubject(), sessionId, body);
+    }
+
+    @GetMapping("/{sessionId}/attempts")
+    List<AnsweredItem> answers(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID sessionId) {
+        return practice.answers(jwt.getSubject(), sessionId);
     }
 
     @PostMapping("/{sessionId}/hint")

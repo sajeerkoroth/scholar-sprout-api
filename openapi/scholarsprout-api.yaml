@@ -332,6 +332,39 @@ paths:
           description: Caller is not a STUDENT
         "404":
           description: No child profile, or the mission is unknown, retired or of a grade above the child's
+  /me/missions/{missionCode}/progress:
+    put:
+      operationId: saveMyMissionProgress
+      summary: Remember how many steps of a mission the child has played (STUDENT only)
+      description: |
+        docs#138. So a mission left part-way goes on where it stopped. It only opens steps: it earns nothing and does
+        not complete the mission. The number never goes down; a lower one changes nothing, and one above the mission's
+        steps counts as all of them.
+      tags: [mission]
+      parameters:
+        - name: missionCode
+          in: path
+          required: true
+          schema:
+            type: string
+          example: NCERT.MM5.C02.M1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MissionProgress"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          description: playedSteps is missing or below 1
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile, or the mission is unknown, retired or of a grade above the child's
   /me/books:
     get:
       operationId: getMyBooks
@@ -1224,6 +1257,31 @@ paths:
             The session is finished, the slot is not the current unanswered item, the attemptId was
             already used for a different session or slot, or the item is no longer available (its content
             changed; ask for the next item)
+    get:
+      operationId: getSessionAnswers
+      summary: The questions answered in this session, to look back at (STUDENT only, own sessions only)
+      description: |
+        docs#138. In the order answered, for an active or finished session. Reading changes nothing: nothing is graded or
+        paid again and the current item's timer keeps running. A question that can no longer be built (its content or
+        generator changed) is left out, so number has a gap there. The question still open is never in the list.
+      tags: [practice]
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: The answered questions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AnsweredItem"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No such session for this child
   /sessions/{sessionId}/hint:
     post:
       operationId: getHint
@@ -1717,9 +1775,17 @@ components:
         done:
           type: boolean
           description: The child has completed it at least once
+    MissionProgress:
+      type: object
+      required: [playedSteps]
+      properties:
+        playedSteps:
+          type: integer
+          minimum: 1
+          description: Steps played, counted from the first one
     Mission:
       type: object
-      required: [code, chapterCode, title, minutes, steps]
+      required: [code, chapterCode, title, minutes, done, playedSteps, steps]
       properties:
         code:
           type: string
@@ -1729,6 +1795,13 @@ components:
           type: string
         minutes:
           type: integer
+        done:
+          type: boolean
+          description: The child has completed it at least once
+        playedSteps:
+          type: integer
+          minimum: 0
+          description: Steps the child has played, counted from the first one (docs#138); all of them once it is done
         steps:
           type: array
           items:
@@ -2400,8 +2473,9 @@ components:
           type: integer
           minimum: 0
           description: |
-            Exam quest only (docs#66), the answers given so far out of itemCount: 0 on a new quest, more on a resumed
-            one. An item's slot is not this count, because stopping on an open item skips its slot.
+            Exam quest (docs#66) and placement (docs#138), the sessions that can be resumed: the answers given so far, 0
+            on a new one. getSessionAnswers has them. An item's slot is not this count, because stopping on an open item
+            skips its slot.
         questPhase:
           $ref: "#/components/schemas/QuestPhase"
         status:
@@ -2511,6 +2585,21 @@ components:
           description: Points this answer earned, after every guardrail and the daily cap (see submitAttempt)
         feedback:
           $ref: "#/components/schemas/Feedback"
+    AnsweredItem:
+      type: object
+      required: [number, item, response, result]
+      properties:
+        number:
+          type: integer
+          minimum: 1
+          description: Which answer of the session this was, from 1
+        item:
+          $ref: "#/components/schemas/ServedItem"
+        response:
+          type: string
+          description: What the child answered; an option id for MCQ
+        result:
+          $ref: "#/components/schemas/AttemptResult"
     Feedback:
       type: object
       required: [hint, explanation]

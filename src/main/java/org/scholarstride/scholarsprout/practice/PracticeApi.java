@@ -70,6 +70,10 @@ final class PracticeApi {
                          int pointsAwarded, Feedback feedback) {
     }
 
+    /** Matches {@code AnsweredItem}. */
+    record AnsweredItem(int number, ServedItem item, String response, AttemptResult result) {
+    }
+
     record Feedback(String hint, String explanation, String correctAnswer) {
     }
 
