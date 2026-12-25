@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.scholarstride.scholarsprout.practice.PracticeApi.AnsweredItem;
 import org.scholarstride.scholarsprout.practice.PracticeApi.AttemptRequest;
 import org.scholarstride.scholarsprout.practice.PracticeApi.AttemptResult;
 import org.scholarstride.scholarsprout.practice.PracticeApi.Feedback;
@@ -107,12 +108,18 @@ class PracticeService {
         }
     }
 
-    /** The stored part of an attempt needed to answer a retry. */
+    /** The stored part of an attempt needed to answer a retry or to look back at it. */
     record AttemptRow(UUID id, UUID sessionId, int slot, String skillCode, String itemKind, UUID itemId,
                       Integer itemVersion, String generatorId, Integer generatorVersion, Long generatorSeed,
                       String generatorParams, int difficulty, boolean correct, String errorTag, boolean hintUsed,
-                      int pointsAwarded) {
+                      int pointsAwarded, String response, String role) {
     }
+
+    private static final String ATTEMPT_COLUMNS = """
+        id, session_id, slot, skill_code, item_kind, item_id, item_version, generator_id, generator_version,
+        generator_seed, generator_params::text AS generator_params, difficulty, correct, error_tag, hint_used,
+        points_awarded, response, role
+        """;
 
     private static final String SESSION_COLUMNS = """
         id, child_sub, kind, skill_code, array_to_string(mix_skills, ',') AS mix_skills, item_count, status,
@@ -402,7 +409,7 @@ class PracticeService {
         }
         SessionRow row = lock(childSub, id);
         ServedItem first = serve(row).orElse(null);
-        return new PracticeSession(id, Kind.PLACEMENT, null, null, null, null, null, null, null, row.status(), row.startedAt(),
+        return new PracticeSession(id, Kind.PLACEMENT, null, null, null, null, null, answered(id), null, row.status(), row.startedAt(),
             first);
     }
 
@@ -440,15 +447,40 @@ class PracticeService {
         return new Hint(row.currentSlot(), item.hint());
     }
 
+    /**
+     * The answered questions of a session with their answers and feedback (docs#138), to look back at. Only answered ones:
+     * the open item stays hidden. One that can no longer be built is left out, and the others keep their numbers.
+     */
+    @Transactional(readOnly = true)
+    public List<AnsweredItem> answers(String childSub, UUID sessionId) {
+        jdbc.sql("SELECT 1 FROM learner.practice_session WHERE id = ? AND child_sub = ?").params(sessionId, childSub)
+            .query(Integer.class).optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such session"));
+        List<AttemptRow> rows = jdbc.sql("SELECT " + ATTEMPT_COLUMNS
+            + " FROM learner.attempt WHERE session_id = ? ORDER BY slot").param(sessionId).query(AttemptRow.class).list();
+        List<AnsweredItem> out = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            AttemptRow a = rows.get(i);
+            try {
+                // A static item's options were shuffled by the slot's seed, which the attempt does not store.
+                ItemRef ref = ItemRef.STATIC.equals(a.itemKind()) ? ItemRef.ofStatic(a.itemId(), a.itemVersion(),
+                    PracticeItems.seed(childSub, sessionId, a.slot()), a.difficulty()) : ref(a);
+                PracticeItem item = items.build(ref, a.skillCode());
+                out.add(new AnsweredItem(i + 1, item.served(a.slot(), false, SlotPlan.Role.valueOf(a.role()).shown()),
+                    a.response(), result(a.id(), a.slot(), a.correct(), a.errorTag(), a.hintUsed(), a.pointsAwarded(),
+                    item)));
+            } catch (IllegalStateException | IllegalArgumentException e) {
+                // Its content or generator changed since (as in rebuildCurrent).
+            }
+        }
+        return out;
+    }
+
     @Transactional
     public AttemptResult attempt(String childSub, UUID sessionId, AttemptRequest req) {
         SessionRow row = lock(childSub, sessionId);
-        Optional<AttemptRow> earlier = jdbc.sql("""
-                SELECT id, session_id, slot, skill_code, item_kind, item_id, item_version, generator_id,
-                  generator_version, generator_seed, generator_params::text AS generator_params, difficulty,
-                  correct, error_tag, hint_used, points_awarded
-                FROM learner.attempt WHERE id = ?
-                """).param(req.attemptId()).query(AttemptRow.class).optional();
+        Optional<AttemptRow> earlier = jdbc.sql("SELECT " + ATTEMPT_COLUMNS + " FROM learner.attempt WHERE id = ?")
+            .param(req.attemptId()).query(AttemptRow.class).optional();
         if (earlier.isPresent()) {
             AttemptRow a = earlier.get();
             if (!a.sessionId().equals(sessionId) || a.slot() != req.slot()) {

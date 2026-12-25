@@ -52,7 +52,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/v1/me/skills", "/api/v1/me/points", "/api/v1/me/mastery",
                     "/api/v1/me/placement", "/api/v1/placement", "/api/v1/me/powerups",
                     "/api/v1/me/exam-seasons", "/api/v1/me/carry-over",
-                    "/api/v1/me/missions", "/api/v1/me/missions/*",
+                    "/api/v1/me/missions", "/api/v1/me/missions/**",
                     "/api/v1/me/books", "/api/v1/me/books/**").hasRole("STUDENT")
                 .requestMatchers("/api/v1/sessions", "/api/v1/sessions/**").hasRole("STUDENT")
                 .requestMatchers("/api/v1/children", "/api/v1/children/**").hasRole("PARENT")

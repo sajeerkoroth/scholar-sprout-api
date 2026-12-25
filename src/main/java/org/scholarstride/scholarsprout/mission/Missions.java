@@ -15,6 +15,9 @@ import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+
 import org.scholarstride.scholarsprout.book.ChildBooks;
 import org.scholarstride.scholarsprout.exam.ExamSeasons;
 import org.scholarstride.scholarsprout.mastery.Forgetting.State;
@@ -48,7 +51,11 @@ public class Missions {
     record MissionSummary(String code, int number, String title, int minutes, boolean done) {
     }
 
-    record Mission(String code, String chapterCode, String title, int minutes, JsonNode steps) {
+    record Mission(String code, String chapterCode, String title, int minutes, boolean done, int playedSteps,
+                   JsonNode steps) {
+    }
+
+    record MissionProgress(@NotNull @Min(1) Integer playedSteps) {
     }
 
     /** One question of the quick check. */
@@ -123,13 +130,35 @@ public class Missions {
     @Transactional(readOnly = true)
     Mission mission(String childSub, String code) {
         return jdbc.sql("""
-                SELECT m.code, m.chapter_code, m.title, m.minutes, m.steps::text AS steps FROM content.mission m
+                SELECT m.code, m.chapter_code, m.title, m.minutes, m.steps::text AS steps, d.done_at IS NOT NULL AS done,
+                  coalesce(p.played_steps, 0) AS played_steps
+                FROM content.mission m
                 JOIN content.chapter c ON c.code = m.chapter_code
-                WHERE m.code = ? AND NOT m.retired AND c.grade <= ?
-                """).params(code, grade(childSub))
-            .query((rs, i) -> new Mission(rs.getString("code"), rs.getString("chapter_code"), rs.getString("title"),
-                rs.getInt("minutes"), json.readTree(rs.getString("steps"))))
+                LEFT JOIN learner.mission_done d ON d.mission_code = m.code AND d.child_sub = :child
+                LEFT JOIN learner.mission_progress p ON p.mission_code = m.code AND p.child_sub = :child
+                WHERE m.code = :code AND NOT m.retired AND c.grade <= :grade
+                """).param("child", childSub).param("code", code).param("grade", grade(childSub))
+            .query((rs, i) -> {
+                JsonNode steps = json.readTree(rs.getString("steps"));
+                boolean done = rs.getBoolean("done");
+                // An import may have shortened the mission since.
+                int played = done ? steps.size() : Math.min(rs.getInt("played_steps"), steps.size());
+                return new Mission(rs.getString("code"), rs.getString("chapter_code"), rs.getString("title"),
+                    rs.getInt("minutes"), done, played, steps);
+            })
             .optional().orElseThrow(Missions::unknown);
+    }
+
+    /** Remembers how far the child has played the steps (docs#138); never goes back. It completes and pays nothing. */
+    @Transactional
+    void progress(String childSub, String code, int playedSteps) {
+        int steps = mission(childSub, code).steps().size();
+        jdbc.sql("""
+                INSERT INTO learner.mission_progress (child_sub, mission_code, played_steps, updated_at) VALUES (?, ?, ?, ?)
+                ON CONFLICT (child_sub, mission_code) DO UPDATE
+                SET played_steps = EXCLUDED.played_steps, updated_at = EXCLUDED.updated_at
+                WHERE mission_progress.played_steps < EXCLUDED.played_steps
+                """).params(childSub, code, Math.min(playedSteps, steps), Timestamp.from(mastery.now())).update();
     }
 
     /** The questions of a mission a child of this grade may play; 404 otherwise. */
