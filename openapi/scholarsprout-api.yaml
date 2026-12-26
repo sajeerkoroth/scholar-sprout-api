@@ -1819,6 +1819,8 @@ components:
         - $ref: "#/components/schemas/MissionMeasureStep"
         - $ref: "#/components/schemas/MissionPourStep"
         - $ref: "#/components/schemas/MissionOrderStep"
+        - $ref: "#/components/schemas/MissionGarlandStep"
+        - $ref: "#/components/schemas/MissionRowsStep"
     MissionTalkStep:
       type: object
       required: [kind, say]
@@ -2023,6 +2025,64 @@ components:
           description: In the right order; the client mixes them
           items:
             $ref: "#/components/schemas/MissionOrderItem"
+    MissionGarlandStep:
+      type: object
+      required: [kind, say, icon, start, op, change, done]
+      description: >-
+        Add or take away with garlands of ten and loose ones (docs#154). Adding always ties 10 ones into one new ten, and
+        taking away always opens one ten. The answer is never above 99 or below 0.
+      properties:
+        kind:
+          type: string
+          enum: [garland]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        icon:
+          type: string
+          description: Emoji of one thing on the garland
+        start:
+          type: integer
+          description: The number to start from
+        op:
+          type: string
+          enum: [add, take]
+        change:
+          type: integer
+          description: How many are added or taken away
+    MissionRowsStep:
+      type: object
+      required: [kind, say, rows, of, known, done]
+      description: >-
+        Work out rows × of from a fact the child knows, by adding, doubling or taking away rows (docs#154). Rows are
+        strips with no single squares to count.
+      properties:
+        kind:
+          type: string
+          enum: [rows]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        rows:
+          type: integer
+          description: How many rows
+        of:
+          type: integer
+          description: How many in each row
+        known:
+          type: array
+          description: Rows of the helper facts, never the answer itself. One is given to the child; of several, the child picks.
+          items:
+            type: integer
+        picture:
+          type: boolean
+          description: False asks for the answer first and shows the rows only when the child needs help. True when absent.
     MissionOption:
       type: object
       required: [text, right, reply]
