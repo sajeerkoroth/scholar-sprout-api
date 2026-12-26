@@ -59,6 +59,8 @@ class BookPracticeTest {
     static final String EQUIV = "M.FRAC.EQUIV";
     static final String CONVERT = "M.MEAS.CONVERT";
     static final String FACTS69 = "M.MUL.FACTS.6-9";
+    static final String ELAPSED = "M.TIME.ELAPSED";
+    static final String SPELLING = "E.SPELL.AI_AY";
     static final String UNPLAYABLE = "M.TEST.NOQUESTIONS";
     static final String WEIGHT = "NCERT.MM5.C08";
     static final List<String> FIVE = List.of("M.DIV.FACTS", "M.DIV.LONG", "M.GEO.ANGLES", "M.GEO.CIRCLE", "M.MEAS.PERIM");
@@ -278,6 +280,21 @@ class BookPracticeTest {
         List<Served> served = play(started(C1), 10);
         assertThat(served.get(3)).extracting(Served::skill, Served::role).containsExactly(FACTS69, "HIDDEN_CHECK");
         served.remove(3);
+        assertThat(served).extracting(Served::skill).containsOnly(COMPARE, EQUIV);
+    }
+
+    @Test
+    void theHiddenQuestionIsNeverFromAnotherSubject() throws Exception {
+        practised(SPELLING, 1500, 11); // no skill depends on either: by code, English is first
+        practised(ELAPSED, 1500, 11);
+        List<Served> served = play(started(C1), 10);
+        assertThat(served.get(3)).extracting(Served::skill, Served::role).containsExactly(ELAPSED, "HIDDEN_CHECK");
+    }
+
+    @Test
+    void withOnlyAnotherSubjectDueThereIsNoHiddenQuestion() throws Exception {
+        practised(SPELLING, 1500, 11);
+        List<Served> served = play(started(C1), 10);
         assertThat(served).extracting(Served::skill).containsOnly(COMPARE, EQUIV);
     }
 

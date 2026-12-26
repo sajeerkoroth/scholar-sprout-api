@@ -45,7 +45,7 @@ import org.springframework.web.server.ResponseStatusException;
  *   <li>Power-ups (docs#37): while one is open, up to {@value PowerUps#MIX_SHARE_PERCENT}% of the items (rounded
  *       down) are Power-up slots, spread over the turn-taking slots.</li>
  *   <li>A skill session gets one hidden check: slot {@value #HIDDEN_CHECK_SLOT} serves the child's most
- *       foundational Due skill, shown like any other item.</li>
+ *       foundational Due skill of the same subject (docs#152), shown like any other item.</li>
  *   <li>Length, counted in items: {@value #JUNIOR_ITEMS} for Grades 0–3 (Junior, about 10 minutes) and
  *       {@value #EXPLORER_ITEMS} for Grade 4 and up (Explorer, about 15–20 minutes); fewer only when the skills
  *       hold fewer items than that (static-only skills).</li>
@@ -179,7 +179,7 @@ class DailyMix {
 
     /**
      * The hidden check for a new skill session (docs#35): slot {@value #HIDDEN_CHECK_SLOT} serves the most
-     * foundational Due skill other than the one practised, or null when none is due.
+     * foundational Due skill of the same subject other than the one practised, or null when none is due.
      */
     List<String> hiddenCheck(String childSub, int grade, String skillCode) {
         Optional<String> due = mostFoundationalDue(childSub, grade, List.of(skillCode));
@@ -191,11 +191,16 @@ class DailyMix {
         return List.copyOf(plan);
     }
 
-    /** The Due skill most others depend on, leaving out {@code asked}; empty when none is due. */
+    /**
+     * The Due skill most others depend on, in the subject of the {@code asked} skills (docs#152) and leaving those out;
+     * empty when none is due.
+     */
     Optional<String> mostFoundationalDue(String childSub, int grade, List<String> asked) {
         Map<String, Forgetting.State> states = states(childSub);
+        Set<String> subjects = asked.stream().map(SkillCatalog::subject).collect(Collectors.toSet());
         return foundationsFirst(items.playableAmong(skillsUpTo(grade)).stream()
-            .filter(c -> !asked.contains(c) && states.get(c) == Forgetting.State.DUE).toList()).stream().findFirst();
+            .filter(c -> !asked.contains(c) && subjects.contains(SkillCatalog.subject(c))
+                && states.get(c) == Forgetting.State.DUE).toList()).stream().findFirst();
     }
 
     /**

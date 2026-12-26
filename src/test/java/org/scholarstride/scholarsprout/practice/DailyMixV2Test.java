@@ -50,6 +50,7 @@ class DailyMixV2Test {
 
     static final String FACTS34 = "M.MUL.FACTS.3-4";
     static final String MUL = PracticeSessionTest.MUL;
+    static final String SPELLING = "E.SPELL.AI_AY";
     static final String KID = "child-g5";
 
     @DynamicPropertySource
@@ -98,11 +99,15 @@ class DailyMixV2Test {
 
     /** FACTS34 mastered at the clock's now (half-life 3 days); {@code rusty} makes it Rusty instead. */
     void seed(boolean rusty) {
+        seed(FACTS34, rusty);
+    }
+
+    void seed(String skill, boolean rusty) {
         jdbc.sql("""
                 INSERT INTO learner.skill_mastery (child_sub, skill_code, rating, attempts, last_practised_at,
                   half_life_days, review_passes, ever_mastered, rusty)
                 VALUES (?, ?, 1500, 30, ?, 3.0, ?, TRUE, ?)
-                """).params(KID, FACTS34, Timestamp.from(clock.now), rusty ? 0 : 2, rusty).update();
+                """).params(KID, skill, Timestamp.from(clock.now), rusty ? 0 : 2, rusty).update();
     }
 
     String start(String body) throws Exception {
@@ -222,6 +227,14 @@ class DailyMixV2Test {
         assertThat(jdbc.sql("SELECT role FROM learner.attempt WHERE session_id = ?::uuid AND slot = ?")
             .params(session, DailyMix.HIDDEN_CHECK_SLOT).query(String.class).single()).isEqualTo("HIDDEN_CHECK");
         assertThat(played.get(DailyMix.HIDDEN_CHECK_SLOT).getValue()).isEqualTo(4);
+    }
+
+    @Test
+    void theHiddenCheckIsNeverFromAnotherSubject() throws Exception {
+        seed(SPELLING, false);
+        clock.now = clock.now.plus(Duration.ofDays(4));
+        assertThat(play(start("{\"skillCode\":\"" + MUL + "\"}"), 5))
+            .allSatisfy(e -> assertThat(e.getKey().skillCode()).isEqualTo(MUL));
     }
 
     @Test

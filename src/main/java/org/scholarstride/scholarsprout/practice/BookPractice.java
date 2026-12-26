@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 /**
  * Plans practice on one textbook chapter (docs#120): {@value #ITEMS} items on its weakest skills, each getting enough
  * for one review ({@link ExamQuest#ITEMS_PER_SKILL}) in turn. As in a skill session, one slot is a hidden check when a
- * skill the practice does not already ask is Due.
+ * skill of the same subject that the practice does not already ask is Due (docs#152).
  */
 @Component
 class BookPractice {
