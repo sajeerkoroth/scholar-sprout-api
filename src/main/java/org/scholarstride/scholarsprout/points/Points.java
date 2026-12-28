@@ -41,7 +41,7 @@ public class Points {
     static final int AFTER_HINT = 1;
     static final int DAILY_MIX = 30;
     static final int ON_SCHEDULE = 50;
-    static final int MISSION = 15;
+    public static final int MISSION = 15;
     static final long MIN_ANSWER_MS = 2000;
     static final int WRONG_IN_A_ROW_LOCK = 3;
 

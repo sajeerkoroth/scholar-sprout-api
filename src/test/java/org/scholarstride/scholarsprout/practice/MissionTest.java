@@ -26,7 +26,10 @@ import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.scholarstride.scholarsprout.content.pack.ContentPackImporter;
+import org.scholarstride.scholarsprout.mission.Missions;
 import org.scholarstride.scholarsprout.practice.PointsTest.MovableClock;
 import org.scholarstride.scholarsprout.support.PostgresTestcontainer;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -217,26 +220,98 @@ class MissionTest {
         finish(again).andExpect(jsonPath("$.complete").value(true)).andExpect(jsonPath("$.bonusPoints").value(0));
     }
 
-    @Test
-    void wrongAnswersStillCompleteItButStoppingEarlyDoesNot() throws Exception {
-        String stopped = started(ONE + ".M1");
-        answer(stopped, 2, true);
-        finish(stopped).andExpect(jsonPath("$.complete").value(false)).andExpect(jsonPath("$.bonusPoints").value(0));
-        assertThat(jdbc.sql("SELECT count(*) FROM learner.mission_done").query(Long.class).single()).isZero();
+    long done() {
+        return jdbc.sql("SELECT count(*) FROM learner.mission_done").query(Long.class).single();
+    }
 
-        String wrong = started(ONE + ".M1");
-        answer(wrong, 3, false);
-        finish(wrong).andExpect(jsonPath("$.complete").value(true)).andExpect(jsonPath("$.pointsAwarded").value(0))
-            .andExpect(jsonPath("$.bonusPoints").value(15));
+    @ParameterizedTest
+    @CsvSource({"0, false", "1, false", "2, true", "3, true"})
+    void onlyTwoOfThreeRightCompletesAndPays(int right, boolean passes) throws Exception {
+        exam(ONE);
+        String id = started(ONE + ".M1");
+        answer(id, 3 - right, false); // the wrong ones first, so the last answer never decides alone
+        answer(id, right, true);
+        finish(id).andExpect(jsonPath("$.complete").value(true)).andExpect(jsonPath("$.correct").value(right))
+            .andExpect(jsonPath("$.rightNeeded").value(2)).andExpect(jsonPath("$.passed").value(passes))
+            .andExpect(jsonPath("$.bonusPoints").value(passes ? 15 : 0));
+        assertThat(done()).isEqualTo(passes ? 1 : 0);
+        missions().andExpect(jsonPath("$.next").value(ONE + (passes ? ".M2" : ".M1")))
+            .andExpect(jsonPath("$.doneToday").value(passes));
     }
 
     @Test
-    void aMissionOnMasteredSkillsIsDoneWithoutItsPoints() throws Exception {
+    void twoRightThenAWrongOnePassesToo() throws Exception {
+        String id = started(ONE + ".M1");
+        answer(id, 2, true);
+        assertThat(done()).isZero(); // not before the last answer
+        answer(id, 1, false);
+        finish(id).andExpect(jsonPath("$.passed").value(true)).andExpect(jsonPath("$.bonusPoints").value(15));
+    }
+
+    @Test
+    void stoppingEarlyDoesNotCompleteIt() throws Exception {
+        String stopped = started(ONE + ".M1");
+        answer(stopped, 2, true);
+        finish(stopped).andExpect(jsonPath("$.complete").value(false)).andExpect(jsonPath("$.passed").value(false))
+            .andExpect(jsonPath("$.bonusPoints").value(0));
+        assertThat(done()).isZero();
+    }
+
+    List<Long> seeds(String session) {
+        return jdbc.sql("SELECT generator_seed FROM learner.attempt WHERE session_id = ?::uuid").param(session)
+            .query(Long.class).list();
+    }
+
+    @Test
+    void aRetryDrawsNewQuestionsPaysOnceAndAFailedReplayTakesNothingBack() throws Exception {
+        String failed = started(ONE + ".M1");
+        answer(failed, 3, false);
+        String retry = started(ONE + ".M1");
+        answer(retry, 1, false);
+        answer(retry, 2, true);
+        finish(retry).andExpect(jsonPath("$.passed").value(true)).andExpect(jsonPath("$.bonusPoints").value(15));
+        assertThat(seeds(retry)).hasSize(3).doesNotContainNull().doesNotContainAnyElementsOf(seeds(failed));
+
+        String replay = started(ONE + ".M1");
+        answer(replay, 3, false);
+        finish(replay).andExpect(jsonPath("$.passed").value(false)).andExpect(jsonPath("$.bonusPoints").value(0));
+        mission(ONE + ".M1").andExpect(jsonPath("$.done").value(true));
+        String again = started(ONE + ".M1");
+        answer(again, 3, true);
+        assertThat(jdbc.sql("SELECT points FROM learner.points_ledger WHERE reason = 'MISSION_COMPLETE'")
+            .query(Integer.class).list()).containsExactly(15);
+    }
+
+    @Test
+    void aMissionSaysWhatItIsWorthNow() throws Exception {
+        exam(ONE);
+        mission(ONE + ".M1").andExpect(jsonPath("$.points").value(15));
+        answer(started(ONE + ".M1"), 3, true);
+        mission(ONE + ".M1").andExpect(jsonPath("$.points").value(0));
+        missions().andExpect(jsonPath("$.chapters[0].missions[*].points", contains(0, 15)));
+        master();
+        mission(ONE + ".M2").andExpect(jsonPath("$.points").value(0)).andExpect(jsonPath("$.done").value(false));
+        missions().andExpect(jsonPath("$.chapters[0].missions[*].points", contains(0, 0)));
+    }
+
+    @Test
+    void twoThirdsRoundedUpPass() {
+        assertThat(List.of(1, 2, 3, 4).stream().map(Missions::rightNeeded).toList()).containsExactly(1, 2, 2, 3);
+    }
+
+    void master() {
         jdbc.sql("""
                 INSERT INTO learner.skill_mastery (child_sub, skill_code, rating, attempts, last_practised_at,
                   half_life_days, review_passes, ever_mastered)
                 VALUES (?, ?, 1700, 30, ?, 30, 3, TRUE)
+                ON CONFLICT (child_sub, skill_code) DO UPDATE SET rating = EXCLUDED.rating, attempts = EXCLUDED.attempts,
+                  half_life_days = EXCLUDED.half_life_days, review_passes = EXCLUDED.review_passes, ever_mastered = TRUE
                 """).params(KID, COMPARE, Timestamp.from(clock.now)).update();
+    }
+
+    @Test
+    void aMissionOnMasteredSkillsIsDoneWithoutItsPoints() throws Exception {
+        master();
         String id = started(ONE + ".M1");
         answer(id, 3, true);
         finish(id).andExpect(jsonPath("$.complete").value(true)).andExpect(jsonPath("$.bonusPoints").value(0));
