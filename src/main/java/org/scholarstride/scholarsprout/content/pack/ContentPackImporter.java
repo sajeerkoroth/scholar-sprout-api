@@ -152,7 +152,7 @@ public class ContentPackImporter {
             }
             Set<String> skills = taught.getOrDefault(m.chapter(), Set.of());
             if (!m.check().stream().allMatch(c -> c.skill() != null && skills.contains(c.skill())
-                    && c.atom() != null && c.atom().matches("[a-z0-9-]+"))) {
+                    && c.atom() != null && c.atom().matches("[a-z0-9+-]+"))) {
                 throw ContentPackException.corrupt(tag, "mission " + m.code() + " checks something its chapter does not teach");
             }
         }

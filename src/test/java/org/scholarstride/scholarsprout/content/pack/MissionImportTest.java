@@ -28,7 +28,7 @@ class MissionImportTest {
     static {
         try {
             pack("content-v6.0.0", "6.0.0", mission("Same share", "M.TEST.ONE", "scale-up", ""));
-            pack("content-v6.1.0", "6.1.0", mission("New title", "M.TEST.ONE", "scale-up", ",\"retired\":true"));
+            pack("content-v6.1.0", "6.1.0", mission("New title", "M.TEST.ONE", "carry-2d+2d", ",\"retired\":true"));
             pack("content-v6.2.0", "6.2.0", mission("Not taught", "M.TEST.TWO", "scale-up", ""));
             pack("content-v6.3.0", "6.3.0", mission("Bad atom", "M.TEST.ONE", "a,b", ""));
             pack("content-v6.4.0", "6.4.0", mission("No steps", "M.TEST.ONE", "scale-up", "").replace(
