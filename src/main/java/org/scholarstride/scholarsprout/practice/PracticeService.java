@@ -537,7 +537,7 @@ class PracticeService {
         if (row.isFixedLength() && answered(sessionId) == row.itemCount()) {
             if (row.isMix()) {
                 points.dailyMixBonus(childSub, sessionId);
-            } else if (row.isMission()) {
+            } else if (row.isMission() && right(sessionId) >= Missions.rightNeeded(row.itemCount())) {
                 missions.completed(childSub, row.missionCode(), sessionId, row.missionKnown());
             } else if (row.isQuest()) { // chapter practice pays no bonus
                 exams.questCompleted(childSub, sessionId, row.questDay());
@@ -581,9 +581,12 @@ class PracticeService {
                 SELECT coalesce(sum(points), 0) FROM learner.points_ledger
                 WHERE session_id = ? AND reason IN ('DAILY_MIX_COMPLETE', 'EXAM_ON_SCHEDULE', 'MISSION_COMPLETE')
                 """).param(sessionId).query(Integer.class).single();
-        return new SessionSummary(row.id(), Kind.valueOf(row.kind()), row.skillCode(), row.itemCount(),
-            row.isFixedLength() ? attempts >= row.itemCount() : null, row.status(), row.startedAt(), row.finishedAt(),
-            attempts, ((Number) totals.get("correct")).intValue(), ((Number) totals.get("points")).intValue(), bonus);
+        int correct = ((Number) totals.get("correct")).intValue();
+        Boolean complete = row.isFixedLength() ? attempts >= row.itemCount() : null;
+        Integer rightNeeded = row.isMission() ? Missions.rightNeeded(row.itemCount()) : null;
+        return new SessionSummary(row.id(), Kind.valueOf(row.kind()), row.skillCode(), row.itemCount(), complete,
+            rightNeeded, row.isMission() ? complete && correct >= rightNeeded : null, row.status(), row.startedAt(),
+            row.finishedAt(), attempts, correct, ((Number) totals.get("points")).intValue(), bonus);
     }
 
     /** The item being served is over: answered, or no longer allowed. */
@@ -596,6 +599,11 @@ class PracticeService {
 
     private int answered(UUID sessionId) {
         return jdbc.sql("SELECT count(*) FROM learner.attempt WHERE session_id = ?").param(sessionId)
+            .query(Integer.class).single();
+    }
+
+    private int right(UUID sessionId) {
+        return jdbc.sql("SELECT count(*) FROM learner.attempt WHERE session_id = ? AND correct").param(sessionId)
             .query(Integer.class).single();
     }
 

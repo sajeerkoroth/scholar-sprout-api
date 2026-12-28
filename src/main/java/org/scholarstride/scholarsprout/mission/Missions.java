@@ -35,7 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Chapter missions (docs#106): short lessons played on the device, each ending with a quick check. The steps are never
- * graded and earn nothing; only the check, an ordinary server-graded session, completes a mission.
+ * graded and earn nothing; only passing the check, an ordinary server-graded session, completes a mission.
  */
 @Service
 public class Missions {
@@ -48,11 +48,11 @@ public class Missions {
     record ChapterMissions(String chapterCode, List<MissionSummary> missions) {
     }
 
-    record MissionSummary(String code, int number, String title, int minutes, boolean done) {
+    record MissionSummary(String code, int number, String title, int minutes, boolean done, int points) {
     }
 
-    record Mission(String code, String chapterCode, String title, int minutes, boolean done, int playedSteps,
-                   JsonNode steps) {
+    record Mission(String code, String chapterCode, String title, int minutes, boolean done, int points,
+                   int playedSteps, JsonNode steps) {
     }
 
     record MissionProgress(@NotNull @Min(1) Integer playedSteps) {
@@ -62,7 +62,7 @@ public class Missions {
     public record Check(String skill, String atom) {
     }
 
-    private record Row(String code, String chapterCode, int number, String title, int minutes) {
+    private record Row(String code, String chapterCode, int number, String title, int minutes, String checks) {
     }
 
     private final JdbcClient jdbc;
@@ -104,11 +104,13 @@ public class Missions {
             return new MissionOverview(null, doneToday, List.of());
         }
         Map<String, List<Row>> byChapter = jdbc.sql("""
-                SELECT m.code, m.chapter_code, m.number, m.title, m.minutes FROM content.mission m
+                SELECT m.code, m.chapter_code, m.number, m.title, m.minutes, m.checks::text AS checks
+                FROM content.mission m
                 JOIN content.chapter c ON c.code = m.chapter_code
                 WHERE NOT m.retired AND c.grade <= :grade AND m.chapter_code IN (:chapters) ORDER BY m.number, m.code
                 """).param("grade", grade).param("chapters", chapters).query(Row.class).stream()
             .collect(Collectors.groupingBy(Row::chapterCode));
+        Set<String> mastered = mastered(childSub);
         List<ChapterMissions> out = new ArrayList<>();
         String next = null;
         for (String chapter : chapters) {
@@ -122,7 +124,8 @@ public class Missions {
                 }
             }
             out.add(new ChapterMissions(chapter, rows.stream().map(r -> new MissionSummary(r.code(), r.number(),
-                r.title(), r.minutes(), done.containsKey(r.code()))).toList()));
+                r.title(), r.minutes(), done.containsKey(r.code()),
+                worth(done.containsKey(r.code()), r.checks(), mastered))).toList()));
         }
         return new MissionOverview(next, doneToday, out);
     }
@@ -130,7 +133,8 @@ public class Missions {
     @Transactional(readOnly = true)
     Mission mission(String childSub, String code) {
         return jdbc.sql("""
-                SELECT m.code, m.chapter_code, m.title, m.minutes, m.steps::text AS steps, d.done_at IS NOT NULL AS done,
+                SELECT m.code, m.chapter_code, m.title, m.minutes, m.steps::text AS steps,
+                  m.checks::text AS checks, d.done_at IS NOT NULL AS done,
                   coalesce(p.played_steps, 0) AS played_steps
                 FROM content.mission m
                 JOIN content.chapter c ON c.code = m.chapter_code
@@ -144,7 +148,7 @@ public class Missions {
                 // An import may have shortened the mission since.
                 int played = done ? steps.size() : Math.min(rs.getInt("played_steps"), steps.size());
                 return new Mission(rs.getString("code"), rs.getString("chapter_code"), rs.getString("title"),
-                    rs.getInt("minutes"), done, played, steps);
+                    rs.getInt("minutes"), done, worth(done, rs.getString("checks"), mastered(childSub)), played, steps);
             })
             .optional().orElseThrow(Missions::unknown);
     }
@@ -167,21 +171,38 @@ public class Missions {
                 SELECT m.checks::text FROM content.mission m JOIN content.chapter c ON c.code = m.chapter_code
                 WHERE m.code = ? AND NOT m.retired AND c.grade <= ?
                 """).params(code, grade).query(String.class).optional()
-            .map(checks -> List.of(json.readValue(checks, Check[].class))).orElseThrow(Missions::unknown);
+            .map(this::parse).orElseThrow(Missions::unknown);
+    }
+
+    private List<Check> parse(String checks) {
+        return List.of(json.readValue(checks, Check[].class));
+    }
+
+    /** The right answers that pass a quick check (docs#156): two thirds, rounded up, so 2 of 3. */
+    public static int rightNeeded(int questions) {
+        return (2 * questions + 2) / 3;
+    }
+
+    /** What completing the mission now would pay, before the daily cap (docs#156). */
+    private int worth(boolean done, String checks, Set<String> mastered) {
+        return done || mastered.containsAll(parse(checks).stream().map(Check::skill).toList()) ? 0 : Points.MISSION;
     }
 
     /** Whether the child has mastered all these skills: then a mission on them earns nothing (design doc guardrail). */
     public boolean allMastered(String childSub, List<String> skills) {
+        return mastered(childSub).containsAll(skills);
+    }
+
+    private Set<String> mastered(String childSub) {
         Instant now = mastery.now();
-        Set<String> mastered = mastery.skills(childSub).stream().filter(r -> r.attempts() > 0)
+        return mastery.skills(childSub).stream().filter(r -> r.attempts() > 0)
             .filter(r -> r.state(now) == State.MASTERED || r.state(now) == State.DUE)
             .map(Mastery.Rating::skillCode).collect(Collectors.toCollection(HashSet::new));
-        return mastered.containsAll(skills);
     }
 
     /**
-     * After the answer that completed a quick check, in its transaction: marks the mission done and pays its points, the
-     * first time only. {@code knewIt}: the child had mastered its skills when the check started, so it is done but pays nothing.
+     * After the last answer of a passed quick check (docs#156), in its transaction: marks the mission done and pays its
+     * points, the first time only. {@code knewIt}: the child had mastered its skills when the check started, so it is done but pays nothing.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void completed(String childSub, String code, UUID sessionId, boolean knewIt) {

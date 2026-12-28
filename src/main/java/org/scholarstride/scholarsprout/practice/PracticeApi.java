@@ -82,7 +82,9 @@ final class PracticeApi {
 
     record SessionSummary(UUID id, Kind kind, @JsonInclude(JsonInclude.Include.NON_NULL) String skillCode,
                           @JsonInclude(JsonInclude.Include.NON_NULL) Integer itemCount,
-                          @JsonInclude(JsonInclude.Include.NON_NULL) Boolean complete, String status,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) Boolean complete,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) Integer rightNeeded,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) Boolean passed, String status,
                           OffsetDateTime startedAt, OffsetDateTime finishedAt, int attempts, int correct,
                           int pointsAwarded, int bonusPoints) {
     }
