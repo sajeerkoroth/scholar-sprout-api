@@ -33,9 +33,10 @@ public final class Forgetting {
     static final int SKILL_REVIEW_PASS = 2;
     public static final int MASTERED = 80;
     static final int MASTERED_REVIEWS = 2;
-    /** Fluency targets until content carries one per skill: maths facts and English spelling, server-timed. */
+    /** Fluency targets until content carries one per skill, server-timed. Science has whole sentences to read (docs#176). */
     static final long MATHS_TARGET_MS = 6_000;
     static final long ENGLISH_TARGET_MS = 15_000;
+    static final long SCIENCE_TARGET_MS = 20_000;
     private static final double DAY_MS = Duration.ofDays(1).toMillis();
 
     /** Matches {@code MasteryState} in the OpenAPI contract. */
@@ -79,7 +80,9 @@ public final class Forgetting {
 
     /** Whether a correct answer took longer than the skill's fluency target. */
     public static boolean slow(String skillCode, long durationMs) {
-        return durationMs > (skillCode.startsWith("E.") ? ENGLISH_TARGET_MS : MATHS_TARGET_MS);
+        long target = skillCode.startsWith("S.") ? SCIENCE_TARGET_MS
+            : skillCode.startsWith("E.") ? ENGLISH_TARGET_MS : MATHS_TARGET_MS;
+        return durationMs > target;
     }
 
     /** A skill's memory after one counted answer; {@code masteryAfter} is the shown mastery after this answer. */
