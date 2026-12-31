@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.scholarstride.scholarsprout.content.diagram.Diagram;
+import org.scholarstride.scholarsprout.reward.Rewards;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -19,8 +20,8 @@ final class PracticeApi {
     private PracticeApi() {
     }
 
-    /** SKILL: one skill, open-ended (docs#13). DAILY_MIX: mixed skills, a fixed number of items (docs#16). EXAM: the day's exam quest (docs#64). MISSION: a chapter mission's quick check (docs#106). BOOK: practice on one chapter of the child's textbook (docs#120). */
-    enum Kind { SKILL, DAILY_MIX, PLACEMENT, EXAM, MISSION, BOOK }
+    /** SKILL: one skill, open-ended (docs#13). DAILY_MIX: mixed skills, a fixed number of items (docs#16). EXAM: the day's exam quest (docs#64). MISSION: a chapter mission's quick check (docs#106). BOOK: practice on one chapter of the child's textbook (docs#120). PROOF: the week's Proof Round (docs#160). */
+    enum Kind { SKILL, DAILY_MIX, PLACEMENT, EXAM, MISSION, BOOK, PROOF }
 
     /** kind defaults to SKILL; skillCode is required for SKILL, missionCode for MISSION and chapterCode for BOOK; no other kind takes one. advanced (docs#131) is for BOOK only. */
     record SessionStart(Kind kind, String skillCode, String missionCode, String chapterCode, Boolean advanced) {
@@ -49,7 +50,14 @@ final class PracticeApi {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record ServedItem(int slot, String type, String skillCode, int difficulty, Stem stem, String speak,
-                      List<ServedOption> options, Boolean readOptions, String unit, String hint, String role) {
+                      List<ServedOption> options, Boolean readOptions, String unit, String hint, String role,
+                      Integer secondsLeft) {
+
+        /** A Proof Round's question, with the time left to answer it (docs#160). */
+        ServedItem timed(int seconds) {
+            return new ServedItem(slot, type, skillCode, difficulty, stem, speak, options, readOptions, unit, hint, role,
+                seconds);
+        }
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -69,7 +77,7 @@ final class PracticeApi {
     }
 
     record AttemptResult(UUID attemptId, int slot, boolean correct, String errorTag, boolean hintUsed,
-                         int pointsAwarded, Feedback feedback) {
+                         int pointsAwarded, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean late, Feedback feedback) {
     }
 
     /** Matches {@code AnsweredItem}. */
@@ -87,7 +95,8 @@ final class PracticeApi {
                           @JsonInclude(JsonInclude.Include.NON_NULL) Integer itemCount,
                           @JsonInclude(JsonInclude.Include.NON_NULL) Boolean complete,
                           @JsonInclude(JsonInclude.Include.NON_NULL) Integer rightNeeded,
-                          @JsonInclude(JsonInclude.Include.NON_NULL) Boolean passed, String status,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) Boolean passed,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) Rewards.ProofOutcome proof, String status,
                           OffsetDateTime startedAt, OffsetDateTime finishedAt, int attempts, int correct,
                           int pointsAwarded, int bonusPoints) {
     }

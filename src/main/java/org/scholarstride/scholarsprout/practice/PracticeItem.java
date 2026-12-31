@@ -80,6 +80,6 @@ record PracticeItem(ItemRef ref, String type, String skillCode, int difficulty, 
             ? choices.stream().map(c -> new PracticeApi.ServedOption(c.id(), c.text(), c.media())).toList()
             : null;
         return new PracticeApi.ServedItem(slot, type, skillCode, difficulty, new PracticeApi.Stem(stemText, media, diagram),
-            speak, options, readOptions ? true : null, null, showHint ? hint : null, role.name());
+            speak, options, readOptions ? true : null, null, showHint ? hint : null, role.name(), null);
     }
 }

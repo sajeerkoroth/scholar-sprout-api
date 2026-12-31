@@ -34,6 +34,7 @@ import org.scholarstride.scholarsprout.exam.ExamSeasons.QuestSubject;
 import org.scholarstride.scholarsprout.mastery.Mastery;
 import org.scholarstride.scholarsprout.mission.Missions;
 import org.scholarstride.scholarsprout.points.Points;
+import org.scholarstride.scholarsprout.reward.Rewards;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -68,7 +69,7 @@ class PracticeService {
                       Integer currentSlot, String currentItem, String currentSkillCode,
                       OffsetDateTime currentServedAt, boolean currentHintUsed, String slotPlan,
                       String currentRole, LocalDate questDay, String questPhase, String missionCode, boolean missionKnown,
-                      String chapterCode, boolean advanced) {
+                      String chapterCode, boolean advanced, LocalDate proofWeek) {
 
         boolean isMix() {
             return Kind.DAILY_MIX.name().equals(kind);
@@ -88,7 +89,11 @@ class PracticeService {
 
         /** Several skills, complete after item_count answers. */
         boolean isFixedLength() {
-            return isMix() || isQuest() || isMission() || isBook();
+            return isMix() || isQuest() || isMission() || isBook() || isProof();
+        }
+
+        boolean isProof() {
+            return Kind.PROOF.name().equals(kind);
         }
 
         boolean isPlacement() {
@@ -114,20 +119,21 @@ class PracticeService {
     record AttemptRow(UUID id, UUID sessionId, int slot, String skillCode, String itemKind, UUID itemId,
                       Integer itemVersion, String generatorId, Integer generatorVersion, Long generatorSeed,
                       String generatorParams, int difficulty, boolean correct, String errorTag, boolean hintUsed,
-                      int pointsAwarded, String response, String role) {
+                      int pointsAwarded, String response, String role, long durationMs) {
     }
 
     private static final String ATTEMPT_COLUMNS = """
         id, session_id, slot, skill_code, item_kind, item_id, item_version, generator_id, generator_version,
         generator_seed, generator_params::text AS generator_params, difficulty, correct, error_tag, hint_used,
-        points_awarded, response, role
+        points_awarded, response, role, duration_ms
         """;
 
     private static final String SESSION_COLUMNS = """
         id, child_sub, kind, skill_code, array_to_string(mix_skills, ',') AS mix_skills, item_count, status,
         started_at, finished_at, next_slot, current_slot, current_item::text AS current_item, current_skill_code,
         current_served_at, current_hint_used, array_to_string(slot_plan, ',') AS slot_plan, current_slot_role AS current_role,
-        quest_day, quest_phase, mission_code, mission_known, chapter_code, advanced
+        quest_day, quest_phase, mission_code, mission_known, chapter_code, advanced,
+        proof_week
         """;
 
     private final JdbcClient jdbc;
@@ -145,11 +151,15 @@ class PracticeService {
     private final ChildBooks books;
     private final BookPractice bookPractice;
     private final ChapterCatalog chapters;
+    private final Rewards rewards;
+    private final ProofPlan proofs;
 
     PracticeService(JdbcClient jdbc, JsonMapper json, PracticeItems items, SkillLevels levels, Points points,
                     DailyMix mix, Mastery mastery, Placement placement, PowerUps powerUps,
                     ExamSeasons exams, ExamQuest quests, Missions missions, ChildBooks books,
-                    BookPractice bookPractice, ChapterCatalog chapters) {
+                    BookPractice bookPractice, ChapterCatalog chapters, Rewards rewards, ProofPlan proofs) {
+        this.rewards = rewards;
+        this.proofs = proofs;
         this.books = books;
         this.bookPractice = bookPractice;
         this.chapters = chapters;
@@ -335,6 +345,54 @@ class PracticeService {
             row.status(), row.startedAt(), first);
     }
 
+    /**
+     * Starts the Proof Round of the week that just ended (docs#160) or goes on with it; 404 when there is none to take, 409
+     * once it is done. Two starts at once meet on the one-a-week index and get the same questions.
+     */
+    @Transactional
+    public PracticeSession startProof(String childSub) {
+        int grade = grade(childSub);
+        Rewards.ProofWeek week = rewards.proofWeek(childSub)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No Proof Round to take now"));
+        if (week.done()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This week's Proof Round is done");
+        }
+        Optional<UUID> existing = proofOf(childSub, week.weekStart());
+        if (existing.isEmpty()) {
+            ProofPlan.Plan plan = proofs.plan(childSub, grade, rewards.earned(childSub, week.weekStart()));
+            jdbc.sql("""
+                    INSERT INTO learner.practice_session (id, child_sub, kind, mix_skills, item_count, slot_plan, proof_week)
+                    VALUES (?, ?, 'PROOF', string_to_array(?, ','), ?, string_to_array(?, ','), ?)
+                    ON CONFLICT DO NOTHING
+                    """).params(UUID.randomUUID(), childSub, String.join(",", plan.skills()), plan.slotPlan().size(),
+                    String.join(",", plan.slotPlan()), week.weekStart()).update();
+        }
+        UUID id = existing.or(() -> proofOf(childSub, week.weekStart())).orElseThrow();
+        SessionRow row = lock(childSub, id);
+        ServedItem first = serve(row).map(i -> timed(id, i)).orElse(null);
+        return new PracticeSession(id, Kind.PROOF, null, null, null, row.skills(), row.itemCount(), answered(id), null,
+            row.status(), row.startedAt(), first);
+    }
+
+    private Optional<UUID> proofOf(String childSub, LocalDate week) {
+        return jdbc.sql("SELECT id FROM learner.practice_session WHERE child_sub = ? AND kind = 'PROOF' AND proof_week = ?")
+            .params(childSub, week).query(UUID.class).optional();
+    }
+
+    /** The open question with the time left on it, from the database clock as {@link #attempt} times it. */
+    private ServedItem timed(UUID sessionId, ServedItem item) {
+        return item.timed(jdbc.sql("""
+                SELECT GREATEST(0, ceil(? - EXTRACT(EPOCH FROM (now() - current_served_at))))::int
+                FROM learner.practice_session WHERE id = ?
+                """).params(Rewards.PROOF_SECONDS, sessionId).query(Integer.class).single());
+    }
+
+    private void requireProofOpen(SessionRow row) {
+        if (!rewards.proofOpen(row.proofWeek())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This Proof Round is over");
+        }
+    }
+
     /** The chapters whose question limits hold for each skill of a chapter; 409 while it is not in the content. */
     private Map<String, List<String>> chapterLimits(String chapterCode) {
         ChapterCatalog.MappedChapter chapter = chapters.mapped(List.of(chapterCode)).get(chapterCode);
@@ -439,6 +497,9 @@ class PracticeService {
             return serve(inChosenChapters(row, coming), ExamQuest.chapters(coming));
         } else if (row.isBook() && !row.advanced()) {
             return serve(row, chapterLimits(row.chapterCode()));
+        } else if (row.isProof()) {
+            requireProofOpen(row);
+            return serve(row).map(i -> timed(sessionId, i));
         }
         return serve(row);
     }
@@ -446,6 +507,9 @@ class PracticeService {
     @Transactional
     public Hint hint(String childSub, UUID sessionId) {
         SessionRow row = active(childSub, sessionId);
+        if (row.isProof()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A Proof Round has no hints");
+        }
         if (row.currentItem() == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "No item to give a hint for");
         }
@@ -460,8 +524,8 @@ class PracticeService {
      */
     @Transactional(readOnly = true)
     public List<AnsweredItem> answers(String childSub, UUID sessionId) {
-        jdbc.sql("SELECT 1 FROM learner.practice_session WHERE id = ? AND child_sub = ?").params(sessionId, childSub)
-            .query(Integer.class).optional()
+        String kind = jdbc.sql("SELECT kind FROM learner.practice_session WHERE id = ? AND child_sub = ?")
+            .params(sessionId, childSub).query(String.class).optional()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such session"));
         List<AttemptRow> rows = jdbc.sql("SELECT " + ATTEMPT_COLUMNS
             + " FROM learner.attempt WHERE session_id = ? ORDER BY slot").param(sessionId).query(AttemptRow.class).list();
@@ -475,7 +539,7 @@ class PracticeService {
                 PracticeItem item = items.build(ref, a.skillCode());
                 out.add(new AnsweredItem(i + 1, item.served(a.slot(), false, SlotPlan.Role.valueOf(a.role()).shown()),
                     a.response(), result(a.id(), a.slot(), a.correct(), a.errorTag(), a.hintUsed(), a.pointsAwarded(),
-                    item)));
+                    late(Kind.PROOF.name().equals(kind), a.durationMs()), item)));
             } catch (IllegalStateException | IllegalArgumentException e) {
                 // Its content or generator changed since (as in rebuildCurrent).
             }
@@ -494,13 +558,17 @@ class PracticeService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "This attemptId was used for another answer");
             }
             PracticeItem item = items.build(ref(a), a.skillCode());
-            return result(a.id(), a.slot(), a.correct(), a.errorTag(), a.hintUsed(), a.pointsAwarded(), item);
+            return result(a.id(), a.slot(), a.correct(), a.errorTag(), a.hintUsed(), a.pointsAwarded(),
+                late(row.isProof(), a.durationMs()), item);
         }
         if (!ACTIVE.equals(row.status())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The session is finished");
         }
         if (row.currentItem() == null || row.currentSlot() != req.slot().intValue()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Slot " + req.slot() + " is not the current item");
+        }
+        if (row.isProof()) {
+            requireProofOpen(row);
         }
         ItemRef ref = ref(row.currentItem());
         PracticeItem item = rebuildCurrent(row).orElseThrow(PracticeService::gone);
@@ -510,8 +578,10 @@ class PracticeService {
             .param(row.currentServedAt()).query(Long.class).single();
         String skill = row.currentSkillCode();
         SlotPlan.Role role = row.role();
-        // Placement answers earn no points and leave the guardrails alone (DECISIONS, M4 mastery, answer B).
-        Points.Award award = row.isPlacement() ? Points.Award.NONE
+        Boolean late = late(row.isProof(), durationMs);
+        // Placement answers earn no points and leave the guardrails alone (DECISIONS, M4 mastery, answer B), and so do
+        // the answers of a Proof Round: they confirm points already earned (docs#160).
+        Points.Award award = row.isPlacement() || row.isProof() ? Points.Award.NONE
             : row.advanced() ? points.forAdvancedAnswer(childSub, grade.correct(), row.currentHintUsed(), durationMs)
             : points.forAnswer(childSub, skill, grade.correct(), row.currentHintUsed(), durationMs, role.isReview());
         jdbc.sql("""
@@ -528,13 +598,14 @@ class PracticeService {
                 durationMs, award.points(), item.atom(), role.name(), row.advanced())
             .update();
         points.record(childSub, sessionId, req.attemptId(), award);
-        if (!row.isPlacement() && !row.advanced()) {
+        if (!row.isPlacement() && !row.advanced() && !row.isProof()) {
             levels.record(childSub, skill, grade.correct());
         }
-        if (!row.advanced()) {
+        // A late answer in a Proof Round may have been looked up, so it says nothing about what the child knows.
+        if (!row.advanced() && !Boolean.TRUE.equals(late)) {
             mastery.record(childSub, skill, item.atom(), ref.difficulty(), grade.correct(), row.currentHintUsed(),
                 durationMs);
-        } else if (grade.correct()) { // a child tries advanced questions freely: a wrong answer changes nothing
+        } else if (row.advanced() && grade.correct()) { // a child tries advanced questions freely: a wrong answer changes nothing
             mastery.recordAdvancedRight(childSub, skill, row.currentHintUsed(), durationMs);
         }
         clearCurrent(sessionId);
@@ -555,11 +626,11 @@ class PracticeService {
                 .ifPresent(p -> placement.afterAnswer(p, grade.correct() && !row.currentHintUsed()));
         } else if (role == SlotPlan.Role.POWER_UP) {
             powerUps.afterPowerUpAnswer(childSub, grade.correct() && !row.currentHintUsed());
-        } else if (!row.advanced()) {
+        } else if (!row.advanced() && !row.isProof()) {
             powerUps.afterPractice(childSub, skill, grade.errorTag());
         }
         return result(req.attemptId(), row.currentSlot(), grade.correct(), grade.errorTag(), row.currentHintUsed(),
-            award.points(), item);
+            award.points(), late, item);
     }
 
     @Transactional
@@ -570,6 +641,10 @@ class PracticeService {
             if (row.isPlacement() && placement.forSession(sessionId).filter(p -> !p.done()).isPresent()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Placement is still in progress; resume it with POST /placement");
+            }
+            // docs#160: ending it early would drop the open question, so a child could skip the hard ones.
+            if (row.isProof() && answered(sessionId) < row.itemCount() && rewards.proofOpen(row.proofWeek())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The Proof Round has questions left");
             }
             jdbc.sql("""
                     UPDATE learner.practice_session SET status = 'FINISHED', finished_at = now(), current_slot = NULL,
@@ -592,7 +667,8 @@ class PracticeService {
         Boolean complete = row.isFixedLength() ? attempts >= row.itemCount() : null;
         Integer rightNeeded = row.isMission() ? Missions.rightNeeded(row.itemCount()) : null;
         return new SessionSummary(row.id(), Kind.valueOf(row.kind()), row.skillCode(), row.itemCount(), complete,
-            rightNeeded, row.isMission() ? complete && correct >= rightNeeded : null, row.status(), row.startedAt(),
+            rightNeeded, row.isMission() ? complete && correct >= rightNeeded : null,
+            row.isProof() ? rewards.outcome(childSub, row.proofWeek()).orElse(null) : null, row.status(), row.startedAt(),
             row.finishedAt(), attempts, correct, ((Number) totals.get("points")).intValue(), bonus);
     }
 
@@ -720,9 +796,10 @@ class PracticeService {
         PracticeItem item = items.build(ref.get(), skill);
         // An item that opens with its hint shown counts as hint used, like asking for it. No hint text, no hint.
         // A refresher opens with its hint until worked examples exist (DECISIONS, M4 mastery, answer G).
-        boolean showHint = (level.showHint() || skippedWithHint || hintFirst) && !item.hint().isBlank();
+        // A Proof Round never shows one, and leaves a hint that is due for the child's next practice.
+        boolean showHint = !row.isProof() && (level.showHint() || skippedWithHint || hintFirst) && !item.hint().isBlank();
         open(row, slot, ref.get(), skill, showHint, role);
-        if (level.showHint()) {
+        if (level.showHint() && !row.isProof()) {
             levels.hintShown(row.childSub(), skill);
         }
         return Optional.of(item.served(slot, showHint, role.shown()));
@@ -816,9 +893,14 @@ class PracticeService {
         return ItemRef.ofGenerated(a.generatorId(), a.generatorVersion(), a.generatorSeed(), params, a.difficulty());
     }
 
+    /** Whether a Proof Round's answer came after its time; null for any other session. */
+    private static Boolean late(boolean proof, long durationMs) {
+        return proof ? Rewards.late(durationMs) : null;
+    }
+
     private static AttemptResult result(UUID attemptId, int slot, boolean correct, String errorTag, boolean hintUsed,
-                                        int points, PracticeItem item) {
-        return new AttemptResult(attemptId, slot, correct, errorTag, hintUsed, points,
+                                        int points, Boolean late, PracticeItem item) {
+        return new AttemptResult(attemptId, slot, correct, errorTag, hintUsed, points, late,
             new Feedback(item.hint(), item.explanation(), item.correctAnswer(), item.correctMedia()));
     }
 }
