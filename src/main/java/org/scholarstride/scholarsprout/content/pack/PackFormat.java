@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import tools.jackson.databind.JsonNode;
@@ -32,7 +33,8 @@ final class PackFormat {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record MediaEntry(String id, String sha256, String mime, long bytes, String alt) {
+    record MediaEntry(String id, String sha256, String mime, long bytes, String alt, String licence, String credit,
+                      String url, String changes) {
     }
 
     /** media.json: base64 bytes keyed by sha256. */
@@ -83,7 +85,8 @@ final class PackFormat {
     }
 
     /**
-     * A mission (content schemas/mission.schema.json); its steps are stored and served as they are. It has a chapter, or,
+     * A mission (content schemas/mission.schema.json); its steps are served as they are, except that
+     * an image gets its url and alt text (docs#182). It has a chapter, or,
      * as a topic lesson (docs#181), a skill and a grade.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -95,8 +98,9 @@ final class PackFormat {
         }
     }
 
-    /** One question of a mission's quick check. */
-    record Check(String skill, String atom) {
+    /** One question of a mission's quick check: an atom, or the id of a written question (docs#184). */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Check(String skill, String atom, String item) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
