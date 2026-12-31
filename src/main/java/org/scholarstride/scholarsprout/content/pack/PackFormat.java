@@ -32,7 +32,8 @@ final class PackFormat {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record MediaEntry(String id, String sha256, String mime, long bytes, String alt) {
+    record MediaEntry(String id, String sha256, String mime, long bytes, String alt, String licence, String credit,
+                      String url, String changes) {
     }
 
     /** media.json: base64 bytes keyed by sha256. */
@@ -83,7 +84,8 @@ final class PackFormat {
     }
 
     /**
-     * A mission (content schemas/mission.schema.json); its steps are stored and served as they are. It has a chapter, or,
+     * A mission (content schemas/mission.schema.json); its steps are served as they are, except that
+     * an image gets its url and alt text (docs#182). It has a chapter, or,
      * as a topic lesson (docs#181), a skill and a grade.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)

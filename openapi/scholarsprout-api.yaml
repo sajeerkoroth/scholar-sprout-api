@@ -908,6 +908,24 @@ paths:
           description: Caller is not an ADMIN
         "404":
           description: No child profile for this sub
+  /media/credits:
+    get:
+      operationId: getPictureCredits
+      summary: The pictures that need a credit, for the app's credits page
+      description: |
+        docs#182. Public, like the pictures themselves. Pictures made for ScholarSprout and those free of any condition
+        are not listed.
+      tags: [content]
+      security: []
+      responses:
+        "200":
+          description: One entry per picture, in the order of their credit lines; empty when none needs a credit
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PictureCredit"
   /media/{sha256}:
     get:
       operationId: getMedia
@@ -2189,6 +2207,7 @@ components:
         - $ref: "#/components/schemas/MissionBarPicture"
         - $ref: "#/components/schemas/MissionIconsPicture"
         - $ref: "#/components/schemas/MissionStackPicture"
+        - $ref: "#/components/schemas/MissionImagePicture"
     MissionBarPicture:
       type: object
       required: [type, parts, shaded]
@@ -2224,6 +2243,23 @@ components:
         label:
           type: string
           description: Shown under the picture
+    MissionImagePicture:
+      type: object
+      description: A drawing or photo from the media repo (docs#182). It keeps still; the app changes between pictures.
+      required: [type, url, alt]
+      properties:
+        type:
+          type: string
+          enum: [image]
+        url:
+          type: string
+          description: Relative URL of the image, /api/v1/media/{sha256}
+        alt:
+          type: string
+          description: Alt text from the media repo
+        caption:
+          type: string
+          description: A short sentence under the picture, where it would mislead without one
     MissionStackPicture:
       type: object
       required: [type, count]
@@ -2470,6 +2506,27 @@ components:
                  POLYGON, TILING, SHAPE_PIECES, CIRCLE, WEAVE, CUBE_NET, CUBES]
         diagram:
           $ref: "#/components/schemas/Diagram"
+    PictureCredit:
+      type: object
+      required: [url, alt, credit, licence]
+      properties:
+        url:
+          type: string
+          description: Relative URL of the image, /api/v1/media/{sha256}
+        alt:
+          type: string
+        credit:
+          type: string
+          description: The credit line as the source asks for it
+        licence:
+          type: string
+          example: CC BY 4.0
+        sourceUrl:
+          type: string
+          description: The page the picture came from
+        changes:
+          type: string
+          description: What was changed, e.g. cropped; absent when nothing was
     MediaRef:
       type: object
       required: [url, alt, mime]
