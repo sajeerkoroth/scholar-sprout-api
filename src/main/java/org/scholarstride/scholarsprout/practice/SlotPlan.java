@@ -1,7 +1,9 @@
 package org.scholarstride.scholarsprout.practice;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.scholarstride.scholarsprout.mastery.Forgetting;
 
@@ -10,6 +12,7 @@ import org.scholarstride.scholarsprout.mastery.Forgetting;
  * {@code ROLE:skill_code} or {@code ""} for the session's own turn-taking. A slot past the end, or a planned skill
  * with nothing left to serve, falls back to turn-taking as a PRACTICE item. An entry may name one fact of the skill
  * ({@code ROLE:skill_code@atom}, docs#64); when that fact cannot be made, any item of the skill is served.
+ * An entry of a lesson's check may name a written question instead ({@code ROLE:skill_code#id/version}, docs#184).
  */
 final class SlotPlan {
 
@@ -28,15 +31,24 @@ final class SlotPlan {
         }
     }
 
+    /** A written question, with the version that was newest when the plan was made. */
+    record Written(UUID id, int version) {
+    }
+
     /** One planned slot; {@code hintFirst} opens the item with its hint shown (refresher, Power-up start). */
-    record Planned(Role role, String skillCode, String atom, boolean hintFirst) {
+    record Planned(Role role, String skillCode, String atom, boolean hintFirst, Written written) {
+
+        Planned(Role role, String skillCode, String atom, boolean hintFirst) {
+            this(role, skillCode, atom, hintFirst, null);
+        }
 
         Planned(Role role, String skillCode, boolean hintFirst) {
             this(role, skillCode, null, hintFirst);
         }
 
         String encode() {
-            return role.name() + (hintFirst ? "+HINT" : "") + ":" + skillCode + (atom == null ? "" : "@" + atom);
+            return role.name() + (hintFirst ? "+HINT" : "") + ":" + skillCode + (atom == null ? "" : "@" + atom)
+                + (written == null ? "" : "#" + written.id() + "/" + written.version());
         }
 
         static Optional<Planned> decode(String entry) {
@@ -49,6 +61,12 @@ final class SlotPlan {
             Role role = Role.valueOf(hint ? head.substring(0, head.length() - 5) : head);
             String skill = entry.substring(colon + 1);
             int at = skill.indexOf('@');
+            int hash = skill.indexOf('#');
+            if (at < 0 && hash >= 0) {
+                int slash = skill.indexOf('/', hash);
+                return Optional.of(new Planned(role, skill.substring(0, hash), null, hint, new Written(
+                    UUID.fromString(skill.substring(hash + 1, slash)), Integer.parseInt(skill.substring(slash + 1)))));
+            }
             return Optional.of(at < 0 ? new Planned(role, skill, hint)
                 : new Planned(role, skill.substring(0, at), skill.substring(at + 1), hint));
         }
@@ -75,6 +93,12 @@ final class SlotPlan {
     }
 
     private SlotPlan() {
+    }
+
+    /** The written questions a plan names, as "id/version". */
+    static List<String> written(List<String> plan) {
+        return plan == null ? List.of() : plan.stream().map(Planned::decode).flatMap(Optional::stream)
+            .map(Planned::written).filter(Objects::nonNull).map(w -> w.id() + "/" + w.version()).toList();
     }
 
     /** The planned slot, if any. */

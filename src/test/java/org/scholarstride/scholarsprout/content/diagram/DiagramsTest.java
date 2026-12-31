@@ -360,6 +360,8 @@ class DiagramsTest {
         "<svg viewBox=\"0 0 1 1\"><use xlink:href=\"other.svg#a\"/></svg>",
         "<svg viewBox=\"0 0 1 1\"><rect style=\"fill:url(https://example.org/p)\"/></svg>",
         "<svg viewBox=\"0 0 1 1\"><style>@import 'x.css';</style></svg>",
+        "<svg viewBox=\"0 0 1 1\"><animate attributeName=\"r\"/></svg>",
+        "<svg viewBox=\"0 0 1 1\"><style>@keyframes a{}</style></svg>",
         "<svg width=\"1\"></svg>",
         "<div><svg viewBox=\"0 0 1 1\"></svg></div>",
     })

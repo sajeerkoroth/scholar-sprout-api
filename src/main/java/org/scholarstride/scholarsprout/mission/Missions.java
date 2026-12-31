@@ -71,8 +71,8 @@ public class Missions {
     record MissionProgress(@NotNull @Min(1) Integer playedSteps) {
     }
 
-    /** One question of the quick check. */
-    public record Check(String skill, String atom) {
+    /** One question of the quick check: a generated one on {@code atom}, or the written question {@code item} (docs#184). */
+    public record Check(String skill, String atom, UUID item) {
     }
 
     private record Row(String code, String chapterCode, int number, String title, int minutes, String checks) {

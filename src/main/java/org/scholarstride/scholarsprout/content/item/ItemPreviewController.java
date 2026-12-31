@@ -14,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * ADMIN only (SecurityConfig: /api/v1/admin/**). Contract: listItems, getItemPreview.
@@ -71,16 +72,24 @@ class ItemPreviewController {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such item in the active pack"));
         JsonNode item = json.readTree(String.valueOf(row.get("body")));
         JsonNode stem = item.path("stem");
-        MediaRef media = null;
-        if (stem.path("media").isObject()) {
-            String sha = stem.path("media").path("sha256").asString("");
-            media = jdbc.sql("SELECT alt_text, mime FROM content.media WHERE sha256 = ?").param(sha)
-                .query((rs, n) -> new MediaRef("/api/v1/media/" + sha, rs.getString("alt_text"), rs.getString("mime")))
-                .optional().orElse(null);
+        for (JsonNode option : item.path("body").path("options")) {
+            if (option instanceof ObjectNode o && o.path("media").isObject()) {
+                o.set("media", json.valueToTree(media(o.path("media"))));
+            }
         }
         return new ItemPreview(itemId, ((Number) row.get("version")).intValue(), (String) row.get("skill_code"),
             (String) row.get("type"), ((Number) row.get("difficulty")).intValue(),
-            new Stem(stem.path("text").asString(""), media), item.path("body"),
+            new Stem(stem.path("text").asString(""), media(stem.path("media"))), item.path("body"),
             item.path("hint").asString(""), item.path("explanation").asString(""));
+    }
+
+    private MediaRef media(JsonNode ref) {
+        if (!ref.isObject()) {
+            return null;
+        }
+        String sha = ref.path("sha256").asString("");
+        return jdbc.sql("SELECT alt_text, mime FROM content.media WHERE sha256 = ?").param(sha)
+            .query((rs, n) -> new MediaRef("/api/v1/media/" + sha, rs.getString("alt_text"), rs.getString("mime")))
+            .optional().orElse(null);
     }
 }

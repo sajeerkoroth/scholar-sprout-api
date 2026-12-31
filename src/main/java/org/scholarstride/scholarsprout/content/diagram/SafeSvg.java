@@ -26,6 +26,9 @@ public final class SafeSvg {
     private static final Pattern URL = Pattern.compile("url\\(\\s*['\"]?(?!#)", Pattern.CASE_INSENSITIVE);
     private static final Pattern IMPORT = Pattern.compile("@import", Pattern.CASE_INSENSITIVE);
 
+    private static final Pattern MOVES = Pattern.compile("<(animate|set[\\s>])|@keyframes|\\banimation(-[a-z]+)?\\s*:",
+        Pattern.CASE_INSENSITIVE);
+
     private SafeSvg() {
     }
 
@@ -61,6 +64,9 @@ public final class SafeSvg {
         }
         if (IMPORT.matcher(svg).find()) {
             problems.add("uses @import");
+        }
+        if (MOVES.matcher(svg).find()) {
+            problems.add("moves by itself; draw each stage as its own picture");
         }
         int bytes = svg.getBytes(StandardCharsets.UTF_8).length;
         if (bytes > MAX_BYTES) {
