@@ -82,9 +82,12 @@ final class PackFormat {
         }
     }
 
-    /** A chapter mission (content schemas/mission.schema.json); its steps are stored and served as they are. */
+    /**
+     * A mission (content schemas/mission.schema.json); its steps are stored and served as they are. It has a chapter, or,
+     * as a topic lesson (docs#181), a skill and a grade.
+     */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Mission(String code, String chapter, int number, String title, int minutes, List<Check> check,
+    record Mission(String code, String chapter, String skill, Integer grade, int number, String title, int minutes, List<Check> check,
                    JsonNode steps, Boolean retired) {
 
         boolean isRetired() {

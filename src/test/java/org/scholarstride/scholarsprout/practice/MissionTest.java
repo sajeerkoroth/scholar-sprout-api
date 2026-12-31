@@ -117,6 +117,7 @@ class MissionTest {
     void clean() {
         jdbc.sql("DELETE FROM learner.mission_done").update();
         jdbc.sql("DELETE FROM learner.mission_progress").update();
+        jdbc.sql("DELETE FROM content.mission WHERE skill_code IS NOT NULL").update();
         ExamQuestTest.TABLES.forEach(t -> jdbc.sql("DELETE FROM learner." + t).update());
     }
 
@@ -138,6 +139,65 @@ class MissionTest {
                 INSERT INTO content.mission (code, chapter_code, number, title, minutes, checks, steps, retired)
                 VALUES (?, ?, ?, 'A mission', 4, ?::jsonb, '[{"kind":"recap","say":"All done!"}]', ?)
                 """).params(chapter + ".M" + number, chapter, number, CHECKS, retired).update();
+    }
+
+    void lesson(String skill, int number, int grade, boolean retired) {
+        jdbc.sql("""
+                INSERT INTO content.mission (code, skill_code, grade, number, title, minutes, checks, steps, retired)
+                VALUES (?, ?, ?, ?, 'A topic lesson', 4, ?::jsonb, '[{"kind":"recap","say":"All done!"}]', ?)
+                """).params(skill + ".L" + number, skill, grade, number, CHECKS, retired).update();
+    }
+
+    ResultActions lessons(String subject) throws Exception {
+        return mvc.perform(get("/api/v1/me/lessons/" + subject).with(child(KID)));
+    }
+
+    /** No book and no exam: docs#181. */
+    @Test
+    void topicLessonsNeedNoBookAndPayOnceAsAnyMission() throws Exception {
+        lessons("MATHS").andExpect(status().isOk()).andExpect(jsonPath("$.topics.length()").value(0))
+            .andExpect(jsonPath("$.next").doesNotExist());
+        lesson(PERIM, 1, 5, false);
+        lesson(COMPARE, 1, 4, false);
+        lesson(PERIM, 2, 4, false);
+        lesson(PERIM, 3, 5, true);
+        lessons("MATHS").andExpect(jsonPath("$.topics[*].skillCode", contains(PERIM, COMPARE))) // highest grade first
+            .andExpect(jsonPath("$.topics[0].lessons[*].code", contains(PERIM + ".L1", PERIM + ".L2")))
+            .andExpect(jsonPath("$.topics[0].title").isNotEmpty())
+            .andExpect(jsonPath("$.next").value(PERIM + ".L1"));
+        lessons("SCIENCE").andExpect(jsonPath("$.topics.length()").value(0));
+        mission(PERIM + ".L1").andExpect(jsonPath("$.skillCode").value(PERIM))
+            .andExpect(jsonPath("$.chapterCode").doesNotExist()).andExpect(jsonPath("$.points").value(15));
+        played(PERIM + ".L1", "{\"playedSteps\":1}").andExpect(status().isNoContent());
+
+        String session = started(PERIM + ".L1");
+        answer(session, 3, true);
+        finish(session).andExpect(jsonPath("$.passed").value(true)).andExpect(jsonPath("$.bonusPoints").value(15));
+        lessons("MATHS").andExpect(jsonPath("$.topics[0].lessons[*].done", contains(true, false)))
+            .andExpect(jsonPath("$.topics[0].lessons[0].points").value(0))
+            .andExpect(jsonPath("$.next").value(PERIM + ".L2"));
+        String again = started(PERIM + ".L1");
+        answer(again, 3, true);
+        finish(again).andExpect(jsonPath("$.bonusPoints").value(0));
+
+        // The chapter lessons do not see them: the exam's lesson of the day is still to do.
+        exam(ONE);
+        missions().andExpect(jsonPath("$.doneToday").value(false)).andExpect(jsonPath("$.chapters.length()").value(1))
+            .andExpect(jsonPath("$.next").value(ONE + ".M1"));
+    }
+
+    @Test
+    void aChildGetsTopicLessonsOfTheirOwnGradeAndOneBelow() throws Exception {
+        for (int grade = 3; grade <= 6; grade++) {
+            lesson(COMPARE, grade, grade, false);
+        }
+        lessons("MATHS").andExpect(jsonPath("$.topics[0].lessons[*].code", contains(COMPARE + ".L4", COMPARE + ".L5")));
+        for (int grade : List.of(3, 6)) {
+            String code = COMPARE + ".L" + grade;
+            mvc.perform(get("/api/v1/me/missions/" + code).with(child(KID))).andExpect(status().isNotFound());
+            start("{\"kind\":\"MISSION\",\"missionCode\":\"" + code + "\"}").andExpect(status().isNotFound());
+            played(code, "{\"playedSteps\":1}").andExpect(status().isNotFound());
+        }
     }
 
     ResultActions missions() throws Exception {
@@ -405,7 +465,8 @@ class MissionTest {
 
     @Test
     void onlyStudentsWithAProfileAndTheRightBodyGetIn() throws Exception {
-        for (String path : List.of("/api/v1/me/missions", "/api/v1/me/missions/" + ONE + ".M1")) {
+        for (String path : List.of("/api/v1/me/missions", "/api/v1/me/missions/" + ONE + ".M1",
+            "/api/v1/me/lessons/SCIENCE")) {
             mvc.perform(get(path)).andExpect(status().isUnauthorized());
             mvc.perform(get(path).with(as("parent-1", "PARENT"))).andExpect(status().isForbidden());
             mvc.perform(get(path).with(child("no-profile"))).andExpect(status().isNotFound());
