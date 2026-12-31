@@ -32,7 +32,7 @@ final class Grader {
         return switch (item.type()) {
             case "MCQ" -> mcq(item, response);
             case "NUMBER" -> number(item, response);
-            case "DICTATION" -> text(item, item.word(), response);
+            case "DICTATION", "FILL_BLANK" -> text(item, item.word(), response);
             default -> throw new IllegalStateException("cannot grade " + item.type());
         };
     }

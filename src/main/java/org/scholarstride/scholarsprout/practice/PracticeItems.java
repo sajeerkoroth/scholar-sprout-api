@@ -264,6 +264,7 @@ public class PracticeItems {
         GeneratedItem item = g.generate(new GenRequest(seed, skill, difficulty));
         String word = switch (item.body()) {
             case GeneratedItem.Dictation d -> d.word();
+            case GeneratedItem.FillBlank f -> f.word();
             case GeneratedItem.Mcq m -> m.options().stream().filter(GeneratedItem.Option::correct).findFirst()
                 .orElseThrow().text();
             case GeneratedItem.NumberAnswer n -> throw new IllegalStateException("word generator made a number item");
@@ -286,8 +287,8 @@ public class PracticeItems {
                 + ref.generatorVersion() + " is not available for " + skill));
         GeneratedItem item = generator.generate(new GenRequest(ref.seed(), skill, ref.difficulty(), ref.params()));
         // The one exception to "answers never reach the device" (DECISIONS, M3 practice): only items where hearing
-        // the word is the task carry the text the browser speaks. Until server-made audio exists. (A homophone sentence
-        // is read with "blank" for its gap, so it gives nothing away.)
+        // the word is the task carry the text the browser speaks. Until server-made audio exists. (A sentence with
+        // a gap is read with "blank" for its gap, so it gives nothing away.)
         String speak = (SPOKEN_WORD_GENERATORS.contains(generator.id()) || generator instanceof SpellingGenerator) && item.stemAudio() != null
             && item.stemAudio().startsWith("tts:") ? item.stemAudio().substring(4) : null;
         List<Choice> choices = List.of();
@@ -310,6 +311,10 @@ public class PracticeItems {
             case GeneratedItem.Dictation d -> {
                 word = d.word();
                 tags = d.errorTags();
+            }
+            case GeneratedItem.FillBlank f -> {
+                word = f.word();
+                tags = f.errorTags();
             }
         }
         return new PracticeItem(ref, item.type(), skill, item.difficulty(), item.stem(), null, speak, choices,

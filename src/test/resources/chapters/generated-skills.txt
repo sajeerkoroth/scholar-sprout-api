@@ -1,5 +1,10 @@
 # Skills the app makes questions for, sorted; GeneratedSkillsTest keeps this in step with the generators.
 # Read by `npm run book-report` in scholar-sprout-content (docs#116).
+E.GRAM.AGREEMENT
+E.GRAM.ARTICLES
+E.GRAM.PLURALS
+E.GRAM.PRONOUNS
+E.GRAM.TENSES
 E.PHON.VOWELTEAMS
 E.SPELL.AI_AY
 E.SPELL.CK_K
