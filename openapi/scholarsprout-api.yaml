@@ -2100,8 +2100,9 @@ components:
       type: object
       required: [kind, say, icon, start, op, change, done]
       description: >-
-        Add or take away with garlands of ten and loose ones (docs#154). Adding always ties 10 ones into one new ten, and
-        taking away always opens one ten. The answer is never above 99 or below 0.
+        Add or take away with egg boxes of ten and loose eggs, beside the written sum (docs#154; the kind keeps the name
+        of its first picture, a garland). Adding makes at most one new ten, and taking away opens at most one. The answer
+        is never above 99 or below 0.
       properties:
         kind:
           type: string
@@ -2114,7 +2115,7 @@ components:
           description: What the robot says when the child has done it
         icon:
           type: string
-          description: Emoji of one thing on the garland
+          description: Emoji of the thing counted; the web app draws eggs and does not show it
         start:
           type: integer
           description: The number to start from
@@ -2124,6 +2125,12 @@ components:
         change:
           type: integer
           description: How many are added or taken away
+        help:
+          type: string
+          enum: [fill, watch, numbers]
+          description: >-
+            How much the pictures help when adding makes a ten: the child fills the box, the box fills itself, or numbers
+            only (for taking away too), with the eggs on request. fill when missing
     MissionRowsStep:
       type: object
       required: [kind, say, rows, of, known, done]
