@@ -59,6 +59,16 @@ public class PracticeItems {
     /** The generator param that names the chapters an item stays inside. */
     private static final String CHAPTERS = ItemGenerator.CHAPTERS;
 
+    /** A written question a lesson asks by its id: its newest version in the active pack, in PRACTICE or not. */
+    private static final String ACTIVE_BY_ID = """
+        SELECT i.version
+        FROM content.item i
+        JOIN content.pack_item p ON p.item_id = i.id AND p.item_version = i.version
+        JOIN content.content_pack c ON c.id = p.pack_id AND c.active
+        WHERE i.id = ? AND i.skill_code = ? AND i.type = 'MCQ'
+        ORDER BY i.version DESC LIMIT 1
+        """;
+
     private record StaticRow(UUID id, int version, int difficulty) {
     }
 
@@ -101,6 +111,19 @@ public class PracticeItems {
             capacity += c.get();
         }
         return Math.min(count, capacity);
+    }
+
+    /** The written question {@code id} of a skill (docs#184), or empty when the active pack does not hold it. */
+    Optional<SlotPlan.Written> written(UUID id, String skill) {
+        return jdbc.sql(ACTIVE_BY_ID).params(id, skill).query(Integer.class).optional()
+            .map(version -> new SlotPlan.Written(id, version));
+    }
+
+    /** The planned written question, at its own difficulty; items are never deleted, so a later pack does not matter. */
+    ItemRef refForWritten(String childSub, UUID sessionId, int slot, SlotPlan.Written question) {
+        int difficulty = jdbc.sql("SELECT difficulty FROM content.item WHERE id = ? AND version = ?")
+            .params(question.id(), question.version()).query(Integer.class).single();
+        return ItemRef.ofStatic(question.id(), question.version(), seed(childSub, sessionId, slot), difficulty);
     }
 
     /**
@@ -291,14 +314,6 @@ public class PracticeItems {
         }
         JsonNode item = json.readTree(String.valueOf(row.get("body")));
         JsonNode stem = item.path("stem");
-        PracticeApi.MediaRef media = null;
-        if (stem.path("media").isObject()) {
-            String sha = stem.path("media").path("sha256").asString("");
-            media = jdbc.sql("SELECT alt_text, mime FROM content.media WHERE sha256 = ?").param(sha)
-                .query((rs, n) -> new PracticeApi.MediaRef("/api/v1/media/" + sha, rs.getString("alt_text"),
-                    rs.getString("mime")))
-                .optional().orElse(null);
-        }
         JsonNode body = item.path("body");
         List<Choice> choices = new ArrayList<>();
         JsonNode options = body.path("options");
@@ -306,15 +321,28 @@ public class PracticeItems {
             JsonNode o = options.get(i);
             String tag = o.path("errorTag").isString() ? o.path("errorTag").asString() : null;
             choices.add(new Choice(Integer.toString(i), o.path("text").asString(""), o.path("correct").asBoolean(false),
-                tag));
+                tag, media(o.path("media"))));
         }
         if (body.path("shuffle").asBoolean(false)) {
             shuffle(choices, new SplittableRandom(ref.seed()));
         }
         return new PracticeItem(ref, type, (String) row.get("skill_code"), ((Number) row.get("difficulty")).intValue(),
-            stem.path("text").asString(""), media, null, List.copyOf(choices), null, null,
+            stem.path("text").asString(""), media(stem.path("media")), null, List.copyOf(choices), null, null,
             body.path("caseSensitive").asBoolean(false), Map.of(), item.path("hint").asString(""),
-            item.path("explanation").asString(""), item.path("atom").isString() ? item.path("atom").asString() : null);
+            item.path("explanation").asString(""), item.path("atom").isString() ? item.path("atom").asString() : null,
+            null, body.path("readOptions").asBoolean(true));
+    }
+
+    /** The picture an item names, or null when it names none. */
+    private PracticeApi.MediaRef media(JsonNode ref) {
+        if (!ref.isObject()) {
+            return null;
+        }
+        String sha = ref.path("sha256").asString("");
+        return jdbc.sql("SELECT alt_text, mime FROM content.media WHERE sha256 = ?").param(sha)
+            .query((rs, n) -> new PracticeApi.MediaRef("/api/v1/media/" + sha, rs.getString("alt_text"),
+                rs.getString("mime")))
+            .optional().orElse(null);
     }
 
     /** Design doc seed scheme: hash(child, session, slot), so sessions replay and children differ. */

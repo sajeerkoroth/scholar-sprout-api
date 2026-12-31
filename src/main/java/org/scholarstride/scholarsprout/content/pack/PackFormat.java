@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import tools.jackson.databind.JsonNode;
@@ -97,8 +98,9 @@ final class PackFormat {
         }
     }
 
-    /** One question of a mission's quick check. */
-    record Check(String skill, String atom) {
+    /** One question of a mission's quick check: an atom, or the id of a written question (docs#184). */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Check(String skill, String atom, String item) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

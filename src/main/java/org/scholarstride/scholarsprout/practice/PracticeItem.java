@@ -2,6 +2,7 @@ package org.scholarstride.scholarsprout.practice;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.scholarstride.scholarsprout.content.diagram.Diagram;
 
@@ -15,12 +16,21 @@ import org.scholarstride.scholarsprout.content.diagram.Diagram;
  * @param errorTags    NUMBER and DICTATION: known wrong answers (normalised) and their error tags
  * @param atom         the fact or word the item tests (docs#32); stored on the attempt, never sent to the child.
  *                     Null only for a static item released without one
+ * @param readOptions  a written question whose answers may be read aloud too (docs#184)
  * @param diagram      a picture drawn by code for a generated item (docs#61); null when there is none
  */
 record PracticeItem(ItemRef ref, String type, String skillCode, int difficulty, String stemText,
                     PracticeApi.MediaRef media, String speak, List<Choice> choices, String numberAnswer,
                     String word, boolean caseSensitive, Map<String, String> errorTags, String hint,
-                    String explanation, String atom, Diagram diagram) {
+                    String explanation, String atom, Diagram diagram, boolean readOptions) {
+
+    PracticeItem(ItemRef ref, String type, String skillCode, int difficulty, String stemText,
+                 PracticeApi.MediaRef media, String speak, List<Choice> choices, String numberAnswer,
+                 String word, boolean caseSensitive, Map<String, String> errorTags, String hint,
+                 String explanation, String atom, Diagram diagram) {
+        this(ref, type, skillCode, difficulty, stemText, media, speak, choices, numberAnswer, word, caseSensitive,
+            errorTags, hint, explanation, atom, diagram, false);
+    }
 
     /** An item without a diagram. */
     PracticeItem(ItemRef ref, String type, String skillCode, int difficulty, String stemText,
@@ -31,17 +41,32 @@ record PracticeItem(ItemRef ref, String type, String skillCode, int difficulty, 
             errorTags, hint, explanation, atom, null);
     }
 
-    record Choice(String id, String text, boolean correct, String errorTag) {
+    /** {@code text} is empty when the picture, {@code media}, is the whole answer (docs#184). */
+    record Choice(String id, String text, boolean correct, String errorTag, PracticeApi.MediaRef media) {
+
+        Choice(String id, String text, boolean correct, String errorTag) {
+            this(id, text, correct, errorTag, null);
+        }
+
+        String words() {
+            return text.isEmpty() && media != null ? media.alt() : text;
+        }
     }
 
     /** The right answer as text, for feedback after the child has answered. */
     String correctAnswer() {
         return switch (type) {
-            case "MCQ" -> choices.stream().filter(Choice::correct).map(Choice::text).findFirst().orElseThrow();
+            case "MCQ" -> choices.stream().filter(Choice::correct).map(Choice::words).findFirst().orElseThrow();
             case "NUMBER" -> numberAnswer;
             case "DICTATION" -> word;
             default -> throw new IllegalStateException("unsupported item type " + type);
         };
+    }
+
+    /** The picture of the right answer, for the same feedback; null when it has none. */
+    PracticeApi.MediaRef correctMedia() {
+        return choices.stream().filter(Choice::correct).map(Choice::media).filter(Objects::nonNull).findFirst()
+            .orElse(null);
     }
 
     /** What the child sees: no correct flags, answers or error tags; the hint only when it opens shown. */
@@ -52,9 +77,9 @@ record PracticeItem(ItemRef ref, String type, String skillCode, int difficulty, 
     /** As {@link #served(int, boolean)}, with the role the child is shown (docs#35). */
     PracticeApi.ServedItem served(int slot, boolean showHint, SlotPlan.Role role) {
         List<PracticeApi.ServedOption> options = "MCQ".equals(type)
-            ? choices.stream().map(c -> new PracticeApi.ServedOption(c.id(), c.text())).toList()
+            ? choices.stream().map(c -> new PracticeApi.ServedOption(c.id(), c.text(), c.media())).toList()
             : null;
         return new PracticeApi.ServedItem(slot, type, skillCode, difficulty, new PracticeApi.Stem(stemText, media, diagram),
-            speak, options, null, showHint ? hint : null, role.name());
+            speak, options, readOptions ? true : null, null, showHint ? hint : null, role.name());
     }
 }

@@ -463,6 +463,128 @@ class MissionTest {
             .contentType(MediaType.APPLICATION_JSON).content("{\"playedSteps\":1}")).andExpect(status().isForbidden());
     }
 
+    static final String STATIC = "S.TEST.WRITTEN";
+
+    /** A written question that is in no pool, so only a lesson asks it; the right answer comes first in the pack. */
+    String question(int version, String options) {
+        String id = "00000000-0000-4000-8000-000000000184";
+        jdbc.sql("""
+                INSERT INTO content.item (id, version, skill_code, type, difficulty, body)
+                VALUES (?::uuid, ?, ?, 'MCQ', 2, ?::jsonb)
+                """).params(id, version, STATIC, """
+                {"stem":{"text":"Which one, version %d?"},"hint":"Look again.","explanation":"It is the first.",
+                 "body":{"shuffle":true,"options":[%s]}}""".formatted(version, options)).update();
+        jdbc.sql("""
+                INSERT INTO content.pack_item (pack_id, item_id, item_version)
+                SELECT id, ?::uuid, ? FROM content.content_pack WHERE active
+                """).params(id, version).update();
+        return id;
+    }
+
+    void removeWritten() {
+        jdbc.sql("DELETE FROM content.pack_item WHERE item_id IN (SELECT id FROM content.item WHERE skill_code = ?)")
+            .param(STATIC).update();
+        clean();
+        jdbc.sql("DELETE FROM content.item WHERE skill_code = ?").param(STATIC).update();
+        jdbc.sql("DELETE FROM content.skill WHERE code = ?").param(STATIC).update();
+    }
+
+    /** docs#184 */
+    @Test
+    void aCheckAsksWrittenQuestionsWithPicturesAndSendsNoAnswerFirst() throws Exception {
+        String sha = jdbc.sql("SELECT sha256 FROM content.media LIMIT 1").query(String.class).single();
+        String alt = jdbc.sql("SELECT alt_text FROM content.media WHERE sha256 = ?").param(sha).query(String.class).single();
+        jdbc.sql("INSERT INTO content.skill (code, title, grade) VALUES (?, 'Written only', 5)").param(STATIC).update();
+        try {
+            question(1, "{\"text\":\"Old\",\"correct\":true},{\"text\":\"Older\",\"correct\":false}");
+            String id = question(2, """
+                {"media":{"id":"x","sha256":"%s"},"correct":true},{"text":"B","correct":false,"errorTag":"SECRET_TAG"},
+                {"text":"C","correct":false},{"text":"D","correct":false}""".formatted(sha));
+            lesson(STATIC, 1, 5, false);
+            jdbc.sql("UPDATE content.mission SET checks = ?::jsonb WHERE skill_code = ?").params("""
+                [{"skill":"%1$s","item":"%2$s"},{"skill":"%1$s","item":"%2$s"},{"skill":"%1$s","item":"%2$s"},
+                 {"skill":"%1$s","item":"00000000-0000-4000-8000-000000000999"},{"skill":"%1$s","atom":"none"}]"""
+                .formatted(STATIC, id), STATIC).update();
+
+            List<List<String>> orders = new ArrayList<>();
+            for (int i = 0; i < 6; i++) {
+                String body = start("{\"kind\":\"MISSION\",\"missionCode\":\"" + STATIC + ".L1\"}")
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.itemCount").value(3)) // the last two cannot be asked
+                    .andExpect(jsonPath("$.item.stem.text").value("Which one, version 2?"))
+                    .andExpect(jsonPath("$.item.difficulty").value(2)).andExpect(jsonPath("$.item.readOptions").value(true))
+                    .andReturn().getResponse().getContentAsString();
+                assertThat(body).doesNotContain("correct", "SECRET_TAG", "Look again", "It is the first");
+                assertThat(JsonPath.<List<Map<String, Object>>>read(body, "$.item.options[?(@.text == '')].media"))
+                    .containsExactly(Map.of("url", "/api/v1/media/" + sha, "alt", alt, "mime", "image/svg+xml"));
+                orders.add(JsonPath.read(body, "$.item.options[*].id"));
+            }
+            assertThat(orders.stream().distinct().count()).isGreaterThan(1);
+
+            String session = started(STATIC + ".L1");
+            // A new pack without the question does not take it away from an open check.
+            jdbc.sql("DELETE FROM content.pack_item WHERE item_id = ?::uuid").param(id).update();
+            answer(session, 1, false);
+            answer(session, 2, true);
+            finish(session).andExpect(jsonPath("$.passed").value(true)).andExpect(jsonPath("$.bonusPoints").value(15));
+            mvc.perform(get("/api/v1/sessions/" + session + "/attempts").with(child(KID))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].result.feedback.correctAnswer").value(alt))
+                .andExpect(jsonPath("$[0].result.feedback.correctMedia.alt").value(alt));
+            start("{\"kind\":\"MISSION\",\"missionCode\":\"" + STATIC + ".L1\"}").andExpect(status().isNotFound());
+        } finally {
+            removeWritten();
+        }
+    }
+
+    @Test
+    void aWrittenQuestionWaitsForItsOwnSlotUnlessNothingElseIsLeft() throws Exception {
+        String options = "{\"text\":\"A\",\"correct\":true},{\"text\":\"B\",\"correct\":false}";
+        jdbc.sql("INSERT INTO content.skill (code, title, grade) VALUES (?, 'Written only', 5)").param(STATIC).update();
+        try {
+            String named = question(1, options);
+            jdbc.sql("UPDATE content.item SET body = body || '{\"pools\":[\"PRACTICE\"]}' WHERE id = ?::uuid").param(named).update();
+            UUID other = UUID.randomUUID();
+            lesson(STATIC, 1, 5, false);
+            jdbc.sql("UPDATE content.mission SET checks = ?::jsonb WHERE skill_code = ?").params("""
+                [{"skill":"%1$s","atom":"none"},{"skill":"%1$s","item":"%2$s"}]""".formatted(STATIC, named), STATIC).update();
+            String alone = started(STATIC + ".L1");
+            answer(alone, 2, true); // the only question of the skill: asked twice rather than never finished
+            finish(alone).andExpect(jsonPath("$.complete").value(true));
+
+            jdbc.sql("""
+                    INSERT INTO content.item (id, version, skill_code, type, difficulty, body)
+                    SELECT ?, 1, skill_code, type, 5, body FROM content.item WHERE id = ?::uuid
+                    """).params(other, named).update();
+            jdbc.sql("INSERT INTO content.pack_item (pack_id, item_id, item_version) SELECT id, ?, 1 FROM content.content_pack WHERE active")
+                .param(other).update();
+            String both = started(STATIC + ".L1");
+            answer(both, 2, true);
+            assertThat(jdbc.sql("SELECT item_id FROM learner.attempt WHERE session_id = ?::uuid ORDER BY slot").param(both)
+                .query(UUID.class).list()).containsExactly(other, UUID.fromString(named));
+        } finally {
+            removeWritten();
+        }
+    }
+
+    /** Nothing but the lesson could ever serve the skill, so a Power-up on it would stay open for good. */
+    @Test
+    void wrongAnswersOnASkillOnlyALessonAsksOpenNoPowerUp() throws Exception {
+        jdbc.sql("INSERT INTO content.skill (code, title, grade) VALUES (?, 'Written only', 5)").param(STATIC).update();
+        try {
+            String id = question(1, "{\"text\":\"A\",\"correct\":true},{\"text\":\"B\",\"correct\":false}");
+            lesson(STATIC, 1, 5, false);
+            jdbc.sql("UPDATE content.mission SET checks = ?::jsonb WHERE skill_code = ?").params("""
+                [{"skill":"%1$s","item":"%2$s"},{"skill":"%1$s","item":"%2$s"},{"skill":"%1$s","item":"%2$s"}]"""
+                .formatted(STATIC, id), STATIC).update();
+            for (int i = 0; i < 3; i++) {
+                answer(started(STATIC + ".L1"), 3, false);
+            }
+            assertThat(jdbc.sql("SELECT count(*) FROM learner.power_up").query(Long.class).single()).isZero();
+        } finally {
+            removeWritten();
+        }
+    }
+
     @Test
     void onlyStudentsWithAProfileAndTheRightBodyGetIn() throws Exception {
         for (String path : List.of("/api/v1/me/missions", "/api/v1/me/missions/" + ONE + ".M1",

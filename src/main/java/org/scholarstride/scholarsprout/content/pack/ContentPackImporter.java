@@ -49,7 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>Fetch manifest.json and content.json for the tag.</li>
  *   <li>Check format, tag and the sha256 of content.json before touching the database.</li>
  *   <li>If the pack pins a media release, fetch it and check the sha256 of its manifest, of media.json and of every
- *       file, and that the image of every item and mission is in it.</li>
+ *       file, and that every image of an item or mission is in it.</li>
  *   <li>Write everything in one transaction and make the pack the only active one.</li>
  * </ol>
  * The same tag with the same checksum is a no-op once active and its chapters and missions are stored; with a different checksum it is refused.
@@ -144,13 +144,15 @@ public class ContentPackImporter {
 
     /**
      * As {@link #checkChapters}; each question must be on a skill the mission's chapter teaches or, for a topic lesson
-     * (docs#181), on its skill or a prerequisite of it.
+     * (docs#181), on its skill or a prerequisite of it. A written question (docs#184) must be in the pack, on that skill.
      */
     private static void checkMissions(String tag, Content content) {
         Map<String, Set<String>> taught = content.chapters().stream().collect(Collectors.toMap(Chapter::code,
             c -> c.skills().stream().map(ChapterSkill::code).collect(Collectors.toSet()), (a, b) -> a));
         Map<String, Skill> known = content.skills().stream()
             .collect(Collectors.toMap(Skill::code, Function.identity(), (a, b) -> a));
+        Set<String> questions = content.items().stream().filter(i -> "MCQ".equals(i.path("type").asString("")))
+            .map(i -> i.path("id").asString("") + " " + i.path("skill").asString("")).collect(Collectors.toSet());
         for (Mission m : content.missions()) {
             if (Stream.of(m.code(), m.title(), m.check(), m.steps()).anyMatch(Objects::isNull)
                     || m.check().isEmpty() || !m.steps().isArray() || m.steps().isEmpty()) {
@@ -163,8 +165,9 @@ public class ContentPackImporter {
             Set<String> skills = m.chapter() != null ? taught.getOrDefault(m.chapter(), Set.of())
                 : topic(tag, m, known.get(m.skill()));
             if (!m.check().stream().allMatch(c -> c.skill() != null && skills.contains(c.skill())
-                    && c.atom() != null && c.atom().matches("[a-z0-9+-]+"))) {
-                throw ContentPackException.corrupt(tag, "mission " + m.code() + " checks something its chapter or topic does not teach");
+                    && (c.item() == null ? c.atom() != null && c.atom().matches("[a-z0-9+-]+")
+                        : c.atom() == null && questions.contains(c.item() + " " + c.skill())))) {
+                throw ContentPackException.corrupt(tag, "mission " + m.code() + " checks something its chapter or topic does not teach, or a question the pack does not have");
             }
         }
     }
@@ -182,7 +185,7 @@ public class ContentPackImporter {
     /** Fetches and verifies the pinned media release; empty when the pack pins none and no item or mission needs an image. */
     private List<Blob> media(String tag, MediaPin pin, Content content) {
         List<JsonNode> refs = Stream.concat(
-            content.items().stream().map(i -> i.path("stem").path("media")).filter(JsonNode::isObject),
+            content.items().stream().flatMap(ContentPackImporter::itemMedia),
             content.missions().stream().flatMap(m -> images(m.steps()))).toList();
         if (pin == null) {
             if (!refs.isEmpty()) {
@@ -238,6 +241,12 @@ public class ContentPackImporter {
             }
         }
         return blobs;
+    }
+
+    /** The pictures of an item: its question's and its answers' (docs#184). */
+    private static Stream<JsonNode> itemMedia(JsonNode item) {
+        return Stream.concat(Stream.of(item.path("stem")), item.path("body").path("options").valueStream())
+            .map(n -> n.path("media")).filter(JsonNode::isObject);
     }
 
     /** Every picture of type image in a mission's steps, wherever it stands in a step (docs#182). */

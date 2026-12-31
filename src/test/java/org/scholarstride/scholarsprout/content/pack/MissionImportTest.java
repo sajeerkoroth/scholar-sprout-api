@@ -2,8 +2,10 @@ package org.scholarstride.scholarsprout.content.pack;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.IOException;
@@ -19,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -44,6 +47,7 @@ class MissionImportTest {
         ,{"kind":"choose","say":"Which one?","pics":[{"type":"image","id":"photo","sha256":"%s","caption":"A test photo."}],
           "options":[{"text":"This","right":true,"reply":"Yes!","pics":[{"type":"image","id":"drawing","sha256":"%s"}]},
                      {"text":"That","right":false,"reply":"Not yet.","pics":[{"type":"icons","icon":"X","count":2}]}]}""";
+    static final String QUESTION = "00000000-0000-4000-8000-0000000006d0";
     static final byte[] PHOTO = "<svg viewBox='0 0 1 1'/>".getBytes(StandardCharsets.UTF_8);
     static final byte[] DRAWING = "<svg viewBox='0 0 2 2'/>".getBytes(StandardCharsets.UTF_8);
 
@@ -68,6 +72,12 @@ class MissionImportTest {
                 .formatted("1".repeat(64), sha(DRAWING))), pin);
             pack("content-v6.12.0", "6.12.0", mission("No media", "M.TEST.ONE", "scale-up", "").replace(RECAP, RECAP + IMAGES
                 .formatted(sha(PHOTO), sha(DRAWING))));
+            // Written questions (docs#184): 13 is good, 14 names one of another skill, 15 one that is not there.
+            pack("content-v6.13.0", "6.13.0", asking("Asks", "M.TEST.ONE", QUESTION), pin, question(sha(DRAWING)));
+            pack("content-v6.14.0", "6.14.0", asking("Wrong skill", "M.TEST.ONE", QUESTION), pin,
+                question(sha(DRAWING)).replace("M.TEST.ONE", "M.TEST.TWO"));
+            pack("content-v6.15.0", "6.15.0", asking("Missing", "M.TEST.ONE", QUESTION), pin, "");
+            pack("content-v6.16.0", "6.16.0", asking("Old picture", "M.TEST.ONE", QUESTION), pin, question("1".repeat(64)));
         } catch (IOException e) {
             throw new ExceptionInInitializerError(e);
         }
@@ -153,6 +163,40 @@ class MissionImportTest {
         }
     }
 
+    @Test
+    void aCheckMayNameAWrittenQuestionOfThePack() throws Exception {
+        try {
+            for (String tag : List.of("content-v6.14.0", "content-v6.15.0", "content-v6.16.0")) {
+                assertThatThrownBy(() -> importer.importPack(tag)).as(tag).isInstanceOf(ContentPackException.class);
+            }
+            importer.importPack("content-v6.13.0");
+            assertThat(json.readTree(jdbc.sql("SELECT checks::text FROM content.mission WHERE title = 'Asks'")
+                .query(String.class).single())).isEqualTo(json.readTree("""
+                    [{"skill":"M.TEST.ONE","item":"%s"}]""".formatted(QUESTION)));
+            mvc().perform(get("/api/v1/admin/items/" + QUESTION).with(jwt().authorities(
+                    new SimpleGrantedAuthority("ROLE_ADMIN")))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.body.options[0].media.url").value("/api/v1/media/" + sha(DRAWING)))
+                .andExpect(jsonPath("$.body.options[0].media.alt").value("A drawing."));
+        } finally {
+            jdbc.sql("DELETE FROM content.pack_item WHERE item_id = ?::uuid").param(QUESTION).update();
+            jdbc.sql("DELETE FROM content.item WHERE id = ?::uuid").param(QUESTION).update();
+            jdbc.sql("DELETE FROM content.media WHERE media_tag = 'media-v6.0.0'").update();
+            jdbc.sql("DELETE FROM content.mission WHERE title = 'Asks'").update();
+        }
+    }
+
+    private static String asking(String title, String skill, String item) {
+        return mission(title, skill, "x", "").replace("\"atom\":\"x\"", "\"item\":\"" + item + "\"");
+    }
+
+    private static String question(String sha) {
+        return """
+            {"id":"%s","version":1,"kind":"ITEM","type":"MCQ","skill":"M.TEST.ONE","difficulty":1,"stem":{"text":"Which?"},
+             "body":{"shuffle":true,"options":[{"media":{"id":"drawing","sha256":"%s"},"correct":true},
+               {"text":"B","correct":false,"errorTag":"UNCLASSIFIED"}]},"hint":"Look.","explanation":"This one."}
+            """.formatted(QUESTION, sha);
+    }
+
     private MockMvc mvc() {
         return MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     }
@@ -205,16 +249,20 @@ class MissionImportTest {
     }
 
     private static void pack(String tag, String version, String mission, String mediaPin) throws IOException {
+        pack(tag, version, mission, mediaPin, "");
+    }
+
+    private static void pack(String tag, String version, String mission, String mediaPin, String items) throws IOException {
         ContentPackImportTest.writePack(tag, version, """
             {"format":1,"version":"%s",
              "skills":[{"code":"M.TEST.ONE","title":"One","grade":2,"prerequisites":[]},
                        {"code":"M.TEST.TWO","title":"Two","grade":5,"prerequisites":[{"code":"M.TEST.ONE","strength":"S"}]}],
-             "errorTags":[],"items":[],"wordlists":{},
+             "errorTags":[],"items":[%s],"wordlists":{},
              "chapters":[{"code":"NCERT.TB5.C09","book":"test-book","grade":5,"chapter":9,"title":"Test",
                "edition":"Test edition","source":"https://ncert.nic.in/textbook/pdf/test9.pdf",
                "outcomes":[{"id":"O1","text":"Counts a pile of beans."}],
                "skills":[{"code":"M.TEST.ONE","outcomes":["O1"]}],"offline_activities":[]}],
              "missions":[%s]}
-            """.formatted(version, mission), mediaPin);
+            """.formatted(version, items, mission), mediaPin);
     }
 }

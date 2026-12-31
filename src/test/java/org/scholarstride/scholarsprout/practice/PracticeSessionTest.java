@@ -529,7 +529,7 @@ class PracticeSessionTest {
     }
 
     static final Set<String> SERVED_KEYS = Set.of("slot", "type", "skillCode", "difficulty", "stem", "text", "media",
-        "url", "alt", "mime", "speak", "options", "id", "unit", "hint", "role");
+        "url", "alt", "mime", "speak", "options", "readOptions", "id", "unit", "hint", "role");
 
     /**
      * Every item type, both pilot skills: served JSON has only the contract's answer-free fields. The single exception
