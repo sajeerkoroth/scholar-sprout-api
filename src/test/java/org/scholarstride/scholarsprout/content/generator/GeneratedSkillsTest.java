@@ -24,6 +24,7 @@ class GeneratedSkillsTest {
         skills.add(MulFacts69Generator.SKILL);
         skills.add(AiAyWordGenerator.SKILL);
         skills.add(VowelTeamWordGenerator.SKILL);
+        skills.addAll(SpellingGenerator.SOURCES.keySet());
         try (var in = getClass().getResourceAsStream("/chapters/generated-skills.txt")) {
             List<String> listed = new String(in.readAllBytes(), StandardCharsets.UTF_8).lines()
                 .filter(l -> !l.isBlank() && !l.startsWith("#")).toList();
