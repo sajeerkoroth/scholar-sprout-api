@@ -54,6 +54,7 @@ import tools.jackson.databind.json.JsonMapper;
 class RewardTest {
 
     static final String KID = "child-g5";
+    static final String WRITTEN = "M.TEST.PROOF";
     static final String WEEK = "2026-12-13";
     static final Instant WEDNESDAY = PointsTest.WEDNESDAY;
     static final Instant SUNDAY_AFTER = Instant.parse("2026-12-20T07:00:00Z");
@@ -452,6 +453,62 @@ class RewardTest {
             answer(session, true, 5);
         }
         overview().andExpect(jsonPath("$.weeks[1].proof.right").value(14));
+        mvc.perform(post("/api/v1/sessions/" + session + "/finish").with(child(KID))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.correct").value(14)); // the same number the parent sees
+    }
+
+    @Test
+    void writtenQuestionsComeUnseenFirstAndOlderSkillsNeverFillTheGap() throws Exception {
+        try {
+            List<UUID> written = writtenSkill(4);
+            set(TEN_QAR);
+            String practice = id(startSession("{\"skillCode\":\"" + WRITTEN + "\"}"));
+            answer(practice, true, 5);
+            answer(practice, true, 5);
+            jdbc.sql("""
+                    INSERT INTO learner.skill_mastery (child_sub, skill_code, rating, attempts, last_practised_at,
+                      half_life_days, review_passes, ever_mastered, rusty)
+                    VALUES (?, ?, 1500, 30, ?, 30.0, 2, TRUE, FALSE)
+                    """).params(KID, PracticeSessionTest.MUL, Timestamp.from(WEDNESDAY)).update();
+            List<UUID> seen = served(practice);
+            clock.now = SUNDAY_AFTER;
+            String session = proof(5, 5); // the four there are and one older question, not fifteen
+            List<UUID> asked = served(session);
+            assertThat(asked).hasSize(4).containsExactlyInAnyOrderElementsOf(written);
+            assertThat(asked.subList(2, 4)).containsExactlyInAnyOrderElementsOf(seen);
+        } finally {
+            removeWritten();
+        }
+    }
+
+    @Test
+    void newContentNeitherChangesAFinishedWeekNorTrapsAProofRound() throws Exception {
+        try {
+            writtenSkill(4);
+            set(TEN_QAR);
+            String practice = id(startSession("{\"skillCode\":\"" + WRITTEN + "\"}"));
+            answer(practice, true, 5);
+            bonus(600, WEDNESDAY);
+            clock.now = SUNDAY_AFTER;
+            String session = id(startProof().andExpect(jsonPath("$.itemCount").value(4)));
+            answer(session, true, 5);
+            jdbc.sql("DELETE FROM content.pack_item WHERE item_id IN (SELECT id FROM content.item WHERE skill_code = ?)")
+                .param(WRITTEN).update();
+            assertThat(answer(session, true, 5)).isNull();
+            mvc.perform(post("/api/v1/sessions/" + session + "/finish").with(child(KID))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.itemCount").value(1)).andExpect(jsonPath("$.complete").value(true));
+            overview().andExpect(jsonPath("$.weeks[1].proof.status").value("DONE"))
+                .andExpect(jsonPath("$.weeks[1].proof.factor").value(1.0));
+
+            // The same week, never taken: skipped stays skipped although nothing could be asked today.
+            jdbc.sql("DELETE FROM learner.attempt WHERE session_id = ?::uuid").param(session).update();
+            jdbc.sql("DELETE FROM learner.practice_session WHERE id = ?::uuid").param(session).update();
+            startProof().andExpect(status().isNotFound());
+            clock.now = WEDNESDAY_AFTER;
+            overview().andExpect(jsonPath("$.weeks[1].proof.status").value("MISSED"));
+        } finally {
+            removeWritten();
+        }
     }
 
     @Test
@@ -474,6 +531,37 @@ class RewardTest {
         startProof().andExpect(status().isNotFound());
         mine().andExpect(jsonPath("$.proof").doesNotExist());
         startSession("{\"kind\":\"PROOF\",\"skillCode\":\"" + PracticeSessionTest.MUL + "\"}").andExpect(status().isBadRequest());
+    }
+
+    /** A skill with this many written questions and no generator. */
+    List<UUID> writtenSkill(int questions) {
+        jdbc.sql("INSERT INTO content.skill (code, title, grade) VALUES (?, 'Written only', 5)").param(WRITTEN).update();
+        List<UUID> ids = java.util.stream.Stream.generate(UUID::randomUUID).limit(questions).toList();
+        for (UUID id : ids) {
+            jdbc.sql("""
+                    INSERT INTO content.item (id, version, skill_code, type, difficulty, body)
+                    SELECT ?, 1, ?, type, 1, body FROM content.item
+                    WHERE type = 'MCQ' AND body -> 'pools' @> '["PRACTICE"]'::jsonb AND skill_code <> ? LIMIT 1
+                    """).params(id, WRITTEN, WRITTEN).update();
+            jdbc.sql("""
+                    INSERT INTO content.pack_item (pack_id, item_id, item_version)
+                    SELECT id, ?, 1 FROM content.content_pack WHERE active
+                    """).param(id).update();
+        }
+        return ids;
+    }
+
+    void removeWritten() {
+        jdbc.sql("DELETE FROM content.pack_item WHERE item_id IN (SELECT id FROM content.item WHERE skill_code = ?)")
+            .param(WRITTEN).update();
+        jdbc.sql("DELETE FROM content.item WHERE skill_code = ?").param(WRITTEN).update();
+        jdbc.sql("DELETE FROM content.skill WHERE code = ?").param(WRITTEN).update();
+    }
+
+    /** The written questions of {@link #WRITTEN} a session asked, in order. */
+    List<UUID> served(String session) {
+        return jdbc.sql("SELECT item_id FROM learner.attempt WHERE session_id = ?::uuid AND skill_code = ? ORDER BY slot")
+            .params(session, WRITTEN).query(UUID.class).list();
     }
 
     int ledger() {

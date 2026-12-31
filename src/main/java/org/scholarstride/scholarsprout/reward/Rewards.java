@@ -11,7 +11,6 @@ import java.util.UUID;
 
 import org.scholarstride.scholarsprout.family.ChildProfiles.ChildProfile;
 import org.scholarstride.scholarsprout.points.Points;
-import org.scholarstride.scholarsprout.practice.PracticeItems;
 import org.scholarstride.scholarsprout.reward.RewardApi.ChildRewards;
 import org.scholarstride.scholarsprout.reward.RewardApi.Decision;
 import org.scholarstride.scholarsprout.reward.RewardApi.MyReward;
@@ -47,7 +46,9 @@ public class Rewards {
     static final int PROOF_DAYS = 3;
     /** The time to answer one question; {@link #PROOF_GRACE_MS} more is allowed for a slow connection. */
     public static final int PROOF_SECONDS = 90;
-    static final int PROOF_GRACE_MS = 5000;
+    private static final long PROOF_GRACE_MS = 5000;
+    /** An answer that took longer than this came too late to count. */
+    public static final long IN_TIME_MS = PROOF_SECONDS * 1000L + PROOF_GRACE_MS;
     static final int WEEKS_SHOWN = 12;
 
     /** A skill that earned points in a week, with the fact or word asked, if any. */
@@ -101,13 +102,11 @@ public class Rewards {
     private final JdbcClient jdbc;
     private final Clock clock;
     private final Points points;
-    private final PracticeItems items;
 
-    Rewards(JdbcClient jdbc, Clock clock, Points points, PracticeItems items) {
+    Rewards(JdbcClient jdbc, Clock clock, Points points) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.points = points;
-        this.items = items;
     }
 
     // ---- the child ------------------------------------------------------------------------------------------
@@ -165,7 +164,7 @@ public class Rewards {
     }
 
     public static boolean late(long durationMs) {
-        return durationMs > PROOF_SECONDS * 1000L + PROOF_GRACE_MS;
+        return durationMs > IN_TIME_MS;
     }
 
     /** What earned points on questions that week, each skill and fact once. */
@@ -339,8 +338,7 @@ public class Rewards {
         Optional<Taken> taken = taken(childSub, week);
         boolean open = proofOpen(week);
         if (taken.isEmpty()) {
-            boolean askable = !items.playableAmong(earned(childSub, week).stream().map(Earned::skillCode).distinct()
-                .toList()).isEmpty();
+            boolean askable = practised(childSub, week);
             return askable && !open
                 ? new ProofResult(ProofStatus.MISSED, RewardRules.LOWEST_FACTOR, null, null, null, null)
                 : new ProofResult(askable ? ProofStatus.OPEN : ProofStatus.NOT_NEEDED, RewardRules.FULL, null, null, null, null);
@@ -362,13 +360,26 @@ public class Rewards {
             p.answers() == 0 ? null : percent(p.unaided(), p.answers()));
     }
 
+    /**
+     * Whether practice, not only lessons, earned points that week. A lesson can ask about a skill that has no practice
+     * questions, and which skills have some changes with the content, but a week that is over must not change with it.
+     */
+    private boolean practised(String childSub, LocalDate week) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM learner.points_ledger l
+                JOIN learner.attempt a ON a.id = l.attempt_id
+                JOIN learner.practice_session s ON s.id = a.session_id
+                WHERE l.child_sub = ? AND l.awarded_at >= ? AND l.awarded_at < ? AND NOT a.advanced AND s.kind <> 'MISSION')
+                """).params(childSub, start(week), start(week.plusWeeks(1))).query(Boolean.class).single();
+    }
+
     private Optional<Taken> taken(String childSub, LocalDate week) {
         return jdbc.sql("""
                 SELECT s.item_count AS questions, count(a.id) AS answered,
                   count(a.id) FILTER (WHERE a.correct AND a.duration_ms <= ?) AS in_time_and_right
                 FROM learner.practice_session s LEFT JOIN learner.attempt a ON a.session_id = s.id
                 WHERE s.child_sub = ? AND s.kind = 'PROOF' AND s.proof_week = ? GROUP BY s.id
-                """).params(PROOF_SECONDS * 1000L + PROOF_GRACE_MS, childSub, week).query(Taken.class).optional();
+                """).params(IN_TIME_MS, childSub, week).query(Taken.class).optional();
     }
 
     private static int percent(int part, int all) {

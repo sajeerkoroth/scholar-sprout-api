@@ -27,7 +27,7 @@ class ProofPlan {
 
     static final int OLDER = 2;
 
-    /** Never empty: the caller asks only when something that earned points can still be asked. */
+    /** Empty when the content has no questions left on the week's skills. */
     record Plan(List<String> skills, List<String> slotPlan) {
     }
 
@@ -63,17 +63,27 @@ class ProofPlan {
         Collections.shuffle(older, random);
         older = older.subList(0, Math.min(OLDER, older.size()));
 
+        // Written questions run out, so a skill gets no more slots than it has; the older skills never fill the gap.
+        int wanted = Rewards.proofQuestions(grade);
+        Map<String, Integer> left = new LinkedHashMap<>();
+        week.forEach(s -> left.put(s, items.sessionCapacity(s).orElse(wanted)));
+        int ofWeek = Math.min(wanted - older.size(), left.values().stream().mapToInt(Integer::intValue).sum());
+        if (ofWeek == 0) {
+            return new Plan(List.of(), List.of());
+        }
+        List<SlotPlan.Planned> planned = new ArrayList<>();
+        for (int round = 0; planned.size() < ofWeek; round++) {
+            for (String skill : week) {
+                if (planned.size() < ofWeek && left.merge(skill, -1, Integer::sum) >= 0) {
+                    List<String> facts = atoms.get(skill);
+                    String fact = facts.isEmpty() ? null : facts.get(round % facts.size());
+                    planned.add(new SlotPlan.Planned(SlotPlan.Role.PRACTICE, skill, fact, false));
+                }
+            }
+        }
+        older.forEach(s -> planned.add(new SlotPlan.Planned(SlotPlan.Role.PRACTICE, s, false)));
         Set<String> skills = new LinkedHashSet<>(week);
         skills.addAll(older);
-        int count = items.capped(Rewards.proofQuestions(grade), skills);
-        List<SlotPlan.Planned> planned = new ArrayList<>();
-        older.stream().limit(count).forEach(s -> planned.add(new SlotPlan.Planned(SlotPlan.Role.PRACTICE, s, false)));
-        for (int i = 0; planned.size() < count; i++) {
-            String skill = week.get(i % week.size());
-            List<String> facts = atoms.get(skill);
-            String fact = facts.isEmpty() ? null : facts.get(i / week.size() % facts.size());
-            planned.add(new SlotPlan.Planned(SlotPlan.Role.PRACTICE, skill, fact, false));
-        }
         Collections.shuffle(planned, random);
         return new Plan(List.copyOf(skills), planned.stream().map(SlotPlan.Planned::encode).toList());
     }

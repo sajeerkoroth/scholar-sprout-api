@@ -360,6 +360,9 @@ class PracticeService {
         Optional<UUID> existing = proofOf(childSub, week.weekStart());
         if (existing.isEmpty()) {
             ProofPlan.Plan plan = proofs.plan(childSub, grade, rewards.earned(childSub, week.weekStart()));
+            if (plan.slotPlan().isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No Proof Round to take now");
+            }
             jdbc.sql("""
                     INSERT INTO learner.practice_session (id, child_sub, kind, mix_skills, item_count, slot_plan, proof_week)
                     VALUES (?, ?, 'PROOF', string_to_array(?, ','), ?, string_to_array(?, ','), ?)
@@ -369,7 +372,8 @@ class PracticeService {
         }
         UUID id = existing.or(() -> proofOf(childSub, week.weekStart())).orElseThrow();
         SessionRow row = lock(childSub, id);
-        ServedItem first = serve(row).map(i -> timed(id, i)).orElse(null);
+        ServedItem first = serveProof(row).orElse(null);
+        row = lock(childSub, id);
         return new PracticeSession(id, Kind.PROOF, null, null, null, row.skills(), row.itemCount(), answered(id), null,
             row.status(), row.startedAt(), first);
     }
@@ -377,6 +381,19 @@ class PracticeService {
     private Optional<UUID> proofOf(String childSub, LocalDate week) {
         return jdbc.sql("SELECT id FROM learner.practice_session WHERE child_sub = ? AND kind = 'PROOF' AND proof_week = ?")
             .params(childSub, week).query(UUID.class).optional();
+    }
+
+    /**
+     * The next question with its clock. A round the content has no more questions for (a new pack may hold fewer) ends with
+     * the ones answered, so the child is not stuck and what could not be asked does not count as wrong.
+     */
+    private Optional<ServedItem> serveProof(SessionRow row) {
+        Optional<ServedItem> item = serve(row).map(i -> timed(row.id(), i));
+        int answered = answered(row.id());
+        if (item.isEmpty() && answered > 0 && answered < row.itemCount()) {
+            jdbc.sql("UPDATE learner.practice_session SET item_count = ? WHERE id = ?").params(answered, row.id()).update();
+        }
+        return item;
     }
 
     /** The open question with the time left on it, from the database clock as {@link #attempt} times it. */
@@ -499,7 +516,7 @@ class PracticeService {
             return serve(row, chapterLimits(row.chapterCode()));
         } else if (row.isProof()) {
             requireProofOpen(row);
-            return serve(row).map(i -> timed(sessionId, i));
+            return serveProof(row);
         }
         return serve(row);
     }
@@ -654,10 +671,10 @@ class PracticeService {
             row = lock(childSub, sessionId);
         }
         Map<String, Object> totals = jdbc.sql("""
-                SELECT count(*) AS attempts, count(*) FILTER (WHERE correct) AS correct,
+                SELECT count(*) AS attempts, count(*) FILTER (WHERE correct AND duration_ms <= ?) AS correct,
                   coalesce(sum(points_awarded), 0) AS points
                 FROM learner.attempt WHERE session_id = ?
-                """).param(sessionId).query().singleRow();
+                """).params(row.isProof() ? Rewards.IN_TIME_MS : Long.MAX_VALUE, sessionId).query().singleRow();
         int attempts = ((Number) totals.get("attempts")).intValue();
         int bonus = jdbc.sql("""
                 SELECT coalesce(sum(points), 0) FROM learner.points_ledger
@@ -735,6 +752,13 @@ class PracticeService {
         // A written question the plan names (docs#184) is kept for its own slot, so no check asks it twice.
         Set<String> notNow = new HashSet<>(servedStatic);
         notNow.addAll(SlotPlan.written(plan));
+        if (row.isProof()) {
+            // docs#160: a written question seen in practice, with its answer, proves little; it waits until nothing else is left.
+            notNow.addAll(jdbc.sql("""
+                    SELECT DISTINCT item_id::text || '/' || item_version FROM learner.attempt
+                    WHERE child_sub = ? AND item_kind = 'STATIC'
+                    """).param(row.childSub()).query(String.class).list());
+        }
         SlotPlan.Role role = SlotPlan.Role.PRACTICE;
         boolean hintFirst = false;
         String skill = null;
@@ -770,6 +794,9 @@ class PracticeService {
             if (ref.isEmpty()) {
                 ref = items.refFor(row.childSub(), row.id(), skill, slot, level.level(), notNow,
                     chapters.getOrDefault(skill, List.of()));
+            }
+            if (ref.isEmpty() && row.isProof()) {
+                ref = items.refFor(row.childSub(), row.id(), skill, slot, level.level(), servedStatic);
             }
             if (ref.isPresent()) {
                 role = planned.get().role();

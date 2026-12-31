@@ -26,7 +26,8 @@ class RewardRulesTest {
         "5, 10, 95, 100, 0.53",    // the design doc's example: practice 95%, proof 50%
         "0, 10, 95, 100, 0.50",    // trying never pays less than skipping
         "8, 10, 0, 0, 0.80",       // no practice to compare with
-        "3, 15, 0, 20, 1.00"})     // nothing right without a hint in practice
+        "12, 15, 0, 20, 0.80",     // nothing right without a hint in practice: the proof's own share
+        "0, 15, 0, 20, 0.50"})     // the same, and nothing right in the proof
     void theFactorComparesTheProofWithPractice(int right, int questions, int unaided, int answers, BigDecimal factor) {
         assertThat(RewardRules.factor(right, questions, unaided, answers)).isEqualTo(factor);
     }

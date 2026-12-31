@@ -30,11 +30,12 @@ final class RewardRules {
 
     /**
      * How much of the week's points the Proof Round confirms: its share of right answers divided by the share right in the
-     * week's practice, from 0.50 to 1.00. Without any practice to compare with, the Proof Round's own share.
+     * week's practice, from 0.50 to 1.00. When practice has no right answer without a hint to compare with, the Proof
+     * Round's own share.
      */
     static BigDecimal factor(int right, int questions, int practiceRight, int practiceAnswers) {
         BigDecimal ratio = practiceRight == 0
-            ? practiceAnswers > 0 ? FULL : BigDecimal.valueOf(right).divide(BigDecimal.valueOf(questions), 2, RoundingMode.HALF_UP)
+            ? BigDecimal.valueOf(right).divide(BigDecimal.valueOf(questions), 2, RoundingMode.HALF_UP)
             : BigDecimal.valueOf((long) right * practiceAnswers)
                 .divide(BigDecimal.valueOf((long) questions * practiceRight), 2, RoundingMode.HALF_UP);
         return ratio.max(LOWEST_FACTOR).min(FULL);
