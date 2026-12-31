@@ -1910,6 +1910,12 @@ components:
         - $ref: "#/components/schemas/MissionOrderStep"
         - $ref: "#/components/schemas/MissionGarlandStep"
         - $ref: "#/components/schemas/MissionRowsStep"
+        - $ref: "#/components/schemas/MissionWatchStep"
+        - $ref: "#/components/schemas/MissionGuessStep"
+        - $ref: "#/components/schemas/MissionTryStep"
+        - $ref: "#/components/schemas/MissionWhyStep"
+        - $ref: "#/components/schemas/MissionMeetStep"
+        - $ref: "#/components/schemas/MissionSortStep"
     MissionTalkStep:
       type: object
       required: [kind, say]
@@ -1924,6 +1930,17 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/MissionPicture"
+        home:
+          type: object
+          required: [todo]
+          description: Something to try at home (docs#183); on a recap only
+          properties:
+            pic:
+              $ref: "#/components/schemas/MissionPicture"
+            todo:
+              type: array
+              items:
+                type: string
     MissionCutStep:
       type: object
       required: [kind, say, parts, shaded, times, done]
@@ -2114,6 +2131,203 @@ components:
           description: In the right order; the client mixes them
           items:
             $ref: "#/components/schemas/MissionOrderItem"
+    MissionWatchStep:
+      type: object
+      required: [kind, say, button, frames, done]
+      description: >-
+        Tap the button and the picture changes, stage by stage (docs#183)
+      properties:
+        kind:
+          type: string
+          enum: [watch]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        button:
+          type: string
+        frames:
+          type: array
+          description: The first is shown before the tap
+          items:
+            $ref: "#/components/schemas/MissionPicture"
+    MissionGuessStep:
+      type: object
+      required: [kind, say, options, done]
+      description: >-
+        Tap a guess; none is wrong (docs#183). The client keeps it for the lesson and shows it in later watch, try and why steps
+      properties:
+        kind:
+          type: string
+          enum: [guess]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        options:
+          type: array
+          description: The guesses
+          items:
+            type: object
+            required: [id, text, pic]
+            properties:
+              id:
+                type: string
+                description: Named by the endings of a why step
+              text:
+                type: string
+              pic:
+                $ref: "#/components/schemas/MissionPicture"
+    MissionTryStep:
+      type: object
+      required: [kind, say, choices, done]
+      description: >-
+        Change one thing and see the result; done when every choice is tried (docs#183)
+      properties:
+        kind:
+          type: string
+          enum: [try]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        start:
+          $ref: "#/components/schemas/MissionPicture"
+        choices:
+          type: array
+          description: In the order shown
+          items:
+            type: object
+            required: [text, result, reply]
+            properties:
+              text:
+                type: string
+              pic:
+                $ref: "#/components/schemas/MissionPicture"
+              result:
+                $ref: "#/components/schemas/MissionPicture"
+              reply:
+                type: string
+                description: What the robot says with the result
+    MissionWhyStep:
+      type: object
+      required: [kind, say, frames]
+      description: >-
+        A close-up in parts, one sentence each (docs#183); done at the last part
+      properties:
+        kind:
+          type: string
+          enum: [why]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        frames:
+          type: array
+          description: In order
+          items:
+            type: object
+            required: [pic, say]
+            properties:
+              pic:
+                $ref: "#/components/schemas/MissionPicture"
+              say:
+                type: string
+              label:
+                type: string
+                description: The word to learn
+        endings:
+          type: array
+          description: Added to the last sentence when the child guessed this
+          items:
+            type: object
+            required: [guess, say]
+            properties:
+              guess:
+                type: string
+                description: Id of an option of the guess step before
+              say:
+                type: string
+    MissionMeetStep:
+      type: object
+      required: [kind, say, things, done]
+      description: >-
+        Tap each picture to see a photo and one sentence; done when all are seen (docs#183)
+      properties:
+        kind:
+          type: string
+          enum: [meet]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        things:
+          type: array
+          description: In the order shown
+          items:
+            type: object
+            required: [text, pic, photo, say]
+            properties:
+              text:
+                type: string
+              pic:
+                $ref: "#/components/schemas/MissionPicture"
+              photo:
+                $ref: "#/components/schemas/MissionPicture"
+              say:
+                type: string
+    MissionSortStep:
+      type: object
+      required: [kind, say, groups, things, done]
+      description: >-
+        Put things one at a time into groups; a wrong group gets a hint and another try (docs#183)
+      properties:
+        kind:
+          type: string
+          enum: [sort]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        groups:
+          type: array
+          description: Two or three
+          items:
+            type: object
+            required: [id, text]
+            properties:
+              id:
+                type: string
+              text:
+                type: string
+              pic:
+                $ref: "#/components/schemas/MissionPicture"
+        things:
+          type: array
+          description: In the order asked
+          items:
+            type: object
+            required: [text, pic, group, hint]
+            properties:
+              text:
+                type: string
+              pic:
+                $ref: "#/components/schemas/MissionPicture"
+              group:
+                type: string
+                description: Id of the group it belongs in
+              hint:
+                type: string
+                description: What the robot says after a wrong group
     MissionGarlandStep:
       type: object
       required: [kind, say, icon, start, op, change, done]
@@ -2196,12 +2410,19 @@ components:
             $ref: "#/components/schemas/MissionPicture"
     MissionOrderItem:
       type: object
-      required: [icon, text]
+      required: [text]
+      description: Has an icon or, in picture lessons (docs#183), a pic
       properties:
         icon:
           type: string
+          description: One emoji
+        pic:
+          $ref: "#/components/schemas/MissionPicture"
         text:
           type: string
+        reply:
+          type: string
+          description: What the robot says when it is put in its place
     MissionPicture:
       oneOf:
         - $ref: "#/components/schemas/MissionBarPicture"
