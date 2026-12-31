@@ -233,6 +233,25 @@ public final class ErrorTags {
     // Order of operations (chapter CORDOVA.MME5.C03, docs#117)
     public static final String ORDER_NOT_FOLLOWED = "ORDER_NOT_FOLLOWED";
 
+    // English spelling (docs#173)
+    public static final String CK_K_SWAP = "CK_K_SWAP";
+    public static final String Y_END_SPELLING = "Y_END_SPELLING";
+    public static final String Y_SOUND_MIXED = "Y_SOUND_MIXED";
+    public static final String SOFT_C_AS_S = "SOFT_C_AS_S";
+    public static final String SOFT_C_LETTER_AFTER = "SOFT_C_LETTER_AFTER";
+    public static final String DOUBLE_MISSED = "DOUBLE_MISSED";
+    public static final String SUFFIX_NOT_DOUBLED = "SUFFIX_NOT_DOUBLED";
+    public static final String SUFFIX_KEPT_E = "SUFFIX_KEPT_E";
+    public static final String SUFFIX_KEPT_Y = "SUFFIX_KEPT_Y";
+    public static final String SUFFIX_Y_CHANGED = "SUFFIX_Y_CHANGED";
+    public static final String SUFFIX_S_ES = "SUFFIX_S_ES";
+    public static final String SUFFIX_EXTRA_DOUBLE = "SUFFIX_EXTRA_DOUBLE";
+    public static final String SUFFIX_ED_BY_SOUND = "SUFFIX_ED_BY_SOUND";
+    public static final String HOMOPHONE_MIXED = "HOMOPHONE_MIXED";
+    public static final String SILENT_DROPPED = "SILENT_DROPPED";
+    public static final String SILENT_LETTER_MIXED = "SILENT_LETTER_MIXED";
+    public static final String PREFIX_MIXED = "PREFIX_MIXED";
+
     public static final Set<String> ALL = Set.of(NEIGHBOUR_FACT, ADD_NOT_MULTIPLY, SWAPPED_DIGITS,
         OFF_BY_ONE_GROUP, AI_AY_SWAP, LONG_A_A_E, VOWEL_DROPPED, VOWEL_TEAM_SWAP, MAGIC_E_FOR_TEAM,
         OFF_BY_ONE, OFF_BY_TEN, FORGOT_CARRY, FORGOT_BORROW, SMALLER_FROM_LARGER, OPPOSITE_OPERATION,
@@ -276,7 +295,10 @@ public final class ErrorTags {
         HCF_LCM_MIXED, COMMON_FACTOR_NOT_HIGHEST, COMMON_MULTIPLE_NOT_LOWEST,
         FRAC_DENOMINATORS_DIFFERENT, FRAC_SUBTRACTED_DENOMINATORS, FRAC_WHOLE_TIMES_BOTH,
         FRAC_TIMES_WRONG_PART, FRAC_DENOMINATOR_NOT_MULTIPLIED, FRAC_MIXED_PART_NOT_MULTIPLIED,
-        ORDER_NOT_FOLLOWED);
+        ORDER_NOT_FOLLOWED,
+        CK_K_SWAP, Y_END_SPELLING, Y_SOUND_MIXED, SOFT_C_AS_S, SOFT_C_LETTER_AFTER, DOUBLE_MISSED,
+        SUFFIX_NOT_DOUBLED, SUFFIX_KEPT_E, SUFFIX_KEPT_Y, SUFFIX_Y_CHANGED, SUFFIX_S_ES, SUFFIX_EXTRA_DOUBLE,
+        SUFFIX_ED_BY_SOUND, HOMOPHONE_MIXED, SILENT_DROPPED, SILENT_LETTER_MIXED, PREFIX_MIXED);
 
     private ErrorTags() {
     }

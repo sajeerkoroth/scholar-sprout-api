@@ -13,6 +13,7 @@ import java.util.UUID;
 
 import org.scholarstride.scholarsprout.content.catalog.ChapterCatalog;
 import org.scholarstride.scholarsprout.content.generator.AiAyWordGenerator;
+import org.scholarstride.scholarsprout.content.generator.SpellingGenerator;
 import org.scholarstride.scholarsprout.content.generator.VowelTeamWordGenerator;
 import org.scholarstride.scholarsprout.content.generator.GenRequest;
 import org.scholarstride.scholarsprout.content.generator.GeneratedItem;
@@ -177,10 +178,10 @@ public class PracticeItems {
                                  Collection<String> chapters) {
         long seed = seed(childSub, sessionId, slot);
         return generators.forSkill(skill).flatMap(g -> {
-            Map<String, String> params = merge(SPOKEN_WORD_GENERATORS.contains(g.id()) ? Map.of("word", atom)
-                : Map.of("atom", atom), limits(g, childSub, skill, chapters));
-            ItemRef ref = ItemRef.ofGenerated(g.id(), g.version(), seed, params, level);
             try {
+                Map<String, String> params = merge(atomParams(g, seed, skill, level, atom),
+                    limits(g, childSub, skill, chapters));
+                ItemRef ref = ItemRef.ofGenerated(g.id(), g.version(), seed, params, level);
                 GeneratedItem item = g.generate(new GenRequest(seed, skill, level, params));
                 return atom.equals(item.atom()) ? Optional.of(ref) : Optional.empty();
             } catch (IllegalArgumentException | IllegalStateException e) {
@@ -242,11 +243,21 @@ public class PracticeItems {
         return Map.copyOf(all);
     }
 
+    private static Map<String, String> atomParams(ItemGenerator g, long seed, String skill, int level, String atom) {
+        if (g instanceof SpellingGenerator s) {
+            return s.pinned(new GenRequest(seed, skill, level, Map.of("atom", atom)));
+        }
+        return Map.of(SPOKEN_WORD_GENERATORS.contains(g.id()) ? "word" : "atom", atom);
+    }
+
     /**
      * Word generators draw their word from the active pack's word list, which an import replaces. Pinning the word
      * in params keeps the item rebuilt for grading the same as the one served.
      */
     private static Map<String, String> pinnedParams(ItemGenerator g, long seed, String skill, int difficulty) {
+        if (g instanceof SpellingGenerator s) {
+            return s.pinned(new GenRequest(seed, skill, difficulty));
+        }
         if (!SPOKEN_WORD_GENERATORS.contains(g.id())) {
             return Map.of();
         }
@@ -275,8 +286,9 @@ public class PracticeItems {
                 + ref.generatorVersion() + " is not available for " + skill));
         GeneratedItem item = generator.generate(new GenRequest(ref.seed(), skill, ref.difficulty(), ref.params()));
         // The one exception to "answers never reach the device" (DECISIONS, M3 practice): only items where hearing
-        // the word is the task carry the text the browser speaks. Until server-made audio exists.
-        String speak = SPOKEN_WORD_GENERATORS.contains(generator.id()) && item.stemAudio() != null
+        // the word is the task carry the text the browser speaks. Until server-made audio exists. (A homophone sentence
+        // is read with "blank" for its gap, so it gives nothing away.)
+        String speak = (SPOKEN_WORD_GENERATORS.contains(generator.id()) || generator instanceof SpellingGenerator) && item.stemAudio() != null
             && item.stemAudio().startsWith("tts:") ? item.stemAudio().substring(4) : null;
         List<Choice> choices = List.of();
         String number = null;
