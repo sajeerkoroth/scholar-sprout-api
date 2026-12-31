@@ -24,13 +24,13 @@ import org.scholarstride.scholarsprout.content.generator.GeneratedItem.NumberAns
 import org.scholarstride.scholarsprout.content.generator.GeneratedItem.Option;
 
 /**
- * Self-test for HCF and LCM, unlike fractions and multiplying fractions (cards CORDOVA.MME5.C04 and C05, docs#117): 1,000
+ * Self-test for HCF and LCM, unlike fractions, and multiplying and dividing fractions (cards CORDOVA.MME5.C04 and C05, docs#117): 1,000
  * items for every skill and difficulty and 200 more for every atom. Each is solved again from its words with the test's
  * own arithmetic, apart from the generators, and exactly one option may have the right value.
  */
 class HcfFractionSumsSelfTest {
 
-    static final Set<String> SKILLS = Set.of("M.NUM.HCFLCM", "M.FRAC.ADDUNLIKE", "M.FRAC.MUL");
+    static final Set<String> SKILLS = Set.of("M.NUM.HCFLCM", "M.FRAC.ADDUNLIKE", "M.FRAC.MUL", "M.FRAC.DIV");
     static final Set<String> TYPED = Set.of("hcf-of-two", "lcm-of-two", "hcf-story", "lcm-story", "hcf-of-three",
         "lcm-of-three", "hcf-from-primes", "lcm-from-primes", "hcf-division", "common-denominator");
     /** A mixed number, a fraction or a whole number. */
@@ -49,6 +49,10 @@ class HcfFractionSumsSelfTest {
 
         Q minus(Q o) {
             return new Q(n * o.d - o.n * d, d * o.d);
+        }
+
+        Q over(Q o) {
+            return new Q(n * o.d, d * o.n);
         }
 
         Q times(Q o) {
@@ -115,6 +119,9 @@ class HcfFractionSumsSelfTest {
     void sumsAreReadAsWords() {
         assertThat(Question.spoken("3/4 − 1/6 = ?")).isEqualTo("3 quarters minus 1 sixth equals what?");
         assertThat(Question.spoken("3 × 2/7 = ?")).isEqualTo("3 times 2 sevenths equals what?");
+        ChapterGenerator divide = generators().filter(g -> g.skills().contains("M.FRAC.DIV")).findFirst().orElseThrow();
+        assertThat(divide.generate(new GenRequest(1, "M.FRAC.DIV", 3, Map.of("atom", "whole-by-fraction"))).stemAudio())
+            .matches("tts:\\d+ divided by .+ equals what\\?");
     }
 
     private static GeneratedItem check(ChapterGenerator gen, GenRequest req) {
@@ -124,7 +131,7 @@ class HcfFractionSumsSelfTest {
         assertThat(gen.generate(req)).as("deterministic: " + where).isEqualTo(item);
         assertThat(gen.atoms(req.skill())).as(where).contains(item.atom());
         assertThat(item.hint()).as(where).isNotBlank();
-        assertThat(item.stemAudio()).as("signs read as words: " + where).doesNotContainPattern("[/×−+=]");
+        assertThat(item.stemAudio()).as("signs read as words: " + where).doesNotContainPattern("[/×÷−+=]");
         assertThat(List.of(item.stem(), item.hint(), item.explanation())).as("clean text: " + where)
             .allSatisfy(t -> assertThat(t).doesNotContainPattern("null|  |\\.\\.|(^|\\s)-\\d|\\b1 \\w+( bead)?s\\b"));
         boolean typed = TYPED.contains(item.atom());
@@ -265,6 +272,8 @@ class HcfFractionSumsSelfTest {
             case "whole-times-fraction", "fraction-times-fraction", "times-story", "part-of-a-part",
                 "whole-times-mixed", "mixed-times-fraction", "mixed-story" ->
                 v.get(0).times(v.get(1));
+            case "reciprocal" -> new Q(1, 1).over(v.get(0));
+            case "whole-by-fraction", "fraction-by-whole", "fraction-by-fraction" -> v.get(0).over(v.get(1));
             default -> throw new AssertionError("no solver for " + item.atom());
         };
     }
@@ -292,6 +301,26 @@ class HcfFractionSumsSelfTest {
             assertThat(numbers).as(where).hasSize(atom.endsWith("three") ? 3 : 2).doesNotHaveDuplicates();
             assertThat(numbers).as("numbers to 300: " + where).allMatch(x -> x >= 2 && x <= 300);
             assertThat(right.n()).as("LCM to 720: " + where).isBetween(atom.equals("hcf-division") ? 1L : 2L, 720L);
+            return;
+        }
+        if (atom.equals("reciprocal") || atom.contains("-by-")) {
+            assertThat(v).as(where).hasSize(atom.equals("reciprocal") ? 1 : 2);
+            assertThat(v.stream().map(q -> q.d() == 1)).as("whole numbers where they belong: " + where)
+                .containsExactlyElementsOf(switch (atom) {
+                    case "reciprocal" -> List.of(!item.stem().contains("/"));
+                    case "whole-by-fraction" -> List.of(true, false);
+                    case "fraction-by-whole" -> List.of(false, true);
+                    default -> List.of(false, false);
+                });
+            assertThat(v).as("numbers to 24, not 1: " + where).allMatch(q -> q.d() <= 24 && q.n() != q.d()
+                && (q.d() > 1 || q.n() <= 24));
+            assertThat(item.stem()).as("mixed numbers only as reciprocals, from 3: " + where)
+                .doesNotContainPattern(atom.equals("reciprocal") && d >= 3 ? "÷" : "\\d \\d+/");
+            assertThat(right.n()).as("not 1, at most 100: " + where).isNotEqualTo(right.d())
+                .isLessThanOrEqualTo(100 * right.d());
+            if (d <= 2 && !atom.equals("reciprocal")) {
+                assertThat(right.n() < right.d() || right.n() % right.d() == 0).as("no mixed answers yet: " + where).isTrue();
+            }
             return;
         }
         List<Long> denominators = new ArrayList<>(v.stream().map(Q::d).toList());
