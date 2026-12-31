@@ -51,7 +51,7 @@ public class Missions {
     record ChapterMissions(String chapterCode, List<MissionSummary> missions) {
     }
 
-    record MissionSummary(String code, int number, String title, int minutes, boolean done, int points) {
+    public record MissionSummary(String code, int number, String title, int minutes, boolean done, int points) {
     }
 
     /** The lessons of a subject's topics (docs#181), for a child with or without a book in it. */
@@ -189,6 +189,42 @@ public class Missions {
         }
         return new LessonOverview(found.stream().filter(l -> !l.done()).map(Lesson::code).findFirst().orElse(null),
             List.copyOf(topics.values()));
+    }
+
+    /** The skills with a lesson the child may open (docs#190): a topic lesson, or a chapter mission that checks the skill. */
+    @Transactional(readOnly = true)
+    public Set<String> skillsTaught(String childSub) {
+        return Set.copyOf(jdbc.sql("""
+                SELECT DISTINCT coalesce(m.skill_code, k.value ->> 'skill')
+                FROM content.mission m
+                LEFT JOIN content.chapter c ON c.code = m.chapter_code
+                CROSS JOIN LATERAL jsonb_array_elements(m.checks) k
+                WHERE\s""" + OPEN).param("grade", grade(childSub)).query(String.class).list());
+    }
+
+    /** The lessons of {@link #skillsTaught} for one skill: its own first, then those of chapters, numbered as one path. */
+    @Transactional(readOnly = true)
+    public List<MissionSummary> lessonsOn(String childSub, String skillCode) {
+        record Lesson(String code, String title, int minutes, String checks, boolean done) {
+        }
+        List<Lesson> found = jdbc.sql("""
+                SELECT m.code, m.title, m.minutes, m.checks::text AS checks, d.done_at IS NOT NULL AS done
+                FROM content.mission m
+                LEFT JOIN content.chapter c ON c.code = m.chapter_code
+                LEFT JOIN learner.mission_done d ON d.mission_code = m.code AND d.child_sub = :child
+                WHERE (m.skill_code = :skill
+                  OR m.skill_code IS NULL AND m.checks @> jsonb_build_array(jsonb_build_object('skill', :skill::text)))
+                  AND\s""" + OPEN + """
+                ORDER BY m.skill_code IS NULL, c.grade DESC, m.chapter_code, m.number
+                """).param("child", childSub).param("skill", skillCode).param("grade", grade(childSub))
+            .query(Lesson.class).list();
+        Set<String> mastered = mastered(childSub);
+        List<MissionSummary> path = new ArrayList<>();
+        for (Lesson l : found) {
+            path.add(new MissionSummary(l.code(), path.size() + 1, l.title(), l.minutes(), l.done(),
+                worth(l.done(), l.checks(), mastered)));
+        }
+        return path;
     }
 
     @Transactional(readOnly = true)

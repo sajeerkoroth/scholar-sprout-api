@@ -105,7 +105,12 @@ final class PackFormat {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Skill(String code, String title, int grade, Integer gradeTo, List<Prerequisite> prerequisites,
-                 Boolean retired, String replacedBy) {
+                 Boolean retired, String replacedBy, List<String> words) {
+
+        /** Packs before topic search (docs#190) have no words. */
+        Skill {
+            words = words == null ? List.of() : words;
+        }
 
         boolean isRetired() {
             return Boolean.TRUE.equals(retired);
