@@ -40,6 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -48,7 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>Fetch manifest.json and content.json for the tag.</li>
  *   <li>Check format, tag and the sha256 of content.json before touching the database.</li>
  *   <li>If the pack pins a media release, fetch it and check the sha256 of its manifest, of media.json and of every
- *       file, and that every item's image is in it.</li>
+ *       file, and that every image of an item or mission is in it.</li>
  *   <li>Write everything in one transaction and make the pack the only active one.</li>
  * </ol>
  * The same tag with the same checksum is a no-op once active and its chapters and missions are stored; with a different checksum it is refused.
@@ -141,32 +142,54 @@ public class ContentPackImporter {
         }
     }
 
-    /** As {@link #checkChapters}; each question must be on a skill the mission's chapter teaches. */
+    /**
+     * As {@link #checkChapters}; each question must be on a skill the mission's chapter teaches or, for a topic lesson
+     * (docs#181), on its skill or a prerequisite of it. A written question (docs#184) must be in the pack, on that skill.
+     */
     private static void checkMissions(String tag, Content content) {
         Map<String, Set<String>> taught = content.chapters().stream().collect(Collectors.toMap(Chapter::code,
             c -> c.skills().stream().map(ChapterSkill::code).collect(Collectors.toSet()), (a, b) -> a));
+        Map<String, Skill> known = content.skills().stream()
+            .collect(Collectors.toMap(Skill::code, Function.identity(), (a, b) -> a));
+        Set<String> questions = content.items().stream().filter(i -> "MCQ".equals(i.path("type").asString("")))
+            .map(i -> i.path("id").asString("") + " " + i.path("skill").asString("")).collect(Collectors.toSet());
         for (Mission m : content.missions()) {
-            if (Stream.of(m.code(), m.chapter(), m.title(), m.check(), m.steps()).anyMatch(Objects::isNull)
+            if (Stream.of(m.code(), m.title(), m.check(), m.steps()).anyMatch(Objects::isNull)
                     || m.check().isEmpty() || !m.steps().isArray() || m.steps().isEmpty()) {
                 throw ContentPackException.corrupt(tag, "mission " + m.code() + " is incomplete");
             }
-            Set<String> skills = taught.getOrDefault(m.chapter(), Set.of());
+            if (m.chapter() == null ? m.skill() == null || m.grade() == null : m.skill() != null || m.grade() != null) {
+                throw ContentPackException.corrupt(tag, "mission " + m.code()
+                    + " must have a chapter, or a skill and a grade");
+            }
+            Set<String> skills = m.chapter() != null ? taught.getOrDefault(m.chapter(), Set.of())
+                : topic(tag, m, known.get(m.skill()));
             if (!m.check().stream().allMatch(c -> c.skill() != null && skills.contains(c.skill())
-                    && c.atom() != null && c.atom().matches("[a-z0-9+-]+"))) {
-                throw ContentPackException.corrupt(tag, "mission " + m.code() + " checks something its chapter does not teach");
+                    && (c.item() == null ? c.atom() != null && c.atom().matches("[a-z0-9+-]+")
+                        : c.atom() == null && questions.contains(c.item() + " " + c.skill())))) {
+                throw ContentPackException.corrupt(tag, "mission " + m.code() + " checks something its chapter or topic does not teach, or a question the pack does not have");
             }
         }
     }
 
-    /** Fetches and verifies the pinned media release; empty when the pack pins none and no item needs an image. */
+    /** The skills a topic lesson may ask: its own and the prerequisites. */
+    private static Set<String> topic(String tag, Mission m, Skill skill) {
+        if (skill == null || !skill.code().matches("[MES]\\..+") || m.grade() < skill.grade()
+                || m.grade() > (skill.gradeTo() == null ? skill.grade() : skill.gradeTo())) {
+            throw ContentPackException.corrupt(tag, "mission " + m.code() + " has an unknown skill or a grade outside it");
+        }
+        return Stream.concat(Stream.of(skill.code()), skill.prerequisites().stream().map(Prerequisite::code))
+            .collect(Collectors.toSet());
+    }
+
+    /** Fetches and verifies the pinned media release; empty when the pack pins none and no item or mission needs an image. */
     private List<Blob> media(String tag, MediaPin pin, Content content) {
-        List<JsonNode> refs = content.items().stream()
-            .map(i -> i.path("stem").path("media"))
-            .filter(JsonNode::isObject)
-            .toList();
+        List<JsonNode> refs = Stream.concat(
+            content.items().stream().flatMap(ContentPackImporter::itemMedia),
+            content.missions().stream().flatMap(m -> images(m.steps()))).toList();
         if (pin == null) {
             if (!refs.isEmpty()) {
-                throw ContentPackException.corrupt(tag, "items show images but the pack pins no media release");
+                throw ContentPackException.corrupt(tag, "items or missions show images but the pack pins no media release");
             }
             return List.of();
         }
@@ -213,11 +236,39 @@ public class ContentPackImporter {
             String id = ref.path("id").asString("");
             MediaEntry e = byId.get(id);
             if (e == null || !e.sha256().equals(ref.path("sha256").asString(""))) {
-                throw ContentPackException.corrupt(tag, "an item shows image " + id + ", which " + pin.tag()
+                throw ContentPackException.corrupt(tag, "an item or mission shows image " + id + ", which " + pin.tag()
                     + " does not provide with that checksum");
             }
         }
         return blobs;
+    }
+
+    /** The pictures of an item: its question's and its answers' (docs#184). */
+    private static Stream<JsonNode> itemMedia(JsonNode item) {
+        return Stream.concat(Stream.of(item.path("stem")), item.path("body").path("options").valueStream())
+            .map(n -> n.path("media")).filter(JsonNode::isObject);
+    }
+
+    /** Every picture of type image in a mission's steps, wherever it stands in a step (docs#182). */
+    private static Stream<JsonNode> images(JsonNode node) {
+        Stream<JsonNode> below = node.valueStream().flatMap(ContentPackImporter::images);
+        return isImage(node) ? Stream.concat(Stream.of(node), below) : below;
+    }
+
+    private static boolean isImage(JsonNode node) {
+        return node.isObject() && "image".equals(node.path("type").asString(""));
+    }
+
+    /** A copy of the steps as the contract serves them: an image has its url and alt text, not its id and checksum. */
+    private static JsonNode served(JsonNode steps, Map<String, String> altBySha) {
+        JsonNode copy = steps.deepCopy();
+        images(copy).toList().forEach(n -> {
+            ObjectNode image = (ObjectNode) n;
+            String sha = image.path("sha256").asString("");
+            image.remove(List.of("id", "sha256"));
+            image.put("url", "/api/v1/media/" + sha).put("alt", altBySha.get(sha));
+        });
+        return copy;
     }
 
     private ImportResult write(String tag, Manifest manifest, Content content, String sha, List<Blob> media) {
@@ -241,12 +292,14 @@ public class ContentPackImporter {
 
         for (Skill s : content.skills()) {
             jdbc.sql("""
-                    INSERT INTO content.skill (code, title, grade, grade_to, retired, replaced_by)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    INSERT INTO content.skill (code, title, grade, grade_to, retired, replaced_by, search_words)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT (code) DO UPDATE SET title = EXCLUDED.title, grade = EXCLUDED.grade,
-                      grade_to = EXCLUDED.grade_to, retired = EXCLUDED.retired, replaced_by = EXCLUDED.replaced_by
+                      grade_to = EXCLUDED.grade_to, retired = EXCLUDED.retired, replaced_by = EXCLUDED.replaced_by,
+                      search_words = EXCLUDED.search_words
                     """)
-                .params(s.code(), s.title(), s.grade(), s.gradeTo(), s.isRetired(), s.replacedBy()).update();
+                .params(s.code(), s.title(), s.grade(), s.gradeTo(), s.isRetired(), s.replacedBy(),
+                    s.words().toArray(String[]::new)).update();
         }
         jdbc.sql("DELETE FROM content.skill_prerequisite").update();
         for (Skill s : content.skills()) {
@@ -324,28 +377,33 @@ public class ContentPackImporter {
             }
         }
 
+        Map<String, String> altBySha = media.stream()
+            .collect(Collectors.toMap(b -> b.entry().sha256(), b -> b.entry().alt(), (a, b) -> a));
         for (Mission m : content.missions()) {
             jdbc.sql("""
-                    INSERT INTO content.mission (code, chapter_code, number, title, minutes, checks, steps, retired)
-                    VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb), CAST(? AS jsonb), ?)
-                    ON CONFLICT (code) DO UPDATE SET chapter_code = EXCLUDED.chapter_code, number = EXCLUDED.number,
-                      title = EXCLUDED.title, minutes = EXCLUDED.minutes, checks = EXCLUDED.checks,
+                    INSERT INTO content.mission (code, chapter_code, skill_code, grade, number, title, minutes, checks, steps, retired)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), CAST(? AS jsonb), ?)
+                    ON CONFLICT (code) DO UPDATE SET chapter_code = EXCLUDED.chapter_code, skill_code = EXCLUDED.skill_code,
+                      grade = EXCLUDED.grade, number = EXCLUDED.number, title = EXCLUDED.title, minutes = EXCLUDED.minutes, checks = EXCLUDED.checks,
                       steps = EXCLUDED.steps, retired = EXCLUDED.retired
                     """)
-                .params(m.code(), m.chapter(), m.number(), m.title(), m.minutes(), json.writeValueAsString(m.check()),
-                    json.writeValueAsString(m.steps()), m.isRetired())
+                .params(m.code(), m.chapter(), m.skill(), m.grade(), m.number(), m.title(), m.minutes(), json.writeValueAsString(m.check()),
+                    json.writeValueAsString(served(m.steps(), altBySha)), m.isRetired())
                 .update();
         }
 
         for (Blob b : media) {
             jdbc.sql("""
-                    INSERT INTO content.media (sha256, media_id, mime, alt_text, bytes, data, media_tag)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO content.media (sha256, media_id, mime, alt_text, bytes, data, media_tag, licence, credit,
+                      source_url, changes)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT (sha256) DO UPDATE SET media_id = EXCLUDED.media_id, alt_text = EXCLUDED.alt_text,
-                      media_tag = EXCLUDED.media_tag
+                      media_tag = EXCLUDED.media_tag, licence = EXCLUDED.licence, credit = EXCLUDED.credit,
+                      source_url = EXCLUDED.source_url, changes = EXCLUDED.changes
                     """)
                 .params(b.entry().sha256(), b.entry().id(), b.entry().mime(), b.entry().alt(), b.data().length,
-                    b.data(), manifest.media().tag())
+                    b.data(), manifest.media().tag(), b.entry().licence(), b.entry().credit(), b.entry().url(),
+                    b.entry().changes())
                 .update();
         }
 

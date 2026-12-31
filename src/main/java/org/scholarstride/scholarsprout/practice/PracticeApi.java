@@ -49,7 +49,7 @@ final class PracticeApi {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record ServedItem(int slot, String type, String skillCode, int difficulty, Stem stem, String speak,
-                      List<ServedOption> options, String unit, String hint, String role) {
+                      List<ServedOption> options, Boolean readOptions, String unit, String hint, String role) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -59,7 +59,9 @@ final class PracticeApi {
     record MediaRef(String url, String alt, String mime) {
     }
 
-    record ServedOption(String id, String text) {
+    /** {@code text} is empty when the picture is the whole answer (docs#184). */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record ServedOption(String id, String text, MediaRef media) {
     }
 
     record AttemptRequest(@NotNull UUID attemptId, @NotNull @Min(0) Integer slot,
@@ -74,7 +76,8 @@ final class PracticeApi {
     record AnsweredItem(int number, ServedItem item, String response, AttemptResult result) {
     }
 
-    record Feedback(String hint, String explanation, String correctAnswer) {
+    record Feedback(String hint, String explanation, String correctAnswer,
+                    @JsonInclude(JsonInclude.Include.NON_NULL) MediaRef correctMedia) {
     }
 
     record Hint(int slot, String hint) {

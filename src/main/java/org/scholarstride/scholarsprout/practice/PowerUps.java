@@ -143,6 +143,9 @@ class PowerUps {
             confirmIfMastered(open.get());
             return;
         }
+        if (!items.playable(skillCode)) { // asked only in a lesson (docs#184): a Power-up could never serve it, nor close
+            return;
+        }
         Optional<String> trigger = trigger(childSub, skillCode);
         if (trigger.isPresent()) {
             start(childSub, skillCode, trigger.get(), errorTag);

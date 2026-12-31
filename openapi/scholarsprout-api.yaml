@@ -304,10 +304,104 @@ paths:
           description: Caller is not a STUDENT
         "404":
           description: No child profile for this student yet
+  /me/lessons/{subject}:
+    get:
+      operationId: getMyLessons
+      summary: The topic lessons of a subject for the signed-in child (STUDENT only)
+      description: |
+        docs#181. Lessons that belong to a skill instead of a textbook chapter, so they need no book and no exam. The
+        child gets those of their own grade and one grade below. Topics with lessons of the highest grade come first. A
+        topic lesson is opened, played and checked as any mission (getMyMission, a session of kind MISSION).
+      tags: [mission]
+      parameters:
+        - name: subject
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/ExamSubjectName"
+      responses:
+        "200":
+          description: Lessons by topic; empty when there are none for this child
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LessonOverview"
+        "400":
+          description: Unknown subject
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile for this student yet
+  /me/subjects/{subject}/topics:
+    get:
+      operationId: findMyTopics
+      summary: Find a topic of a subject by the words a child uses (STUDENT only)
+      description: |
+        docs#190. The topics (skills of the child's grade and below) that fit `q`, best first, at most 12. Spelling
+        mistakes and words spelled as they sound still find the topic. Without `q`, topics to start with: those the child
+        has begun and not mastered, then the highest grade; only ready ones. The search is not stored.
+      tags: [topic]
+      parameters:
+        - name: subject
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/ExamSubjectName"
+        - name: q
+          in: query
+          description: What the child typed
+          schema:
+            type: string
+            maxLength: 60
+      responses:
+        "200":
+          description: The topics; empty when nothing fits
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TopicList"
+        "400":
+          description: Unknown subject, or q is too long
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile for this student yet
+  /me/topics/{skillCode}:
+    get:
+      operationId: getMyTopic
+      summary: One topic, with all the signed-in child needs to master it (STUDENT only)
+      description: |
+        docs#190. Its lessons, whether it can be practised (a session of kind SKILL), how well the child knows it and what
+        to do next.
+      tags: [topic]
+      parameters:
+        - name: skillCode
+          in: path
+          required: true
+          schema:
+            type: string
+            example: M.TIME.HOUR
+      responses:
+        "200":
+          description: The topic
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Topic"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile yet, or no such topic for this child (unknown, retired or above their grade)
   /me/missions/{missionCode}:
     get:
       operationId: getMyMission
-      summary: One chapter mission with its steps (STUDENT only)
+      summary: One mission, of a chapter or a topic, with its steps (STUDENT only)
       description: |
         docs#106. The steps teach: they are played on the device, never graded, and carry their own answers. After the
         last step the child answers the mission's quick check, a session of kind MISSION, which the server grades.
@@ -331,7 +425,7 @@ paths:
         "403":
           description: Caller is not a STUDENT
         "404":
-          description: No child profile, or the mission is unknown, retired or of a grade above the child's
+          description: No child profile, or the mission is unknown, retired or not for the child's grade
   /me/missions/{missionCode}/progress:
     put:
       operationId: saveMyMissionProgress
@@ -364,7 +458,7 @@ paths:
         "403":
           description: Caller is not a STUDENT
         "404":
-          description: No child profile, or the mission is unknown, retired or of a grade above the child's
+          description: No child profile, or the mission is unknown, retired or not for the child's grade
   /me/books:
     get:
       operationId: getMyBooks
@@ -878,6 +972,24 @@ paths:
           description: Caller is not an ADMIN
         "404":
           description: No child profile for this sub
+  /media/credits:
+    get:
+      operationId: getPictureCredits
+      summary: The pictures that need a credit, for the app's credits page
+      description: |
+        docs#182. Public, like the pictures themselves. Pictures made for ScholarSprout and those free of any condition
+        are not listed.
+      tags: [content]
+      security: []
+      responses:
+        "200":
+          description: One entry per picture, in the order of their credit lines; empty when none needs a credit
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PictureCredit"
   /media/{sha256}:
     get:
       operationId: getMedia
@@ -1741,11 +1853,109 @@ components:
             textbooks' current chapters only; absent when those are all done
         doneToday:
           type: boolean
-          description: True when the child completed a mission for the first time today (Asia/Qatar)
+          description: True when the child completed a chapter mission for the first time today (Asia/Qatar); topic lessons do not count
         chapters:
           type: array
           items:
             $ref: "#/components/schemas/ChapterMissions"
+    LessonOverview:
+      type: object
+      required: [topics]
+      properties:
+        next:
+          type: string
+          description: Code of the first lesson not done yet, in the order listed; absent when all are done
+        topics:
+          type: array
+          items:
+            $ref: "#/components/schemas/TopicLessons"
+    TopicLessons:
+      type: object
+      required: [skillCode, title, lessons]
+      properties:
+        skillCode:
+          type: string
+          example: S.MAT.WATER
+        title:
+          type: string
+          description: The skill's title
+        lessons:
+          type: array
+          description: In path order
+          items:
+            $ref: "#/components/schemas/MissionSummary"
+    TopicList:
+      type: object
+      required: [topics]
+      properties:
+        topics:
+          type: array
+          items:
+            $ref: "#/components/schemas/TopicSummary"
+    TopicSummary:
+      type: object
+      required: [skillCode, title, ready, mastery, state]
+      properties:
+        skillCode:
+          type: string
+          example: M.TIME.HOUR
+        title:
+          type: string
+          description: The skill's title
+        ready:
+          type: boolean
+          description: It has a lesson or questions in the app; false is shown as coming soon
+        mastery:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: As in SkillMastery, but 0 for a NEW topic
+        state:
+          $ref: "#/components/schemas/MasteryState"
+    Topic:
+      type: object
+      required: [skillCode, title, subject, ready, canPractise, mastery, state, lessons, tryFirst]
+      properties:
+        skillCode:
+          type: string
+        title:
+          type: string
+        subject:
+          $ref: "#/components/schemas/ExamSubjectName"
+        ready:
+          type: boolean
+          description: As in TopicSummary
+        canPractise:
+          type: boolean
+          description: A session of kind SKILL can be started on it
+        mastery:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: As in TopicSummary
+        state:
+          $ref: "#/components/schemas/MasteryState"
+        nextReviewAt:
+          type: string
+          format: date-time
+          description: As in SkillMastery; absent for a NEW topic
+        next:
+          type: string
+          enum: [LESSON, PRACTISE, COME_BACK, DONE]
+          description: |
+            The server's advice; absent when the topic is not ready. LESSON: play the first lesson not done. PRACTISE:
+            practise it. COME_BACK: known well today; practise again from nextReviewAt, because only reviews on later days
+            make it mastered. DONE: mastered, or every lesson done when it has no questions.
+        lessons:
+          type: array
+          description: Its own lessons, then those of textbook chapters that check it, numbered as one path
+          items:
+            $ref: "#/components/schemas/MissionSummary"
+        tryFirst:
+          type: array
+          description: Up to 3 easier topics it builds on that the child can practise and has not mastered; advice, not a lock
+          items:
+            $ref: "#/components/schemas/TopicSummary"
     ChapterMissions:
       type: object
       required: [chapterCode, missions]
@@ -1764,11 +1974,11 @@ components:
       properties:
         code:
           type: string
-          description: Permanent mission code
+          description: Permanent mission code; a topic lesson has <skill code>.L<n>, e.g. S.MAT.WATER.L1
           example: NCERT.MM5.C02.M1
         number:
           type: integer
-          description: Place on the chapter's path
+          description: Place on the path of the chapter or topic
         title:
           type: string
         minutes:
@@ -1795,12 +2005,16 @@ components:
           description: Steps played, counted from the first one
     Mission:
       type: object
-      required: [code, chapterCode, title, minutes, done, points, playedSteps, steps]
+      required: [code, title, minutes, done, points, playedSteps, steps]
       properties:
         code:
           type: string
         chapterCode:
           type: string
+          description: The chapter it belongs to; always present for a chapter mission, absent for a topic lesson (docs#181)
+        skillCode:
+          type: string
+          description: The skill a topic lesson belongs to; absent for a chapter mission
         title:
           type: string
         minutes:
@@ -1832,6 +2046,12 @@ components:
         - $ref: "#/components/schemas/MissionOrderStep"
         - $ref: "#/components/schemas/MissionGarlandStep"
         - $ref: "#/components/schemas/MissionRowsStep"
+        - $ref: "#/components/schemas/MissionWatchStep"
+        - $ref: "#/components/schemas/MissionGuessStep"
+        - $ref: "#/components/schemas/MissionTryStep"
+        - $ref: "#/components/schemas/MissionWhyStep"
+        - $ref: "#/components/schemas/MissionMeetStep"
+        - $ref: "#/components/schemas/MissionSortStep"
     MissionTalkStep:
       type: object
       required: [kind, say]
@@ -1846,6 +2066,17 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/MissionPicture"
+        home:
+          type: object
+          required: [todo]
+          description: Something to try at home (docs#183); on a recap only
+          properties:
+            pic:
+              $ref: "#/components/schemas/MissionPicture"
+            todo:
+              type: array
+              items:
+                type: string
     MissionCutStep:
       type: object
       required: [kind, say, parts, shaded, times, done]
@@ -2036,12 +2267,210 @@ components:
           description: In the right order; the client mixes them
           items:
             $ref: "#/components/schemas/MissionOrderItem"
+    MissionWatchStep:
+      type: object
+      required: [kind, say, button, frames, done]
+      description: >-
+        Tap the button and the picture changes, stage by stage (docs#183)
+      properties:
+        kind:
+          type: string
+          enum: [watch]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        button:
+          type: string
+        frames:
+          type: array
+          description: The first is shown before the tap
+          items:
+            $ref: "#/components/schemas/MissionPicture"
+    MissionGuessStep:
+      type: object
+      required: [kind, say, options, done]
+      description: >-
+        Tap a guess; none is wrong (docs#183). The client keeps it for the lesson and shows it in later watch, try and why steps
+      properties:
+        kind:
+          type: string
+          enum: [guess]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        options:
+          type: array
+          description: The guesses
+          items:
+            type: object
+            required: [id, text, pic]
+            properties:
+              id:
+                type: string
+                description: Named by the endings of a why step
+              text:
+                type: string
+              pic:
+                $ref: "#/components/schemas/MissionPicture"
+    MissionTryStep:
+      type: object
+      required: [kind, say, choices, done]
+      description: >-
+        Change one thing and see the result; done when every choice is tried (docs#183)
+      properties:
+        kind:
+          type: string
+          enum: [try]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        start:
+          $ref: "#/components/schemas/MissionPicture"
+        choices:
+          type: array
+          description: In the order shown
+          items:
+            type: object
+            required: [text, result, reply]
+            properties:
+              text:
+                type: string
+              pic:
+                $ref: "#/components/schemas/MissionPicture"
+              result:
+                $ref: "#/components/schemas/MissionPicture"
+              reply:
+                type: string
+                description: What the robot says with the result
+    MissionWhyStep:
+      type: object
+      required: [kind, say, frames]
+      description: >-
+        A close-up in parts, one sentence each (docs#183); done at the last part
+      properties:
+        kind:
+          type: string
+          enum: [why]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        frames:
+          type: array
+          description: In order
+          items:
+            type: object
+            required: [pic, say]
+            properties:
+              pic:
+                $ref: "#/components/schemas/MissionPicture"
+              say:
+                type: string
+              label:
+                type: string
+                description: The word to learn
+        endings:
+          type: array
+          description: Added to the last sentence when the child guessed this
+          items:
+            type: object
+            required: [guess, say]
+            properties:
+              guess:
+                type: string
+                description: Id of an option of the guess step before
+              say:
+                type: string
+    MissionMeetStep:
+      type: object
+      required: [kind, say, things, done]
+      description: >-
+        Tap each picture to see a photo and one sentence; done when all are seen (docs#183)
+      properties:
+        kind:
+          type: string
+          enum: [meet]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        things:
+          type: array
+          description: In the order shown
+          items:
+            type: object
+            required: [text, pic, photo, say]
+            properties:
+              text:
+                type: string
+              pic:
+                $ref: "#/components/schemas/MissionPicture"
+              photo:
+                $ref: "#/components/schemas/MissionPicture"
+              say:
+                type: string
+    MissionSortStep:
+      type: object
+      required: [kind, say, groups, things, done]
+      description: >-
+        Put things one at a time into groups; a wrong group gets a hint and another try (docs#183)
+      properties:
+        kind:
+          type: string
+          enum: [sort]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        groups:
+          type: array
+          description: Two or three
+          items:
+            type: object
+            required: [id, text]
+            properties:
+              id:
+                type: string
+              text:
+                type: string
+              pic:
+                $ref: "#/components/schemas/MissionPicture"
+        things:
+          type: array
+          description: In the order asked
+          items:
+            type: object
+            required: [text, pic, group, hint]
+            properties:
+              text:
+                type: string
+              pic:
+                $ref: "#/components/schemas/MissionPicture"
+              group:
+                type: string
+                description: Id of the group it belongs in
+              hint:
+                type: string
+                description: What the robot says after a wrong group
     MissionGarlandStep:
       type: object
       required: [kind, say, icon, start, op, change, done]
       description: >-
-        Add or take away with garlands of ten and loose ones (docs#154). Adding always ties 10 ones into one new ten, and
-        taking away always opens one ten. The answer is never above 99 or below 0.
+        Add or take away with egg boxes of ten and loose eggs, beside the written sum (docs#154; the kind keeps the name
+        of its first picture, a garland). Adding makes at most one new ten, and taking away opens at most one. The answer
+        is never above 99 or below 0.
       properties:
         kind:
           type: string
@@ -2054,7 +2483,7 @@ components:
           description: What the robot says when the child has done it
         icon:
           type: string
-          description: Emoji of one thing on the garland
+          description: Emoji of the thing counted; the web app draws eggs and does not show it
         start:
           type: integer
           description: The number to start from
@@ -2064,6 +2493,12 @@ components:
         change:
           type: integer
           description: How many are added or taken away
+        help:
+          type: string
+          enum: [fill, watch, numbers]
+          description: >-
+            How much the pictures help when adding makes a ten: the child fills the box, the box fills itself, or numbers
+            only (for taking away too), with the eggs on request. fill when missing
     MissionRowsStep:
       type: object
       required: [kind, say, rows, of, known, done]
@@ -2111,17 +2546,25 @@ components:
             $ref: "#/components/schemas/MissionPicture"
     MissionOrderItem:
       type: object
-      required: [icon, text]
+      required: [text]
+      description: Has an icon or, in picture lessons (docs#183), a pic
       properties:
         icon:
           type: string
+          description: One emoji
+        pic:
+          $ref: "#/components/schemas/MissionPicture"
         text:
           type: string
+        reply:
+          type: string
+          description: What the robot says when it is put in its place
     MissionPicture:
       oneOf:
         - $ref: "#/components/schemas/MissionBarPicture"
         - $ref: "#/components/schemas/MissionIconsPicture"
         - $ref: "#/components/schemas/MissionStackPicture"
+        - $ref: "#/components/schemas/MissionImagePicture"
     MissionBarPicture:
       type: object
       required: [type, parts, shaded]
@@ -2157,6 +2600,23 @@ components:
         label:
           type: string
           description: Shown under the picture
+    MissionImagePicture:
+      type: object
+      description: A drawing or photo from the media repo (docs#182). It keeps still; the app changes between pictures.
+      required: [type, url, alt]
+      properties:
+        type:
+          type: string
+          enum: [image]
+        url:
+          type: string
+          description: Relative URL of the image, /api/v1/media/{sha256}
+        alt:
+          type: string
+          description: Alt text from the media repo
+        caption:
+          type: string
+          description: A short sentence under the picture, where it would mislead without one
     MissionStackPicture:
       type: object
       required: [type, count]
@@ -2358,7 +2818,9 @@ components:
         body:
           type: object
           additionalProperties: true
-          description: The type-specific body exactly as released (options, answers, error tags)
+          description: |
+            The type-specific body as released (options, answers, error tags), except that an option's picture is a
+            MediaRef
         hint:
           type: string
         explanation:
@@ -2403,6 +2865,27 @@ components:
                  POLYGON, TILING, SHAPE_PIECES, CIRCLE, WEAVE, CUBE_NET, CUBES]
         diagram:
           $ref: "#/components/schemas/Diagram"
+    PictureCredit:
+      type: object
+      required: [url, alt, credit, licence]
+      properties:
+        url:
+          type: string
+          description: Relative URL of the image, /api/v1/media/{sha256}
+        alt:
+          type: string
+        credit:
+          type: string
+          description: The credit line as the source asks for it
+        licence:
+          type: string
+          example: CC BY 4.0
+        sourceUrl:
+          type: string
+          description: The page the picture came from
+        changes:
+          type: string
+          description: What was changed, e.g. cropped; absent when nothing was
     MediaRef:
       type: object
       required: [url, alt, mime]
@@ -2595,6 +3078,11 @@ components:
           description: MCQ only, in display order
           items:
             $ref: "#/components/schemas/ServedOption"
+        readOptions:
+          type: boolean
+          description: |
+            True on a written question whose answers may be read aloud with it (docs#184), so a child can answer by
+            listening. Absent where reading the answers is the task, and on generated questions.
         unit:
           type: [string, "null"]
           description: NUMBER only, when the answer has a unit
@@ -2620,6 +3108,9 @@ components:
           description: Send this as the attempt's response
         text:
           type: string
+          description: Empty when the picture is the whole answer (docs#184); its alt text then says what it shows
+        media:
+          $ref: "#/components/schemas/MediaRef"
     AttemptRequest:
       type: object
       required: [attemptId, slot, response]
@@ -2683,7 +3174,12 @@ components:
           description: Shown after the answer; explains the right answer
         correctAnswer:
           type: string
-          description: The right answer as text, shown only after the child has answered
+          description: |
+            The right answer as text, shown only after the child has answered; the alt text when it is a picture
+            without words
+        correctMedia:
+          description: The picture of the right answer, when it has one (docs#184)
+          $ref: "#/components/schemas/MediaRef"
     Hint:
       type: object
       required: [slot, hint]

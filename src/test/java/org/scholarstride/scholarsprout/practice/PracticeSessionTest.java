@@ -24,10 +24,12 @@ import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.scholarstride.scholarsprout.config.KeycloakRealmRoleConverter;
+import org.scholarstride.scholarsprout.content.pack.ContentPackImported;
 import org.scholarstride.scholarsprout.content.pack.ContentPackImporter;
 import org.scholarstride.scholarsprout.support.PostgresTestcontainer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -99,6 +101,9 @@ class PracticeSessionTest {
 
     @Autowired
     JsonMapper json;
+
+    @Autowired
+    ApplicationEventPublisher events;
 
     MockMvc mvc;
 
@@ -528,8 +533,44 @@ class PracticeSessionTest {
         assertThat((String) JsonPath.read(hinted, "$.hint")).isNotBlank();
     }
 
+    /** The eight spelling skills of docs#173 with their real word lists: a whole session of each, right and wrong. */
+    @Test
+    void spellingSkillsPlayAWholeSession() throws Exception {
+        Map<String, String> skills = Map.of("ck_k", "E.SPELL.CK_K", "y_end", "E.SPELL.Y_END", "soft_c", "E.SPELL.SOFT_C",
+            "double", "E.SPELL.DOUBLE", "suffix", "E.SPELL.SUFFIX", "homophones", "E.SPELL.HOMOPHONES",
+            "silent", "E.SPELL.SILENT", "prefix", "E.SPELL.PREFIX");
+        JsonNode lists;
+        try (InputStream in = getClass().getResourceAsStream("/spelling/wordlists.json")) {
+            lists = json.readTree(in.readAllBytes());
+        }
+        try {
+            skills.forEach((list, skill) -> jdbc.sql("INSERT INTO content.wordlist (name, skill_code, words) "
+                + "VALUES (?, ?, CAST(? AS jsonb))").params(list, skill, lists.path(list).toString()).update());
+            events.publishEvent(new ContentPackImported("spelling lists"));
+            for (String skill : skills.values()) {
+                String id = start("child-g5", skill);
+                for (int slot = 0; slot < 16; slot++) {
+                    String served = play("child-g5", id, slot % 5 != 4);
+                    assertNoAnswers(served);
+                    String speak = json.readTree(served).path("speak").asString("");
+                    if (skill.equals("E.SPELL.HOMOPHONES")) {
+                        assertThat(served).doesNotContain("DICTATION");
+                        assertThat(speak.isEmpty() || speak.contains("blank")).as(served).isTrue();
+                    } else if (served.contains("\"DICTATION\"")) {
+                        assertThat(speak).as(served).isNotEmpty();
+                    }
+                }
+            }
+            assertThat(jdbc.sql("SELECT count(DISTINCT skill_code) FROM learner.attempt").query(Long.class).single())
+                .isEqualTo(8);
+        } finally {
+            skills.keySet().forEach(list -> jdbc.sql("DELETE FROM content.wordlist WHERE name = ?").param(list).update());
+            events.publishEvent(new ContentPackImported("content-v0.2.0"));
+        }
+    }
+
     static final Set<String> SERVED_KEYS = Set.of("slot", "type", "skillCode", "difficulty", "stem", "text", "media",
-        "url", "alt", "mime", "speak", "options", "id", "unit", "hint", "role");
+        "url", "alt", "mime", "speak", "options", "readOptions", "id", "unit", "hint", "role");
 
     /**
      * Every item type, both pilot skills: served JSON has only the contract's answer-free fields. The single exception

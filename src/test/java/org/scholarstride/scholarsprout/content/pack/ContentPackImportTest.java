@@ -229,6 +229,8 @@ class ContentPackImportTest {
         assertThat(jdbc.sql("SELECT body->>'hint' FROM content.item").query(String.class).single())
             .isEqualTo("Think of 7 × 7 first.");
         assertThat(jdbc.sql("SELECT count(*) FROM content.pack_item").query(Long.class).single()).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT array_to_string(search_words, ',') FROM content.skill WHERE code = 'M.MUL.FACTS.6-9'")
+            .query(String.class).single()).isEqualTo("times tables,multiply"); // docs#190
         // Skill codes are permanent: the small pack does not delete the 157 skills of the first one.
         assertThat(jdbc.sql("SELECT count(*) FROM content.skill").query(Long.class).single()).isEqualTo(157);
         assertThat(jdbc.sql("SELECT title FROM content.skill WHERE code = 'M.MUL.FACTS.6-9'").query(String.class).single())
@@ -312,7 +314,7 @@ class ContentPackImportTest {
             {"format":1,"version":"%s",
              "skills":[
                {"code":"M.MUL.FACTS.3-4","title":"Times tables 3 and 4","grade":3,"prerequisites":[]},
-               {"code":"M.MUL.FACTS.6-9","title":"%s","grade":3,"gradeTo":4,
+               {"code":"M.MUL.FACTS.6-9","title":"%s","grade":3,"gradeTo":4,"words":["times tables","multiply"],
                 "prerequisites":[{"code":"M.MUL.FACTS.3-4","strength":"S"}]},
                {"code":"E.SPELL.AI_AY","title":"ai in the middle, ay at the end","grade":2,"prerequisites":[]}],
              "errorTags":[{"tag":"NEIGHBOUR_FACT","meaning":"Neighbouring fact"}],

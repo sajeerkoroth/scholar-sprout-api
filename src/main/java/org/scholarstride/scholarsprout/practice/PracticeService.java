@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -14,6 +15,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.scholarstride.scholarsprout.practice.PracticeApi.AnsweredItem;
 import org.scholarstride.scholarsprout.practice.PracticeApi.AttemptRequest;
@@ -241,14 +243,19 @@ class PracticeService {
 
     /**
      * Starts the quick check of a chapter mission (docs#106): one slot per question it names, each on its own skill and
-     * atom. A question whose skill has no items in this API is left out; 404 when none is left.
+     * atom, or a written question (docs#184). A question this API cannot ask is left out; 404 when none is left.
      */
     @Transactional
     public PracticeSession startMission(String childSub, String missionCode) {
         List<Missions.Check> checks = missions.checks(missionCode, grade(childSub));
-        List<String> skills = items.playableAmong(checks.stream().map(Missions.Check::skill).distinct().toList());
-        List<String> slots = checks.stream().filter(c -> skills.contains(c.skill()))
-            .map(c -> new SlotPlan.Planned(SlotPlan.Role.PRACTICE, c.skill(), c.atom(), false).encode()).toList();
+        List<String> playable = items.playableAmong(checks.stream().map(Missions.Check::skill).distinct().toList());
+        List<SlotPlan.Planned> planned = checks.stream().flatMap(c -> c.item() != null
+            ? items.written(c.item(), c.skill())
+                .map(w -> new SlotPlan.Planned(SlotPlan.Role.PRACTICE, c.skill(), null, false, w)).stream()
+            : Stream.of(new SlotPlan.Planned(SlotPlan.Role.PRACTICE, c.skill(), c.atom(), false))
+                .filter(p -> playable.contains(p.skillCode()))).toList();
+        List<String> skills = planned.stream().map(SlotPlan.Planned::skillCode).distinct().toList();
+        List<String> slots = planned.stream().map(SlotPlan.Planned::encode).toList();
         if (slots.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No playable question in this mission");
         }
@@ -649,6 +656,9 @@ class PracticeService {
         // left, skills take turns, and a skill with nothing left to serve passes its turn to the next one.
         List<String> plan = row.plan();
         Optional<SlotPlan.Planned> planned = SlotPlan.at(plan, slot);
+        // A written question the plan names (docs#184) is kept for its own slot, so no check asks it twice.
+        Set<String> notNow = new HashSet<>(servedStatic);
+        notNow.addAll(SlotPlan.written(plan));
         SlotPlan.Role role = SlotPlan.Role.PRACTICE;
         boolean hintFirst = false;
         String skill = null;
@@ -670,6 +680,10 @@ class PracticeService {
                     hintFirst = target.get().hintFirst();
                 }
             }
+        } else if (planned.isPresent() && planned.get().written() != null) {
+            skill = planned.get().skillCode();
+            level = levels.forNextItem(row.childSub(), skill);
+            ref = Optional.of(items.refForWritten(row.childSub(), row.id(), slot, planned.get().written()));
         } else if (planned.isPresent() && items.playable(planned.get().skillCode())) {
             skill = planned.get().skillCode();
             level = levels.forNextItem(row.childSub(), skill);
@@ -678,7 +692,7 @@ class PracticeService {
                     chapters.getOrDefault(skill, List.of()));
             }
             if (ref.isEmpty()) {
-                ref = items.refFor(row.childSub(), row.id(), skill, slot, level.level(), servedStatic,
+                ref = items.refFor(row.childSub(), row.id(), skill, slot, level.level(), notNow,
                     chapters.getOrDefault(skill, List.of()));
             }
             if (ref.isPresent()) {
@@ -691,8 +705,14 @@ class PracticeService {
         for (int i = 0; i < skills.size() && ref.isEmpty(); i++) {
             skill = skills.get((turn + i) % skills.size());
             level = levels.forNextItem(row.childSub(), skill);
-            ref = items.refFor(row.childSub(), row.id(), skill, slot, level.level(), servedStatic,
+            ref = items.refFor(row.childSub(), row.id(), skill, slot, level.level(), notNow,
                 chapters.getOrDefault(skill, List.of()));
+        }
+        if (ref.isEmpty() && notNow.size() > servedStatic.size() && planned.isPresent()) {
+            // Nothing else is left: asking one early is better than a check that cannot be finished.
+            skill = planned.get().skillCode();
+            level = levels.forNextItem(row.childSub(), skill);
+            ref = items.refFor(row.childSub(), row.id(), skill, slot, level.level(), servedStatic);
         }
         if (ref.isEmpty()) {
             return Optional.empty();
@@ -799,6 +819,6 @@ class PracticeService {
     private static AttemptResult result(UUID attemptId, int slot, boolean correct, String errorTag, boolean hintUsed,
                                         int points, PracticeItem item) {
         return new AttemptResult(attemptId, slot, correct, errorTag, hintUsed, points,
-            new Feedback(item.hint(), item.explanation(), item.correctAnswer()));
+            new Feedback(item.hint(), item.explanation(), item.correctAnswer(), item.correctMedia()));
     }
 }

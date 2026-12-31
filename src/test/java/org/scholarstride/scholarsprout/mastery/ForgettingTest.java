@@ -139,6 +139,9 @@ class ForgettingTest {
         assertThat(Forgetting.slow(MUL, 6_001)).isTrue();
         assertThat(Forgetting.slow(MUL, 4_000)).isFalse();
         assertThat(Forgetting.slow("E.SPELL.AI_AY", 10_000)).isFalse();
+        assertThat(Forgetting.slow("E.SPELL.AI_AY", 15_001)).isTrue();
+        assertThat(Forgetting.slow("S.MAT.WATER", 20_000)).isFalse();
+        assertThat(Forgetting.slow("S.MAT.WATER", 20_001)).isTrue();
     }
 
     @Test

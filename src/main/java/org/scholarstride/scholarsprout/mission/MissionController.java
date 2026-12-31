@@ -2,6 +2,7 @@ package org.scholarstride.scholarsprout.mission;
 
 import jakarta.validation.Valid;
 
+import org.scholarstride.scholarsprout.content.catalog.ChapterCatalog.Subject;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -13,9 +14,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** STUDENT only (SecurityConfig). Contract: getMyMissions, getMyMission, saveMyMissionProgress. */
+/** STUDENT only (SecurityConfig). Contract: getMyMissions, getMyLessons, getMyMission, saveMyMissionProgress. */
 @RestController
-@RequestMapping("/api/v1/me/missions")
+@RequestMapping("/api/v1/me")
 class MissionController {
 
     private final Missions missions;
@@ -24,17 +25,22 @@ class MissionController {
         this.missions = missions;
     }
 
-    @GetMapping
+    @GetMapping("/missions")
     Missions.MissionOverview list(@AuthenticationPrincipal Jwt jwt) {
         return missions.overview(jwt.getSubject());
     }
 
-    @GetMapping("/{missionCode}")
+    @GetMapping("/lessons/{subject}")
+    Missions.LessonOverview lessons(@AuthenticationPrincipal Jwt jwt, @PathVariable Subject subject) {
+        return missions.lessons(jwt.getSubject(), subject.name());
+    }
+
+    @GetMapping("/missions/{missionCode}")
     Missions.Mission mission(@AuthenticationPrincipal Jwt jwt, @PathVariable String missionCode) {
         return missions.mission(jwt.getSubject(), missionCode);
     }
 
-    @PutMapping("/{missionCode}/progress")
+    @PutMapping("/missions/{missionCode}/progress")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void progress(@AuthenticationPrincipal Jwt jwt, @PathVariable String missionCode,
                   @Valid @RequestBody Missions.MissionProgress body) {

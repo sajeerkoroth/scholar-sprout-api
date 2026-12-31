@@ -84,6 +84,10 @@ public class GeneratorRegistry {
         if (VowelTeamWordGenerator.SKILL.equals(skill)) {
             return cache.computeIfAbsent(skill, s -> wordGenerator(s, "vowel_teams", VowelTeamWordGenerator::new));
         }
+        SpellingGenerator.Source spelling = SpellingGenerator.SOURCES.get(skill);
+        if (spelling != null) {
+            return cache.computeIfAbsent(skill, s -> wordGenerator(s, spelling.list(), spelling.build()));
+        }
         return Optional.empty();
     }
 
