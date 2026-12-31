@@ -304,10 +304,40 @@ paths:
           description: Caller is not a STUDENT
         "404":
           description: No child profile for this student yet
+  /me/lessons/{subject}:
+    get:
+      operationId: getMyLessons
+      summary: The topic lessons of a subject for the signed-in child (STUDENT only)
+      description: |
+        docs#181. Lessons that belong to a skill instead of a textbook chapter, so they need no book and no exam. The
+        child gets those of their own grade and one grade below. Topics with lessons of the highest grade come first. A
+        topic lesson is opened, played and checked as any mission (getMyMission, a session of kind MISSION).
+      tags: [mission]
+      parameters:
+        - name: subject
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/ExamSubjectName"
+      responses:
+        "200":
+          description: Lessons by topic; empty when there are none for this child
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LessonOverview"
+        "400":
+          description: Unknown subject
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile for this student yet
   /me/missions/{missionCode}:
     get:
       operationId: getMyMission
-      summary: One chapter mission with its steps (STUDENT only)
+      summary: One mission, of a chapter or a topic, with its steps (STUDENT only)
       description: |
         docs#106. The steps teach: they are played on the device, never graded, and carry their own answers. After the
         last step the child answers the mission's quick check, a session of kind MISSION, which the server grades.
@@ -331,7 +361,7 @@ paths:
         "403":
           description: Caller is not a STUDENT
         "404":
-          description: No child profile, or the mission is unknown, retired or of a grade above the child's
+          description: No child profile, or the mission is unknown, retired or not for the child's grade
   /me/missions/{missionCode}/progress:
     put:
       operationId: saveMyMissionProgress
@@ -364,7 +394,7 @@ paths:
         "403":
           description: Caller is not a STUDENT
         "404":
-          description: No child profile, or the mission is unknown, retired or of a grade above the child's
+          description: No child profile, or the mission is unknown, retired or not for the child's grade
   /me/books:
     get:
       operationId: getMyBooks
@@ -1741,11 +1771,37 @@ components:
             textbooks' current chapters only; absent when those are all done
         doneToday:
           type: boolean
-          description: True when the child completed a mission for the first time today (Asia/Qatar)
+          description: True when the child completed a chapter mission for the first time today (Asia/Qatar); topic lessons do not count
         chapters:
           type: array
           items:
             $ref: "#/components/schemas/ChapterMissions"
+    LessonOverview:
+      type: object
+      required: [topics]
+      properties:
+        next:
+          type: string
+          description: Code of the first lesson not done yet, in the order listed; absent when all are done
+        topics:
+          type: array
+          items:
+            $ref: "#/components/schemas/TopicLessons"
+    TopicLessons:
+      type: object
+      required: [skillCode, title, lessons]
+      properties:
+        skillCode:
+          type: string
+          example: S.MAT.WATER
+        title:
+          type: string
+          description: The skill's title
+        lessons:
+          type: array
+          description: In path order
+          items:
+            $ref: "#/components/schemas/MissionSummary"
     ChapterMissions:
       type: object
       required: [chapterCode, missions]
@@ -1764,11 +1820,11 @@ components:
       properties:
         code:
           type: string
-          description: Permanent mission code
+          description: Permanent mission code; a topic lesson has <skill code>.L<n>, e.g. S.MAT.WATER.L1
           example: NCERT.MM5.C02.M1
         number:
           type: integer
-          description: Place on the chapter's path
+          description: Place on the path of the chapter or topic
         title:
           type: string
         minutes:
@@ -1795,12 +1851,16 @@ components:
           description: Steps played, counted from the first one
     Mission:
       type: object
-      required: [code, chapterCode, title, minutes, done, points, playedSteps, steps]
+      required: [code, title, minutes, done, points, playedSteps, steps]
       properties:
         code:
           type: string
         chapterCode:
           type: string
+          description: The chapter it belongs to; always present for a chapter mission, absent for a topic lesson (docs#181)
+        skillCode:
+          type: string
+          description: The skill a topic lesson belongs to; absent for a chapter mission
         title:
           type: string
         minutes:

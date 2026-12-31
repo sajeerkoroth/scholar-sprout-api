@@ -33,6 +33,12 @@ class MissionImportTest {
             pack("content-v6.3.0", "6.3.0", mission("Bad atom", "M.TEST.ONE", "a,b", ""));
             pack("content-v6.4.0", "6.4.0", mission("No steps", "M.TEST.ONE", "scale-up", "").replace(
                 "{\"kind\":\"recap\",\"say\":\"Well done!\"}", ""));
+            pack("content-v6.5.0", "6.5.0", topic("\"skill\":\"M.TEST.TWO\",\"grade\":5", "M.TEST.ONE"));
+            pack("content-v6.6.0", "6.6.0", topic("\"skill\":\"M.TEST.TWO\",\"grade\":4", "M.TEST.TWO")); // not taught in 4
+            pack("content-v6.7.0", "6.7.0", topic("\"skill\":\"M.TEST.TWO\"", "M.TEST.TWO"));
+            pack("content-v6.8.0", "6.8.0", topic("\"skill\":\"M.TEST.ONE\",\"grade\":2", "M.TEST.TWO")); // not its prerequisite
+            pack("content-v6.9.0", "6.9.0",
+                topic("\"skill\":\"M.TEST.TWO\",\"grade\":5,\"chapter\":\"NCERT.TB5.C09\"", "M.TEST.ONE"));
         } catch (IOException e) {
             throw new ExceptionInInitializerError(e);
         }
@@ -72,6 +78,18 @@ class MissionImportTest {
             .containsExactly("New title");
     }
 
+    @Test
+    void aTopicLessonHasASkillAndAGradeInsteadOfAChapter() {
+        importer.importPack("content-v6.5.0");
+        assertThat(jdbc.sql("SELECT skill_code || ' ' || grade FROM content.mission WHERE chapter_code IS NULL")
+            .query(String.class).list()).containsExactly("M.TEST.TWO 5");
+        for (int minor = 6; minor <= 9; minor++) {
+            String tag = "content-v6." + minor + ".0";
+            assertThatThrownBy(() -> importer.importPack(tag)).as(tag).isInstanceOf(ContentPackException.class);
+        }
+        jdbc.sql("DELETE FROM content.mission WHERE chapter_code IS NULL").update();
+    }
+
     private List<String> titles() {
         return jdbc.sql("SELECT title FROM content.mission WHERE NOT retired").query(String.class).list();
     }
@@ -84,11 +102,19 @@ class MissionImportTest {
             """.formatted(title, skill, atom, extra);
     }
 
+    private static String topic(String belongs, String checked) {
+        return """
+            {"code":"M.TEST.TWO.L1",%s,"number":1,"title":"A topic lesson","minutes":4,
+             "check":[{"skill":"%s","atom":"scale-up"}],"steps":[{"kind":"recap","say":"Well done!"}],
+             "review":{"by":"test","human":{"by":"test","date":"2026-01-01"}}}
+            """.formatted(belongs, checked);
+    }
+
     private static void pack(String tag, String version, String mission) throws IOException {
         ContentPackImportTest.writePack(tag, version, """
             {"format":1,"version":"%s",
              "skills":[{"code":"M.TEST.ONE","title":"One","grade":2,"prerequisites":[]},
-                       {"code":"M.TEST.TWO","title":"Two","grade":5,"prerequisites":[]}],
+                       {"code":"M.TEST.TWO","title":"Two","grade":5,"prerequisites":[{"code":"M.TEST.ONE","strength":"S"}]}],
              "errorTags":[],"items":[],"wordlists":{},
              "chapters":[{"code":"NCERT.TB5.C09","book":"test-book","grade":5,"chapter":9,"title":"Test",
                "edition":"Test edition","source":"https://ncert.nic.in/textbook/pdf/test9.pdf",
