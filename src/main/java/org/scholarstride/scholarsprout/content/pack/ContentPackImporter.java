@@ -261,12 +261,14 @@ public class ContentPackImporter {
 
         for (Skill s : content.skills()) {
             jdbc.sql("""
-                    INSERT INTO content.skill (code, title, grade, grade_to, retired, replaced_by)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    INSERT INTO content.skill (code, title, grade, grade_to, retired, replaced_by, search_words)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT (code) DO UPDATE SET title = EXCLUDED.title, grade = EXCLUDED.grade,
-                      grade_to = EXCLUDED.grade_to, retired = EXCLUDED.retired, replaced_by = EXCLUDED.replaced_by
+                      grade_to = EXCLUDED.grade_to, retired = EXCLUDED.retired, replaced_by = EXCLUDED.replaced_by,
+                      search_words = EXCLUDED.search_words
                     """)
-                .params(s.code(), s.title(), s.grade(), s.gradeTo(), s.isRetired(), s.replacedBy()).update();
+                .params(s.code(), s.title(), s.grade(), s.gradeTo(), s.isRetired(), s.replacedBy(),
+                    s.words().toArray(String[]::new)).update();
         }
         jdbc.sql("DELETE FROM content.skill_prerequisite").update();
         for (Skill s : content.skills()) {

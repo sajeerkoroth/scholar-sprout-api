@@ -334,6 +334,70 @@ paths:
           description: Caller is not a STUDENT
         "404":
           description: No child profile for this student yet
+  /me/subjects/{subject}/topics:
+    get:
+      operationId: findMyTopics
+      summary: Find a topic of a subject by the words a child uses (STUDENT only)
+      description: |
+        docs#190. The topics (skills of the child's grade and below) that fit `q`, best first, at most 12. Spelling
+        mistakes and words spelled as they sound still find the topic. Without `q`, topics to start with: those the child
+        has begun and not mastered, then the highest grade; only ready ones. The search is not stored.
+      tags: [topic]
+      parameters:
+        - name: subject
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/ExamSubjectName"
+        - name: q
+          in: query
+          description: What the child typed
+          schema:
+            type: string
+            maxLength: 60
+      responses:
+        "200":
+          description: The topics; empty when nothing fits
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TopicList"
+        "400":
+          description: Unknown subject, or q is too long
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile for this student yet
+  /me/topics/{skillCode}:
+    get:
+      operationId: getMyTopic
+      summary: One topic, with all the signed-in child needs to master it (STUDENT only)
+      description: |
+        docs#190. Its lessons, whether it can be practised (a session of kind SKILL), how well the child knows it and what
+        to do next.
+      tags: [topic]
+      parameters:
+        - name: skillCode
+          in: path
+          required: true
+          schema:
+            type: string
+            example: M.TIME.HOUR
+      responses:
+        "200":
+          description: The topic
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Topic"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile yet, or no such topic for this child (unknown, retired or above their grade)
   /me/missions/{missionCode}:
     get:
       operationId: getMyMission
@@ -1802,6 +1866,78 @@ components:
           description: In path order
           items:
             $ref: "#/components/schemas/MissionSummary"
+    TopicList:
+      type: object
+      required: [topics]
+      properties:
+        topics:
+          type: array
+          items:
+            $ref: "#/components/schemas/TopicSummary"
+    TopicSummary:
+      type: object
+      required: [skillCode, title, ready, mastery, state]
+      properties:
+        skillCode:
+          type: string
+          example: M.TIME.HOUR
+        title:
+          type: string
+          description: The skill's title
+        ready:
+          type: boolean
+          description: It has a lesson or questions in the app; false is shown as coming soon
+        mastery:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: As in SkillMastery, but 0 for a NEW topic
+        state:
+          $ref: "#/components/schemas/MasteryState"
+    Topic:
+      type: object
+      required: [skillCode, title, subject, ready, canPractise, mastery, state, lessons, tryFirst]
+      properties:
+        skillCode:
+          type: string
+        title:
+          type: string
+        subject:
+          $ref: "#/components/schemas/ExamSubjectName"
+        ready:
+          type: boolean
+          description: As in TopicSummary
+        canPractise:
+          type: boolean
+          description: A session of kind SKILL can be started on it
+        mastery:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: As in TopicSummary
+        state:
+          $ref: "#/components/schemas/MasteryState"
+        nextReviewAt:
+          type: string
+          format: date-time
+          description: As in SkillMastery; absent for a NEW topic
+        next:
+          type: string
+          enum: [LESSON, PRACTISE, COME_BACK, DONE]
+          description: |
+            The server's advice; absent when the topic is not ready. LESSON: play the first lesson not done. PRACTISE:
+            practise it. COME_BACK: known well today; practise again from nextReviewAt, because only reviews on later days
+            make it mastered. DONE: mastered, or every lesson done when it has no questions.
+        lessons:
+          type: array
+          description: Its own lessons, then those of textbook chapters that check it, numbered as one path
+          items:
+            $ref: "#/components/schemas/MissionSummary"
+        tryFirst:
+          type: array
+          description: Up to 3 easier topics it builds on that the child can practise and has not mastered; advice, not a lock
+          items:
+            $ref: "#/components/schemas/TopicSummary"
     ChapterMissions:
       type: object
       required: [chapterCode, missions]
