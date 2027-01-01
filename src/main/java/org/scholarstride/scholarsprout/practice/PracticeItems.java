@@ -347,7 +347,12 @@ public class PracticeItems {
             stem.path("text").asString(""), media(stem.path("media")), null, List.copyOf(choices), null, null,
             body.path("caseSensitive").asBoolean(false), Map.of(), item.path("hint").asString(""),
             item.path("explanation").asString(""), item.path("atom").isString() ? item.path("atom").asString() : null,
-            null, body.path("readOptions").asBoolean(true));
+            null, body.path("readOptions").asBoolean(true), evidence(item.path("evidence")));
+    }
+
+    private static PracticeApi.PassageEvidence evidence(JsonNode e) {
+        return !e.isObject() ? null : new PracticeApi.PassageEvidence(e.path("page").asInt(),
+            e.path("sentences").valueStream().map(JsonNode::asInt).toList());
     }
 
     /** The picture an item names, or null when it names none. */
