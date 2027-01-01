@@ -17,19 +17,20 @@ import org.scholarstride.scholarsprout.content.diagram.Diagram;
  * @param atom         the fact or word the item tests (docs#32); stored on the attempt, never sent to the child.
  *                     Null only for a static item released without one
  * @param readOptions  a written question whose answers may be read aloud too (docs#184)
+ * @param evidence     a question of a reading story: the sentences that prove the answer (docs#179); sent only after it
  * @param diagram      a picture drawn by code for a generated item (docs#61); null when there is none
  */
 record PracticeItem(ItemRef ref, String type, String skillCode, int difficulty, String stemText,
                     PracticeApi.MediaRef media, String speak, List<Choice> choices, String numberAnswer,
                     String word, boolean caseSensitive, Map<String, String> errorTags, String hint,
-                    String explanation, String atom, Diagram diagram, boolean readOptions) {
+                    String explanation, String atom, Diagram diagram, boolean readOptions, PracticeApi.PassageEvidence evidence) {
 
     PracticeItem(ItemRef ref, String type, String skillCode, int difficulty, String stemText,
                  PracticeApi.MediaRef media, String speak, List<Choice> choices, String numberAnswer,
                  String word, boolean caseSensitive, Map<String, String> errorTags, String hint,
                  String explanation, String atom, Diagram diagram) {
         this(ref, type, skillCode, difficulty, stemText, media, speak, choices, numberAnswer, word, caseSensitive,
-            errorTags, hint, explanation, atom, diagram, false);
+            errorTags, hint, explanation, atom, diagram, false, null);
     }
 
     /** An item without a diagram. */

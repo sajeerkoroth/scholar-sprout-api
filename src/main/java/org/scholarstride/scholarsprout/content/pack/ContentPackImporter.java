@@ -28,6 +28,8 @@ import org.scholarstride.scholarsprout.content.pack.PackFormat.MediaEntry;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.MediaManifest;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.MediaPin;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.Mission;
+import org.scholarstride.scholarsprout.content.pack.PackFormat.Passage;
+import org.scholarstride.scholarsprout.content.pack.PackFormat.PassagePart;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.Prerequisite;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.Skill;
 import org.scholarstride.scholarsprout.content.pack.PackFormat.Wordlist;
@@ -49,11 +51,11 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>Fetch manifest.json and content.json for the tag.</li>
  *   <li>Check format, tag and the sha256 of content.json before touching the database.</li>
  *   <li>If the pack pins a media release, fetch it and check the sha256 of its manifest, of media.json and of every
- *       file, and that every image of an item or mission is in it.</li>
+ *       file, and that every image of an item, mission or passage is in it.</li>
  *   <li>Write everything in one transaction and make the pack the only active one.</li>
  * </ol>
- * The same tag with the same checksum is a no-op once active and its chapters and missions are stored; with a different checksum it is refused.
- * Skill, chapter and mission codes are never deleted (they are permanent); word lists are replaced; item versions are kept.
+ * The same tag with the same checksum is a no-op once active and its chapters, missions and passages are stored; with a different checksum it is refused.
+ * Skill, chapter, mission and passage codes are never deleted (they are permanent); word lists are replaced; item versions are kept.
  */
 @Service
 public class ContentPackImporter {
@@ -107,13 +109,14 @@ public class ContentPackImporter {
 
         checkChapters(tag, content);
         checkMissions(tag, content);
+        checkPassages(tag, content);
         List<Blob> media = media(tag, manifest.media(), content);
 
         ImportResult result = tx.execute(status -> write(tag, manifest, content, sha, media));
         if (!result.alreadyImported()) {
-            log.info("Imported content pack {} ({} skills, {} items, {} word lists, {} chapters, {} missions)", tag,
+            log.info("Imported content pack {} ({} skills, {} items, {} word lists, {} chapters, {} missions, {} passages)", tag,
                 result.counts().skills(), result.counts().items(), result.counts().wordlists(),
-                result.counts().chapters(), result.counts().missions());
+                result.counts().chapters(), result.counts().missions(), result.counts().passages());
             events.publishEvent(new ContentPackImported(tag));
         }
         return result;
@@ -172,6 +175,51 @@ public class ContentPackImporter {
         }
     }
 
+    /**
+     * As {@link #checkMissions}, for reading stories (docs#179): every page has a picture and sentences, and every
+     * question is in the pack, on its skill, in no practice pool (it makes no sense without the story) and proved by
+     * sentences that are there.
+     */
+    private static void checkPassages(String tag, Content content) {
+        Map<String, JsonNode> questions = content.items().stream().filter(i -> "MCQ".equals(i.path("type").asString("")))
+            .collect(Collectors.toMap(i -> i.path("id").asString("") + " " + i.path("skill").asString(""),
+                Function.identity(), (a, b) -> a.path("version").asInt() > b.path("version").asInt() ? a : b));
+        for (Passage p : content.passages()) {
+            if (Stream.of(p.code(), p.title(), p.level(), p.cover(), p.parts(), p.words(), p.credit()).anyMatch(Objects::isNull)
+                    || !p.level().matches("R[1-4]") || !isImage(p.cover()) || p.parts().isEmpty()
+                    || Stream.of(p.credit().text(), p.credit().licence(), p.credit().sourceUrl()).anyMatch(Objects::isNull)
+                    || p.parts().stream().anyMatch(t -> !complete(t))) {
+                throw ContentPackException.corrupt(tag, "passage " + p.code() + " is incomplete");
+            }
+            for (PassagePart part : p.parts()) {
+                if (!part.questions().stream().allMatch(q -> proved(part, questions.get(q.item() + " " + q.skill())))) {
+                    throw ContentPackException.corrupt(tag, "passage " + p.code() + " asks a question the pack does not"
+                        + " have, one that is also in practice, or one that no sentence proves");
+                }
+            }
+        }
+    }
+
+    private static boolean complete(PassagePart part) {
+        return part.pages() != null && part.questions() != null && !part.questions().isEmpty()
+            && part.pages().isArray() && !part.pages().isEmpty()
+            && part.pages().valueStream().allMatch(page -> isImage(page.path("picture")) && sentences(page) > 0);
+    }
+
+    private static long sentences(JsonNode page) {
+        return page.path("text").valueStream().flatMap(JsonNode::valueStream).filter(JsonNode::isString).count();
+    }
+
+    private static boolean proved(PassagePart part, JsonNode question) {
+        if (question == null || !question.path("pools").isMissingNode()) {
+            return false;
+        }
+        int page = question.path("evidence").path("page").asInt(0);
+        JsonNode proof = question.path("evidence").path("sentences");
+        return page >= 1 && page <= part.pages().size() && proof.isArray() && !proof.isEmpty()
+            && proof.valueStream().allMatch(s -> s.asInt(0) >= 1 && s.asInt(0) <= sentences(part.pages().get(page - 1)));
+    }
+
     /** The skills a topic lesson may ask: its own and the prerequisites. */
     private static Set<String> topic(String tag, Mission m, Skill skill) {
         if (skill == null || !skill.code().matches("[MES]\\..+") || m.grade() < skill.grade()
@@ -186,10 +234,12 @@ public class ContentPackImporter {
     private List<Blob> media(String tag, MediaPin pin, Content content) {
         List<JsonNode> refs = Stream.concat(
             content.items().stream().flatMap(ContentPackImporter::itemMedia),
-            content.missions().stream().flatMap(m -> images(m.steps()))).toList();
+            Stream.concat(content.missions().stream().flatMap(m -> images(m.steps())),
+                content.passages().stream().flatMap(p -> Stream.concat(images(p.cover()),
+                    p.parts().stream().flatMap(t -> images(t.pages())))))).toList();
         if (pin == null) {
             if (!refs.isEmpty()) {
-                throw ContentPackException.corrupt(tag, "items or missions show images but the pack pins no media release");
+                throw ContentPackException.corrupt(tag, "items, missions or passages show images but the pack pins no media release");
             }
             return List.of();
         }
@@ -276,15 +326,17 @@ public class ContentPackImporter {
                 "SELECT id, sha256, active, imported_at FROM content.content_pack WHERE tag = ? FOR UPDATE")
             .param(tag).query().listOfRows().stream().findFirst();
         ImportResult.Counts counts = new ImportResult.Counts(content.skills().size(), content.items().size(),
-            content.wordlists().size(), media.size(), content.chapters().size(), content.missions().size());
+            content.wordlists().size(), media.size(), content.chapters().size(), content.missions().size(),
+            content.passages().size());
 
         if (existing.isPresent()) {
             Map<String, Object> row = existing.get();
             if (!sha.equals(row.get("sha256"))) {
                 throw ContentPackException.conflict(tag);
             }
-            // A pack made active by an API from before chapters (docs#62) or missions (docs#106) is imported again.
-            if (Boolean.TRUE.equals(row.get("active")) && chaptersStored(content) && missionsStored(content)) {
+            // A pack made active by an API from before chapters (docs#62), missions (docs#106) or passages (docs#179) is imported again.
+            if (Boolean.TRUE.equals(row.get("active")) && chaptersStored(content) && missionsStored(content)
+                    && passagesStored(content)) {
                 return new ImportResult(tag, manifest.version(), sha, time(row.get("imported_at")), true,
                     true, counts);
             }
@@ -392,6 +444,22 @@ public class ContentPackImporter {
                 .update();
         }
 
+        for (Passage p : content.passages()) {
+            jdbc.sql("""
+                    INSERT INTO content.passage (code, title, level, grade, cover, parts, questions, words, credit, retired)
+                    VALUES (?, ?, ?, ?, CAST(? AS jsonb), CAST(? AS jsonb), CAST(? AS jsonb), CAST(? AS jsonb),
+                      CAST(? AS jsonb), ?)
+                    ON CONFLICT (code) DO UPDATE SET title = EXCLUDED.title, level = EXCLUDED.level, grade = EXCLUDED.grade,
+                      cover = EXCLUDED.cover, parts = EXCLUDED.parts, questions = EXCLUDED.questions,
+                      words = EXCLUDED.words, credit = EXCLUDED.credit, retired = EXCLUDED.retired
+                    """)
+                .params(p.code(), p.title(), p.level(), p.grade(), json.writeValueAsString(served(p.cover(), altBySha)),
+                    json.writeValueAsString(p.parts().stream().map(t -> served(t.pages(), altBySha)).toList()),
+                    json.writeValueAsString(p.parts().stream().map(PassagePart::questions).toList()),
+                    json.writeValueAsString(p.words()), json.writeValueAsString(p.credit()), p.isRetired())
+                .update();
+        }
+
         for (Blob b : media) {
             jdbc.sql("""
                     INSERT INTO content.media (sha256, media_id, mime, alt_text, bytes, data, media_tag, licence, credit,
@@ -420,6 +488,11 @@ public class ContentPackImporter {
     private boolean missionsStored(Content content) {
         return Set.copyOf(jdbc.sql("SELECT code FROM content.mission").query(String.class).list())
             .containsAll(content.missions().stream().map(Mission::code).toList());
+    }
+
+    private boolean passagesStored(Content content) {
+        return Set.copyOf(jdbc.sql("SELECT code FROM content.passage").query(String.class).list())
+            .containsAll(content.passages().stream().map(Passage::code).toList());
     }
 
     private <T> T read(String tag, byte[] bytes, Class<T> type) {

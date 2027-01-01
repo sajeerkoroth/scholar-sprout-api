@@ -19,11 +19,12 @@ final class PracticeApi {
     private PracticeApi() {
     }
 
-    /** SKILL: one skill, open-ended (docs#13). DAILY_MIX: mixed skills, a fixed number of items (docs#16). EXAM: the day's exam quest (docs#64). MISSION: a chapter mission's quick check (docs#106). BOOK: practice on one chapter of the child's textbook (docs#120). */
-    enum Kind { SKILL, DAILY_MIX, PLACEMENT, EXAM, MISSION, BOOK }
+    /** SKILL: one skill, open-ended (docs#13). DAILY_MIX: mixed skills, a fixed number of items (docs#16). EXAM: the day's exam quest (docs#64). MISSION: a chapter mission's quick check (docs#106). BOOK: practice on one chapter of the child's textbook (docs#120). PASSAGE: the questions of one part of a reading story (docs#179). */
+    enum Kind { SKILL, DAILY_MIX, PLACEMENT, EXAM, MISSION, BOOK, PASSAGE }
 
-    /** kind defaults to SKILL; skillCode is required for SKILL, missionCode for MISSION and chapterCode for BOOK; no other kind takes one. advanced (docs#131) is for BOOK only. */
-    record SessionStart(Kind kind, String skillCode, String missionCode, String chapterCode, Boolean advanced) {
+    /** kind defaults to SKILL; skillCode is required for SKILL, missionCode for MISSION, chapterCode for BOOK, and passageCode and part for PASSAGE; no other kind takes one. advanced (docs#131) is for BOOK only. */
+    record SessionStart(Kind kind, String skillCode, String missionCode, String chapterCode, Boolean advanced,
+                        String passageCode, Integer part) {
 
         boolean wantsAdvanced() {
             return Boolean.TRUE.equals(advanced);
@@ -31,9 +32,18 @@ final class PracticeApi {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record PracticeSession(UUID id, Kind kind, String skillCode, String missionCode, String chapterCode, List<String> skills, Integer itemCount,
+    record PracticeSession(UUID id, Kind kind, String skillCode, String missionCode, String chapterCode,
+                           String passageCode, Integer part, List<String> skills, Integer itemCount,
                            Integer answered, ExamQuest.Phase questPhase, String status, OffsetDateTime startedAt,
                            ServedItem item) {
+
+        /** A session of any kind but PASSAGE. */
+        PracticeSession(UUID id, Kind kind, String skillCode, String missionCode, String chapterCode,
+                        List<String> skills, Integer itemCount, Integer answered, ExamQuest.Phase questPhase,
+                        String status, OffsetDateTime startedAt, ServedItem item) {
+            this(id, kind, skillCode, missionCode, chapterCode, null, null, skills, itemCount, answered, questPhase,
+                status, startedAt, item);
+        }
     }
 
     /** Matches {@code PlacementStart}. */
@@ -77,7 +87,12 @@ final class PracticeApi {
     }
 
     record Feedback(String hint, String explanation, String correctAnswer,
-                    @JsonInclude(JsonInclude.Include.NON_NULL) MediaRef correctMedia) {
+                    @JsonInclude(JsonInclude.Include.NON_NULL) MediaRef correctMedia,
+                    @JsonInclude(JsonInclude.Include.NON_NULL) PassageEvidence evidence) {
+    }
+
+    /** Where a story proves the answer (docs#179): a page of its part and sentences of that page, both from 1. */
+    record PassageEvidence(int page, List<Integer> sentences) {
     }
 
     record Hint(int slot, String hint) {

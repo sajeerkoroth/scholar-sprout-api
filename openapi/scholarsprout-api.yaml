@@ -459,6 +459,88 @@ paths:
           description: Caller is not a STUDENT
         "404":
           description: No child profile, or the mission is unknown, retired or not for the child's grade
+  /me/passages:
+    get:
+      operationId: getMyPassages
+      summary: The reading stories for the signed-in child (STUDENT only)
+      description: |
+        docs#179. Stories of the child's own grade and one grade below, the highest grade first, then the easier level.
+      tags: [passage]
+      responses:
+        "200":
+          description: The stories; empty when there are none for this child
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PassageOverview"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile for this student yet
+  /me/passages/{passageCode}:
+    get:
+      operationId: getMyPassage
+      summary: One reading story, with its pages (STUDENT only)
+      description: |
+        docs#179. The text and pictures of every part, the meanings of some words, and the credit to show. It never has the
+        questions: a session of kind PASSAGE asks them.
+      tags: [passage]
+      parameters:
+        - name: passageCode
+          in: path
+          required: true
+          schema:
+            type: string
+          example: E.PASSAGE.RAINCOAT
+      responses:
+        "200":
+          description: The story
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Passage"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile, or the story is unknown, retired or not for the child's grade
+  /me/passages/{passageCode}/parts/{part}/open:
+    post:
+      operationId: openMyPassagePart
+      summary: The child starts to read a part of a story (STUDENT only)
+      description: |
+        docs#179. The server keeps when the part was first opened; opening it again changes nothing. Its questions can be
+        started after about half the time the part takes to read, or at once when the child has done the part before.
+      tags: [passage]
+      parameters:
+        - name: passageCode
+          in: path
+          required: true
+          schema:
+            type: string
+          example: E.PASSAGE.RAINCOAT
+        - name: part
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: When the questions can be started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PassageOpened"
+        "401":
+          description: Missing, expired or wrong-audience token
+        "403":
+          description: Caller is not a STUDENT
+        "404":
+          description: No child profile, or no such part of a story for this child
   /me/books:
     get:
       operationId: getMyBooks
@@ -1261,6 +1343,13 @@ paths:
         changes nothing. Neither moves the working level, a review date or a Power-up. Points and caps are the usual ones, but
         the 3-wrong points lock is not: advanced answers neither count towards it nor are held back by it.
 
+        kind PASSAGE (docs#179): needs passageCode and part. The written questions of one part of a reading story, in the
+        order of the story, which are served nowhere else. 409 until the part has been open long enough to be read (see
+        openMyPassagePart). Answering them all does the part, right or wrong. A right answer earns its normal points once
+        per child and question, and only the first answer to a question counts for mastery, because reading a
+        story again asks the same questions. There is no bonus. After an answer, feedback.evidence says where the story
+        proves it. Exam mode does not matter.
+
         Adaptive difficulty (docs#14): each item is served at the child's working level for the skill (1–5,
         level 1 for a new skill), which carries over from session to session. Two correct answers in a row
         move the level up one; one wrong answer holds it; two wrong answers in a row move it down one and the
@@ -1282,7 +1371,7 @@ paths:
                 $ref: "#/components/schemas/PracticeSession"
         "400":
           description: |
-            Missing skill code (kind SKILL), mission code (kind MISSION) or chapter code (kind BOOK), or a code or advanced sent with a kind that does not take it
+            Missing skill code (kind SKILL), mission code (kind MISSION), chapter code (kind BOOK) or passage code and part (kind PASSAGE), or a code or advanced sent with a kind that does not take it
         "401":
           description: Missing, expired or wrong-audience token
         "403":
@@ -1293,10 +1382,11 @@ paths:
             (kind SKILL), or the child has no playable skill at all (kind DAILY_MIX), or the exam's chapters have
             none (kind EXAM), or the mission is unknown, retired, above the child's grade or has no playable question
             (kind MISSION), or the chapter is not in a book the child follows, has no playable question, or with advanced
-            true has no advanced question (kind BOOK)
+            true has no advanced question (kind BOOK), or there is no such part of a story for the child (kind PASSAGE)
         "409":
           description: |
-            kind DAILY_MIX while exam mode is on; kind EXAM while it is off, or when today's quest is already done
+            kind DAILY_MIX while exam mode is on; kind EXAM while it is off, or when today's quest is already done;
+            kind PASSAGE before the part has been open long enough to be read
   /sessions/{sessionId}/next:
     get:
       operationId: getNextItem
@@ -1563,6 +1653,9 @@ components:
         missions:
           type: integer
           description: Chapter missions in the pack (0 for packs released before missions)
+        passages:
+          type: integer
+          description: Reading stories in the pack (docs#179; 0 for packs released before them)
     Chapter:
       type: object
       required: [code, publisher, book, number, title, outcomes, offlineActivities]
@@ -2775,6 +2868,133 @@ components:
         label:
           type: string
           description: Shown under the picture
+    PassageOverview:
+      type: object
+      required: [passages]
+      properties:
+        next:
+          type: string
+          description: Code of the first story with a part not done yet, in the order listed; absent when all are done
+        passages:
+          type: array
+          items:
+            $ref: "#/components/schemas/PassageSummary"
+    PassageSummary:
+      type: object
+      required: [code, title, level, cover, parts, partsDone]
+      properties:
+        code:
+          type: string
+          example: E.PASSAGE.RAINCOAT
+        title:
+          type: string
+        level:
+          $ref: "#/components/schemas/PassageLevel"
+        cover:
+          $ref: "#/components/schemas/MissionImagePicture"
+        parts:
+          type: integer
+          minimum: 1
+        partsDone:
+          type: integer
+          minimum: 0
+    PassageLevel:
+      type: string
+      enum: [R1, R2, R3, R4]
+      description: How hard the story is to read, from R1 (beginning to read) to R4
+    Passage:
+      type: object
+      required: [code, title, level, cover, parts, words, credit]
+      properties:
+        code:
+          type: string
+        title:
+          type: string
+        level:
+          $ref: "#/components/schemas/PassageLevel"
+        cover:
+          $ref: "#/components/schemas/MissionImagePicture"
+        parts:
+          type: array
+          items:
+            $ref: "#/components/schemas/PassagePart"
+        words:
+          type: array
+          description: Words of the story with their meaning, shown when the child taps the word
+          items:
+            $ref: "#/components/schemas/PassageWord"
+        credit:
+          $ref: "#/components/schemas/PassageCredit"
+    PassagePart:
+      type: object
+      required: [done, pages]
+      properties:
+        done:
+          type: boolean
+          description: The child has answered all its questions at least once
+        pages:
+          type: array
+          items:
+            $ref: "#/components/schemas/PassagePage"
+    PassagePage:
+      type: object
+      required: [picture, text]
+      properties:
+        picture:
+          $ref: "#/components/schemas/MissionImagePicture"
+        text:
+          type: array
+          description: The paragraphs of the page, each a list of sentences
+          items:
+            type: array
+            items:
+              type: string
+    PassageWord:
+      type: object
+      required: [word, meaning]
+      properties:
+        word:
+          type: string
+        meaning:
+          type: string
+    PassageCredit:
+      type: object
+      description: Who made the story; to be shown with it, as its licence asks
+      required: [text, licence, sourceUrl]
+      properties:
+        text:
+          type: string
+          description: The credit line
+        licence:
+          type: string
+          example: CC BY 4.0
+        sourceUrl:
+          type: string
+        changes:
+          type: string
+          description: What we changed
+    PassageOpened:
+      type: object
+      required: [questionsInSeconds]
+      properties:
+        questionsInSeconds:
+          type: integer
+          minimum: 0
+          description: Seconds until a session of kind PASSAGE can be started on this part; 0 when it can be now
+    PassageEvidence:
+      type: object
+      required: [page, sentences]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+          description: The page, counted from 1 within the part
+        sentences:
+          type: array
+          description: The sentences, counted from 1 through the whole page
+          items:
+            type: integer
+            minimum: 1
     CarryOver:
       type: object
       required: [skills]
@@ -2878,6 +3098,11 @@ components:
           description: |
             When the skill is next due for review: last practised + half-life, the moment its recall chance
             (2^(-days since last practised / half-life)) falls to 50%. Absent for a NEW skill.
+        playable:
+          type: boolean
+          description: |
+            Whether the skill can be practised on its own now (kind SKILL). False for one whose questions are only asked
+            within a reading story (docs#179) or a lesson, or are not in the active content.
         atoms:
           type: array
           description: |
@@ -3063,9 +3288,17 @@ components:
         advanced:
           type: boolean
           description: Kind BOOK only (docs#131). True asks for the chapter's advanced questions; absent is the same as false
+        passageCode:
+          type: string
+          description: Required for kind PASSAGE; not allowed for the other kinds
+          example: E.PASSAGE.RAINCOAT
+        part:
+          type: integer
+          minimum: 1
+          description: The part of the story; required for kind PASSAGE, not allowed for the other kinds
     SessionKind:
       type: string
-      enum: [SKILL, DAILY_MIX, PLACEMENT, EXAM, MISSION, BOOK]
+      enum: [SKILL, DAILY_MIX, PLACEMENT, EXAM, MISSION, BOOK, PASSAGE]
       default: SKILL
       description: |
         SKILL is one skill, open-ended; DAILY_MIX mixes skills and ends after itemCount answers (docs#16).
@@ -3073,6 +3306,7 @@ components:
         EXAM is the day's exam quest while exam mode is on; it ends after itemCount answers (docs#64).
         MISSION is the quick check of a chapter mission; it ends after itemCount answers (docs#106).
         BOOK is practice on one chapter of the child's textbook; it ends after itemCount answers (docs#120).
+        PASSAGE is the questions of one part of a reading story; it ends after itemCount answers (docs#179).
     QuestPhase:
       type: string
       enum: [LEARNING, REVISION, EXAM_EVE, WARM_UP]
@@ -3161,6 +3395,12 @@ components:
         chapterCode:
           type: string
           description: The chapter (kind BOOK)
+        passageCode:
+          type: string
+          description: The story (kind PASSAGE)
+        part:
+          type: integer
+          description: The part of the story (kind PASSAGE)
         skills:
           type: array
           items:
@@ -3327,6 +3567,9 @@ components:
         correctMedia:
           description: The picture of the right answer, when it has one (docs#184)
           $ref: "#/components/schemas/MediaRef"
+        evidence:
+          description: Questions of a reading story only (docs#179), where the story proves the right answer
+          $ref: "#/components/schemas/PassageEvidence"
     Hint:
       type: object
       required: [slot, hint]
