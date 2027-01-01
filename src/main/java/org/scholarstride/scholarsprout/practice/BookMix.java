@@ -2,14 +2,13 @@ package org.scholarstride.scholarsprout.practice;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.ToIntFunction;
 
 import org.scholarstride.scholarsprout.book.ChildBooks;
 import org.scholarstride.scholarsprout.content.catalog.ChapterCatalog;
@@ -23,8 +22,8 @@ import org.springframework.stereotype.Component;
 /**
  * How a child's textbooks steer the new and in-progress part of the Daily Mix (docs#122). In a subject with a book, that
  * part takes at most half its places from the current chapter, then skills of earlier chapters, then skills of lower
- * grades; nothing that only later chapters teach. With a book but no current chapter, any skill of the book. Each subject
- * keeps the number of places its open skills would have had without a book.
+ * grades; nothing that only later chapters teach. With a book but no current chapter, any skill of the book. How many
+ * places each subject gets does not depend on the book ({@link MixShares}).
  */
 @Component
 class BookMix {
@@ -84,55 +83,47 @@ class BookMix {
     }
 
     /**
-     * The skill of each of {@code places} practice slots.
+     * The skill of each of {@code places} practice slots: shared between the subjects (docs#172), and in a subject with a
+     * book as the book says; the skills of any other subject take turns.
      *
-     * @param skills the skills to choose from, all allowed, sorted by code
-     * @param open   the skills there would be without any book: they decide how many places each subject gets
+     * @param skills   the skills to choose from, all allowed, sorted by code
+     * @param capacity how many items a Mix can ask of a skill: a few when it has only written questions
      */
-    static List<String> fill(int places, List<String> skills, Collection<String> open, Map<String, Scope> scopes,
-                             LocalDate day) {
-        // Subjects with no book stay one list, taking turns as they always have.
-        Map<String, List<String>> groups = new LinkedHashMap<>();
-        skills.forEach(s -> groups.computeIfAbsent(group(s, scopes), g -> new ArrayList<>()).add(s));
-        if (places == 0 || groups.isEmpty()) {
-            return List.of();
-        }
-        Map<String, Integer> weights = new HashMap<>();
-        open.forEach(s -> weights.merge(group(s, scopes), 1, Integer::sum));
-        int[] shares = ExamQuest.shares(places,
-            groups.keySet().stream().mapToDouble(g -> weights.getOrDefault(g, 1)).toArray());
+    static List<String> fill(int places, List<String> skills, Map<String, Scope> scopes, MixShares shares, LocalDate day,
+                             ToIntFunction<String> capacity) {
+        Map<String, List<String>> subjects = new LinkedHashMap<>();
+        skills.forEach(s -> subjects.computeIfAbsent(SkillCatalog.subject(s), g -> new ArrayList<>()).add(s));
+        Map<String, Integer> most = new LinkedHashMap<>();
+        subjects.forEach((subject, its) -> most.put(subject,
+            its.stream().mapToInt(s -> Math.min(ExamQuest.ITEMS_PER_SKILL, capacity.applyAsInt(s))).sum()));
         List<List<String>> parts = new ArrayList<>();
-        int i = 0;
-        for (Map.Entry<String, List<String>> group : groups.entrySet()) {
-            int share = shares[i++];
-            Scope scope = scopes.get(group.getKey());
-            parts.add(scope == null ? cycle(DailyMix.rotatedForDay(group.getValue(), day), share)
-                : pick(share, group.getValue(), scope, day));
-        }
+        shares.places(places, most).forEach((subject, share) -> {
+            Scope scope = scopes.get(subject);
+            parts.add(scope == null ? cycle(DailyMix.rotatedForDay(subjects.get(subject), day), share, capacity)
+                : pick(share, subjects.get(subject), scope, day, capacity));
+        });
         return spread(parts);
     }
 
-    private static String group(String skill, Map<String, Scope> scopes) {
-        String subject = SkillCatalog.subject(skill);
-        return scopes.containsKey(subject) ? subject : "";
-    }
-
     /** One subject's places: up to half from the current chapter, no more than one review's worth for each skill. */
-    static List<String> pick(int places, List<String> skills, Scope scope, LocalDate day) {
+    static List<String> pick(int places, List<String> skills, Scope scope, LocalDate day, ToIntFunction<String> capacity) {
         List<String> current = DailyMix.rotatedForDay(skills.stream().filter(scope.current()::contains).toList(), day);
         List<String> others = new ArrayList<>(
             DailyMix.rotatedForDay(skills.stream().filter(scope.earlier()::contains).toList(), day));
         others.addAll(DailyMix.rotatedForDay(skills.stream().filter(scope.lower()::contains).toList(), day));
         int fromCurrent = others.isEmpty() ? places
             : Math.min(places == 1 ? 1 : places / 2, current.size() * ExamQuest.ITEMS_PER_SKILL);
-        return current.isEmpty() ? cycle(others, places)
-            : spread(List.of(cycle(current, fromCurrent), cycle(others, places - fromCurrent)));
+        return current.isEmpty() ? cycle(others, places, capacity)
+            : spread(List.of(cycle(current, fromCurrent, capacity), cycle(others, places - fromCurrent, capacity)));
     }
 
-    private static List<String> cycle(List<String> skills, int count) {
+    /** The skills in turn; one that has given all its items is passed over while another has some left. */
+    private static List<String> cycle(List<String> skills, int count, ToIntFunction<String> capacity) {
         List<String> out = new ArrayList<>();
-        for (int i = 0; i < count; i++) {
-            out.add(skills.get(i % skills.size()));
+        for (int round = 0; out.size() < count; round++) {
+            int turn = round;
+            List<String> left = skills.stream().filter(s -> capacity.applyAsInt(s) > turn).toList();
+            (left.isEmpty() ? skills : left).stream().limit(count - out.size()).forEach(out::add);
         }
         return out;
     }

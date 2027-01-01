@@ -150,8 +150,9 @@ class DailyMixV2Test {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"kind\":\"DAILY_MIX\"}"))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         assertThat((List<String>) JsonPath.read(earlyBody, "$.skills")).doesNotContain(FACTS34);
-        assertThat(jdbc.sql("SELECT slot_plan IS NULL FROM learner.practice_session WHERE id = ?::uuid")
-            .param((String) JsonPath.read(earlyBody, "$.id")).query(Boolean.class).single()).isTrue();
+        assertThat(jdbc.sql("SELECT array_to_string(slot_plan, ',') FROM learner.practice_session WHERE id = ?::uuid")
+            .param((String) JsonPath.read(earlyBody, "$.id")).query(String.class).single())
+            .doesNotContain("REVIEW", "REFRESHER", FACTS34);
 
         clock.now = clock.now.plus(Duration.ofDays(4));
         String body = mvc.perform(post("/api/v1/sessions").with(child(KID)).contentType(MediaType.APPLICATION_JSON)

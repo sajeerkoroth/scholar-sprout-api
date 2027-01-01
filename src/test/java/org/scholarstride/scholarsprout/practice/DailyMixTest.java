@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.IntStream;
 
 import com.jayway.jsonpath.JsonPath;
 
@@ -144,6 +143,14 @@ class DailyMixTest {
 
     // ---- helpers ------------------------------------------------------------------------------------------
 
+    /**
+     * What a first Mix serves on a day (docs#172): the one English skill 3 times, spread over today's first Maths skills.
+     */
+    List<String> served(List<String> skills, int items) {
+        List<String> maths = today(skills.stream().filter(s -> !s.equals(AI_AY)).toList()).subList(0, items - 3);
+        return BookMix.spread(List.of(List.of(AI_AY, AI_AY, AI_AY), maths));
+    }
+
     /** The turn-taking order on the test clock's Asia/Qatar day (docs#76). */
     List<String> today(List<String> skills) {
         return DailyMix.rotatedForDay(skills, LocalDate.ofInstant(clock.now, Points.ZONE));
@@ -239,28 +246,25 @@ class DailyMixTest {
         List<String> order = today(G2_SKILLS);
         assertThat((List<String>) JsonPath.read(started, "$.skills")).containsExactlyElementsOf(order);
         assertThat((Integer) JsonPath.read(started, "$.itemCount")).isEqualTo(DailyMix.JUNIOR_ITEMS);
-        assertThat((String) JsonPath.read(started, "$.item.skillCode")).isEqualTo(order.getFirst());
         List<String> skills = play(G2, JsonPath.read(started, "$.id"), DailyMix.JUNIOR_ITEMS);
-        // Turns go in today's rotated order and wrap round when the list is shorter than the Mix.
-        assertThat(skills).containsExactlyElementsOf(IntStream.range(0, DailyMix.JUNIOR_ITEMS)
-            .mapToObj(i -> order.get(i % order.size())).toList());
+        assertThat(skills).containsExactlyElementsOf(served(G2_SKILLS, DailyMix.JUNIOR_ITEMS));
     }
 
     @Test
-    void grade5ChildGetsTodaysFirstThirtyPlayableSkillsOnceEach() throws Exception {
+    void grade5ChildGetsTodaysFirstMathsSkillsOnceEachAndEnglish() throws Exception {
         // The times-table prerequisites (docs#32) are generated, so they are playable on any pack (Grade 3 skills).
         String started = startMix(G5);
         List<String> order = today(G5_SKILLS);
         assertThat((List<String>) JsonPath.read(started, "$.skills")).containsExactlyElementsOf(order);
         assertThat((Integer) JsonPath.read(started, "$.itemCount")).isEqualTo(DailyMix.EXPLORER_ITEMS);
-        // More skills than items since docs#60: today's first 30 skills once each, in order; the rotation (docs#76)
+        // More skills than items since docs#60: today's first 27 Maths skills once each, in order; the rotation (docs#76)
         // starts the next day one skill further, so every skill gets turns.
         assertThat(G5_SKILLS.size()).isGreaterThan(DailyMix.EXPLORER_ITEMS);
         List<String> skills = play(G5, JsonPath.read(started, "$.id"), DailyMix.EXPLORER_ITEMS);
-        List<String> served = order.subList(0, DailyMix.EXPLORER_ITEMS);
+        List<String> served = served(G5_SKILLS, DailyMix.EXPLORER_ITEMS);
         assertThat(skills).containsExactlyElementsOf(served);
         // Each item's skill keeps its own working level and guardrail rows.
-        List<String> sorted = served.stream().sorted().toList();
+        List<String> sorted = served.stream().distinct().sorted().toList();
         assertThat(jdbc.sql("SELECT skill_code FROM learner.skill_level WHERE child_sub = ? ORDER BY skill_code")
             .param(G5).query(String.class).list()).containsExactlyElementsOf(sorted);
         assertThat(jdbc.sql("SELECT DISTINCT skill_code FROM learner.attempt ORDER BY skill_code")
@@ -299,7 +303,8 @@ class DailyMixTest {
             + "(gen_random_uuid(), ?, 'parent-1', 3)").param(G3).update();
         List<String> open = null;
         Set<String> served = new java.util.HashSet<>();
-        for (int d = 0; open == null || d <= open.size() - DailyMix.JUNIOR_ITEMS; d++) {
+        int maths = DailyMix.JUNIOR_ITEMS - 3; // English has one skill here, 3 of the places (docs#172)
+        for (int d = 0; open == null || d <= open.size() - 1 - maths; d++) {
             clock.now = PointsTest.WEDNESDAY.plus(java.time.Duration.ofDays(d));
             // Only the rotation is under test: over this many days, skills played early would come due for
             // review and leave the turn-taking list, so each day starts with no mastery yet; and every answer is
@@ -317,7 +322,7 @@ class DailyMixTest {
             List<String> played = play(G3, id, DailyMix.JUNIOR_ITEMS, true);
             finish(G3, id);
             if (d == 0) {
-                assertThat(Set.copyOf(played)).hasSize(DailyMix.JUNIOR_ITEMS); // someone missed out on day one
+                assertThat(Set.copyOf(played)).hasSize(maths + 1); // someone missed out on day one
             }
             served.addAll(played);
         }

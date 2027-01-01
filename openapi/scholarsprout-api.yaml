@@ -1219,7 +1219,9 @@ paths:
 
         kind DAILY_MIX (docs#16): no skillCode. The Mix uses the child's focus skills when an ADMIN set them
         (those still active, in grade and playable; if none of them still is, the default below), otherwise every
-        active, playable skill at or below the child's grade. Items take turns between the skills (sorted by code); a static item of the active pack
+        active, playable skill at or below the child's grade. New practice is shared between the subjects with something to
+        ask first (docs#172: Maths 50, English 30, Science 20, at most 3 items a skill while other subjects can use the
+        places); focus skills are not. Items take turns between the skills of a subject (sorted by code); a static item of the active pack
         comes before the skill's generator. Its length is counted in items, not time: 15 for Grades 0–3
         (Junior, about 10 minutes) and 30 for Grade 4 and up (Explorer, about 15–20 minutes), fewer only when
         the skills have fewer items than that. The Mix is complete when that many items are answered (right or
@@ -1227,8 +1229,8 @@ paths:
         per child and within the daily cap. Finishing earlier ends it with no bonus.
         In a subject where the child follows a textbook (docs#122), the new and in-progress share follows it: at most
         half from the current chapter, then skills of earlier chapters, then lower-grade skills, and none that only later
-        chapters teach. With a book but no current chapter it is any skill of the book. The subject keeps the number of
-        items it would have had. Reviews, carry-over, Power-ups and focus skills are unchanged.
+        chapters teach. With a book but no current chapter it is any skill of the book. The subject keeps its share of
+        the items. Reviews, carry-over, Power-ups and focus skills are unchanged.
         While exam mode is on (docs#64) the Daily Mix is paused: starting one is a 409. After an exam, the child's
         carry-over skills open the Mix and take up to half of it, least recently practised first.
 
