@@ -629,13 +629,13 @@ class PracticeService {
         String skill = row.currentSkillCode();
         SlotPlan.Role role = row.role();
         Boolean late = late(row.isProof(), durationMs);
-        // Placement answers earn no points and leave the guardrails alone (DECISIONS, M4 mastery, answer B), and so do
-        // the answers of a Proof Round: they confirm points already earned (docs#160).
         // A story read again asks the same questions: each pays once, and only its first answer says what the child knows.
         if (row.isPassage()) { // one answer at a time per child, or two sessions on a part could both be the first
             jdbc.sql("SELECT 1 FROM learner.child_profile WHERE child_sub = ? FOR UPDATE").param(childSub).query().listOfRows();
         }
         boolean askedBefore = row.isPassage() && earlierAnswers(childSub, ref.id(), false);
+        // Placement answers earn no points and leave the guardrails alone (DECISIONS, M4 mastery, answer B), and so do
+        // the answers of a Proof Round: they confirm points already earned (docs#160).
         Points.Award award = row.isPlacement() || row.isProof()
             || askedBefore && earlierAnswers(childSub, ref.id(), true) ? Points.Award.NONE
             : row.advanced() ? points.forAdvancedAnswer(childSub, grade.correct(), row.currentHintUsed(), durationMs)

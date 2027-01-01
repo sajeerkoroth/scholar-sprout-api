@@ -525,37 +525,18 @@ class RewardTest {
     }
 
     @Test
-    void aWeekOfReadingStoriesOnlyNeedsNoProofRound() throws Exception {
-        set(TEN_QAR);
-        practise(5, 0);
-        makeStories();
-
-        clock.now = SUNDAY_AFTER;
-        mine().andExpect(jsonPath("$.proof").doesNotExist());
-        startProof().andExpect(status().isNotFound());
-        clock.now = WEDNESDAY_AFTER;
-        overview().andExpect(jsonPath("$.weeks[1].proof.status").value("NOT_NEEDED"))
-            .andExpect(jsonPath("$.weeks[1].proof.factor").value(1.0));
-    }
-
-    @Test
     void storyAnswersDoNotRaiseThePracticeTheProofRoundIsComparedWith() throws Exception {
         set(TEN_QAR);
         practise(10, 0);
-        makeStories();
+        jdbc.sql("""
+                UPDATE learner.practice_session SET kind = 'PASSAGE', passage_code = 'E.PASSAGE.TEST', passage_part = 1,
+                  mix_skills = ARRAY[skill_code], item_count = 10, skill_code = NULL
+                """).update();
         practise(5, 5);
         clock.now = SUNDAY_AFTER;
         proof(8, 15);
         overview().andExpect(jsonPath("$.weeks[1].proof.practicePercent").value(50))
             .andExpect(jsonPath("$.weeks[1].proof.factor").value(1.0));
-    }
-
-    /** Turns the sessions so far into the questions of a reading story, whose skills may have no practice questions. */
-    void makeStories() {
-        jdbc.sql("""
-                UPDATE learner.practice_session SET kind = 'PASSAGE', passage_code = 'E.PASSAGE.TEST', passage_part = 1,
-                  mix_skills = ARRAY[skill_code], item_count = 5, skill_code = NULL
-                """).update();
     }
 
     @Test
@@ -565,6 +546,23 @@ class RewardTest {
         startProof().andExpect(status().isNotFound());
         mine().andExpect(jsonPath("$.proof").doesNotExist());
         startSession("{\"kind\":\"PROOF\",\"skillCode\":\"" + PracticeSessionTest.MUL + "\"}").andExpect(status().isBadRequest());
+    }
+
+    /** Story questions are asked nowhere else (docs#179), so there would be nothing to ask and the week would be halved. */
+    @Test
+    void aWeekOfStoriesOnlyNeedsNoProofRound() throws Exception {
+        set(TEN_QAR);
+        practise(10, 0);
+        jdbc.sql("""
+                UPDATE learner.practice_session SET kind = 'PASSAGE', passage_code = 'E.PASSAGE.TEST', passage_part = 1,
+                  mix_skills = ARRAY[skill_code], item_count = 10, skill_code = NULL
+                """).update();
+        clock.now = SUNDAY_AFTER;
+        mine().andExpect(jsonPath("$.proof").doesNotExist());
+        startProof().andExpect(status().isNotFound());
+        clock.now = WEDNESDAY_AFTER;
+        overview().andExpect(jsonPath("$.weeks[1].proof.status").value("NOT_NEEDED"))
+            .andExpect(jsonPath("$.weeks[1].proof.factor").value(1.0));
     }
 
     /** A skill with this many written questions and no generator. */

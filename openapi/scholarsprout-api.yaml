@@ -1493,19 +1493,19 @@ paths:
         changes nothing. Neither moves the working level, a review date or a Power-up. Points and caps are the usual ones, but
         the 3-wrong points lock is not: advanced answers neither count towards it nor are held back by it.
 
-        kind PASSAGE (docs#179): needs passageCode and part. The written questions of one part of a reading story, in the
-        order of the story, which are served nowhere else. 409 until the part has been open long enough to be read (see
-        openMyPassagePart). Answering them all does the part, right or wrong. A right answer earns its normal points once
-        per child and question, and only the first answer to a question counts for mastery, because reading a
-        story again asks the same questions. There is no bonus. After an answer, feedback.evidence says where the story
-        proves it. Exam mode does not matter.
-
         kind PROOF (docs#160): takes no code. The Proof Round of the week that just ended, open Sunday to Tuesday
         (Asia/Qatar), one per week. Starting again goes on with the same questions (201, the same id). 10 questions for
         Grades 0–3 and 15 for Grade 4 and up: fresh ones on what earned points that week, and up to two on older mastered
         skills; fewer when the skills have only written questions and those run out. No hints. Each question has a time limit (secondsLeft on the item); a later answer is graded but does not
         count. Leaving does not stop the clock or change the open question. Answers earn no points; they do move mastery.
         The share of right answers, compared with the week's practice, sets how much of the week's points is payable.
+
+        kind PASSAGE (docs#179): needs passageCode and part. The written questions of one part of a reading story, in the
+        order of the story, which are served nowhere else. 409 until the part has been open long enough to be read (see
+        openMyPassagePart). Answering them all does the part, right or wrong. A right answer earns its normal points once
+        per child and question, and only the first answer to a question counts for mastery, because reading a
+        story again asks the same questions. There is no bonus. After an answer, feedback.evidence says where the story
+        proves it. Exam mode does not matter.
 
         Adaptive difficulty (docs#14): each item is served at the child's working level for the skill (1–5,
         level 1 for a new skill), which carries over from session to session. Two correct answers in a row
@@ -1544,8 +1544,8 @@ paths:
         "409":
           description: |
             kind DAILY_MIX while exam mode is on; kind EXAM while it is off, or when today's quest is already done;
-            kind PASSAGE before the part has been open long enough to be read;
-            kind PROOF when the week's Proof Round is already done
+            kind PROOF when the week's Proof Round is already done; kind PASSAGE before the part has been open long
+            enough to be read
   /sessions/{sessionId}/next:
     get:
       operationId: getNextItem
@@ -3421,7 +3421,7 @@ components:
           type: string
           enum: [NOT_YET, NOT_NEEDED, OPEN, DONE, MISSED]
           description: |
-            NOT_YET while the week runs; NOT_NEEDED when only lessons, reading stories or bonuses earned points; OPEN while the child
+            NOT_YET while the week runs; NOT_NEEDED when only lessons or bonuses earned points; OPEN while the child
             can take it; DONE when every question was answered; MISSED when its last day passed first (questions left
             count as wrong)
         factor:
@@ -3430,7 +3430,7 @@ components:
           maximum: 1
           description: |
             The share of right answers in the Proof Round divided by the share right without a hint in the week's practice,
-            reading stories left out, from 0.5 to 1. 1 while it is not known yet, 0.5 when no question was answered
+            from 0.5 to 1. 1 while it is not known yet, 0.5 when no question was answered
         questions:
           type: integer
         right:

@@ -362,8 +362,8 @@ public class Rewards {
     }
 
     /**
-     * Whether practice, not only lessons or reading stories, earned points that week. Both can ask about a skill that has
-     * no practice questions, and which skills have some changes with the content, but a week that is over must not change with it.
+     * Whether practice, not only lessons or stories, earned points that week. Those can ask about a skill that has no
+     * practice questions, and which skills have some changes with the content, but a week that is over must not change with it.
      */
     private boolean practised(String childSub, LocalDate week) {
         return jdbc.sql("""
