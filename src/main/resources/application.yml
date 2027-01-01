@@ -22,6 +22,12 @@ spring:
 scholarsprout:
   security:
     audience: scholarsprout-api
+  # How the Daily Mix shares new practice between subjects (docs#172); a subject with nothing to ask gives its share away.
+  daily-mix:
+    shares:
+      maths: 50
+      english: 30
+      science: 20
 
 server:
   shutdown: graceful
