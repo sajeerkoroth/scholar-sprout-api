@@ -82,7 +82,7 @@ public class Missions {
      * A child gets the topic lessons of their own grade and this many grades below (docs#181), so that an older child does
      * not collect points from every easy lesson. Everything that opens or lists a topic lesson uses {@link #OPEN}.
      */
-    static final int LESSON_GRADES_BELOW = 1;
+    public static final int LESSON_GRADES_BELOW = 1;
 
     /** Whether a child of {@code :grade} may open mission m, whose chapter is c (LEFT JOIN). */
     private static final String OPEN = """

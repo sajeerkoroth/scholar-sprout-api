@@ -33,6 +33,7 @@ import org.scholarstride.scholarsprout.exam.ExamSeasons;
 import org.scholarstride.scholarsprout.exam.ExamSeasons.QuestSubject;
 import org.scholarstride.scholarsprout.mastery.Mastery;
 import org.scholarstride.scholarsprout.mission.Missions;
+import org.scholarstride.scholarsprout.passage.Passages;
 import org.scholarstride.scholarsprout.points.Points;
 import org.scholarstride.scholarsprout.reward.Rewards;
 import org.springframework.http.HttpStatus;
@@ -69,7 +70,7 @@ class PracticeService {
                       Integer currentSlot, String currentItem, String currentSkillCode,
                       OffsetDateTime currentServedAt, boolean currentHintUsed, String slotPlan,
                       String currentRole, LocalDate questDay, String questPhase, String missionCode, boolean missionKnown,
-                      String chapterCode, boolean advanced, LocalDate proofWeek) {
+                      String chapterCode, boolean advanced, String passageCode, Integer passagePart, LocalDate proofWeek) {
 
         boolean isMix() {
             return Kind.DAILY_MIX.name().equals(kind);
@@ -87,9 +88,13 @@ class PracticeService {
             return Kind.BOOK.name().equals(kind);
         }
 
+        boolean isPassage() {
+            return Kind.PASSAGE.name().equals(kind);
+        }
+
         /** Several skills, complete after item_count answers. */
         boolean isFixedLength() {
-            return isMix() || isQuest() || isMission() || isBook() || isProof();
+            return isMix() || isQuest() || isMission() || isBook() || isPassage() || isProof();
         }
 
         boolean isProof() {
@@ -100,7 +105,7 @@ class PracticeService {
             return Kind.PLACEMENT.name().equals(kind);
         }
 
-        /** The skills of a Mix, quest, mission or chapter in serving order; the one skill of a SKILL session. */
+        /** The skills of a Mix, quest, mission, chapter or story in serving order; the one skill of a SKILL session. */
         List<String> skills() {
             return isFixedLength() ? Arrays.asList(mixSkills.split(",")) : List.of(skillCode);
         }
@@ -133,7 +138,7 @@ class PracticeService {
         started_at, finished_at, next_slot, current_slot, current_item::text AS current_item, current_skill_code,
         current_served_at, current_hint_used, array_to_string(slot_plan, ',') AS slot_plan, current_slot_role AS current_role,
         quest_day, quest_phase, mission_code, mission_known, chapter_code, advanced,
-        proof_week
+        passage_code, passage_part, proof_week
         """;
 
     private final JdbcClient jdbc;
@@ -148,6 +153,7 @@ class PracticeService {
     private final ExamSeasons exams;
     private final ExamQuest quests;
     private final Missions missions;
+    private final Passages passages;
     private final ChildBooks books;
     private final BookPractice bookPractice;
     private final ChapterCatalog chapters;
@@ -156,7 +162,7 @@ class PracticeService {
 
     PracticeService(JdbcClient jdbc, JsonMapper json, PracticeItems items, SkillLevels levels, Points points,
                     DailyMix mix, Mastery mastery, Placement placement, PowerUps powerUps,
-                    ExamSeasons exams, ExamQuest quests, Missions missions, ChildBooks books,
+                    ExamSeasons exams, ExamQuest quests, Missions missions, Passages passages, ChildBooks books,
                     BookPractice bookPractice, ChapterCatalog chapters, Rewards rewards, ProofPlan proofs) {
         this.rewards = rewards;
         this.proofs = proofs;
@@ -164,6 +170,7 @@ class PracticeService {
         this.bookPractice = bookPractice;
         this.chapters = chapters;
         this.missions = missions;
+        this.passages = passages;
         this.exams = exams;
         this.quests = quests;
         this.placement = placement;
@@ -280,6 +287,32 @@ class PracticeService {
         SessionRow row = lock(childSub, id);
         ServedItem first = serve(row).orElse(null);
         return new PracticeSession(id, Kind.MISSION, null, missionCode, null, skills, slots.size(), null, null,
+            row.status(), row.startedAt(), first);
+    }
+
+    /**
+     * Starts the questions of one part of a reading story (docs#179), in story order. 404 when the child has no such part
+     * or the active pack none of its questions, 409 while the part cannot have been read yet.
+     */
+    @Transactional
+    public PracticeSession startPassage(String childSub, String passageCode, int part) {
+        List<SlotPlan.Planned> planned = passages.questions(childSub, passageCode, part).stream()
+            .flatMap(q -> items.written(q.item(), q.skill())
+                .map(w -> new SlotPlan.Planned(SlotPlan.Role.PRACTICE, q.skill(), null, false, w)).stream()).toList();
+        if (planned.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No question on this part of the story");
+        }
+        List<String> skills = planned.stream().map(SlotPlan.Planned::skillCode).distinct().toList();
+        UUID id = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO learner.practice_session (id, child_sub, kind, passage_code, passage_part, mix_skills,
+                  item_count, slot_plan)
+                VALUES (?, ?, 'PASSAGE', ?, ?, string_to_array(?, ','), ?, string_to_array(?, ','))
+                """).params(id, childSub, passageCode, part, String.join(",", skills), planned.size(),
+                planned.stream().map(SlotPlan.Planned::encode).collect(Collectors.joining(","))).update();
+        SessionRow row = lock(childSub, id);
+        ServedItem first = serve(row).orElse(null);
+        return new PracticeSession(id, Kind.PASSAGE, null, null, null, passageCode, part, skills, planned.size(), null, null,
             row.status(), row.startedAt(), first);
     }
 
@@ -596,9 +629,15 @@ class PracticeService {
         String skill = row.currentSkillCode();
         SlotPlan.Role role = row.role();
         Boolean late = late(row.isProof(), durationMs);
+        // A story read again asks the same questions: each pays once, and only its first answer says what the child knows.
+        if (row.isPassage()) { // one answer at a time per child, or two sessions on a part could both be the first
+            jdbc.sql("SELECT 1 FROM learner.child_profile WHERE child_sub = ? FOR UPDATE").param(childSub).query().listOfRows();
+        }
+        boolean askedBefore = row.isPassage() && earlierAnswers(childSub, ref.id(), false);
         // Placement answers earn no points and leave the guardrails alone (DECISIONS, M4 mastery, answer B), and so do
         // the answers of a Proof Round: they confirm points already earned (docs#160).
-        Points.Award award = row.isPlacement() || row.isProof() ? Points.Award.NONE
+        Points.Award award = row.isPlacement() || row.isProof()
+            || askedBefore && earlierAnswers(childSub, ref.id(), true) ? Points.Award.NONE
             : row.advanced() ? points.forAdvancedAnswer(childSub, grade.correct(), row.currentHintUsed(), durationMs)
             : points.forAnswer(childSub, skill, grade.correct(), row.currentHintUsed(), durationMs, role.isReview());
         jdbc.sql("""
@@ -615,11 +654,11 @@ class PracticeService {
                 durationMs, award.points(), item.atom(), role.name(), row.advanced())
             .update();
         points.record(childSub, sessionId, req.attemptId(), award);
-        if (!row.isPlacement() && !row.advanced() && !row.isProof()) {
+        if (!row.isPlacement() && !row.advanced() && !row.isProof() && !askedBefore) {
             levels.record(childSub, skill, grade.correct());
         }
         // A late answer in a Proof Round may have been looked up, so it says nothing about what the child knows.
-        if (!row.advanced() && !Boolean.TRUE.equals(late)) {
+        if (!row.advanced() && !askedBefore && !Boolean.TRUE.equals(late)) {
             mastery.record(childSub, skill, item.atom(), ref.difficulty(), grade.correct(), row.currentHintUsed(),
                 durationMs);
         } else if (row.advanced() && grade.correct()) { // a child tries advanced questions freely: a wrong answer changes nothing
@@ -636,6 +675,8 @@ class PracticeService {
                 missions.completed(childSub, row.missionCode(), sessionId, row.missionKnown());
             } else if (row.isQuest()) { // chapter practice pays no bonus
                 exams.questCompleted(childSub, sessionId, row.questDay());
+            } else if (row.isPassage()) {
+                passages.completed(childSub, row.passageCode(), row.passagePart());
             }
         }
         if (row.isPlacement()) {
@@ -643,7 +684,7 @@ class PracticeService {
                 .ifPresent(p -> placement.afterAnswer(p, grade.correct() && !row.currentHintUsed()));
         } else if (role == SlotPlan.Role.POWER_UP) {
             powerUps.afterPowerUpAnswer(childSub, grade.correct() && !row.currentHintUsed());
-        } else if (!row.advanced() && !row.isProof()) {
+        } else if (!row.advanced() && !row.isProof() && !askedBefore) {
             powerUps.afterPractice(childSub, skill, grade.errorTag());
         }
         return result(req.attemptId(), row.currentSlot(), grade.correct(), grade.errorTag(), row.currentHintUsed(),
@@ -702,6 +743,12 @@ class PracticeService {
             .query(Integer.class).single();
     }
 
+    /** Whether the child has answered a written question before, or has been paid for it. */
+    private boolean earlierAnswers(String childSub, UUID itemId, boolean paid) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM learner.attempt WHERE child_sub = ? AND item_id = ? AND points_awarded >= ?)")
+            .params(childSub, itemId, paid ? 1 : 0).query(Boolean.class).single();
+    }
+
     private int right(UUID sessionId) {
         return jdbc.sql("SELECT count(*) FROM learner.attempt WHERE session_id = ? AND correct").param(sessionId)
             .query(Integer.class).single();
@@ -749,6 +796,9 @@ class PracticeService {
         // left, skills take turns, and a skill with nothing left to serve passes its turn to the next one.
         List<String> plan = row.plan();
         Optional<SlotPlan.Planned> planned = SlotPlan.at(plan, slot);
+        if (row.isPassage() && planned.isEmpty()) {
+            return Optional.empty(); // a story asks its own questions only
+        }
         // A written question the plan names (docs#184) is kept for its own slot, so no check asks it twice.
         Set<String> notNow = new HashSet<>(servedStatic);
         notNow.addAll(SlotPlan.written(plan));
@@ -928,6 +978,7 @@ class PracticeService {
     private static AttemptResult result(UUID attemptId, int slot, boolean correct, String errorTag, boolean hintUsed,
                                         int points, Boolean late, PracticeItem item) {
         return new AttemptResult(attemptId, slot, correct, errorTag, hintUsed, points, late,
-            new Feedback(item.hint(), item.explanation(), item.correctAnswer(), item.correctMedia()));
+            new Feedback(item.hint(), item.explanation(), item.correctAnswer(), item.correctMedia(),
+                item.evidence()));
     }
 }

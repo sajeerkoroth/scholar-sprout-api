@@ -212,7 +212,7 @@ class BookMixTest {
         follow(C2);
         List<String> practice = mix().practice();
         assertThat(practice).contains(AI_AY);
-        assertThat(maths(practice)).isBetween(27L, 29L); // English has 1 of about 70 open skills, so still a place or two
+        assertThat(maths(practice)).isEqualTo(27); // English has 1 open skill here, so 3 places and no more (docs#172)
     }
 
     @Test
@@ -255,9 +255,10 @@ class BookMixTest {
     }
 
     @Test
-    void withNoBookTheMixIsAsBefore() throws Exception {
+    void withNoBookEverySkillMayCome() throws Exception {
         Mix mix = mix();
-        assertThat(mix.slots()).isEmpty();
+        assertThat(mix.practice()).hasSize(30);
+        assertThat(maths(mix.practice())).isEqualTo(27);
         assertThat(mix.skills()).containsExactlyInAnyOrderElementsOf(DailyMixTest.G5_SKILLS);
     }
 
@@ -269,7 +270,7 @@ class BookMixTest {
         Scope scope = new Scope(Set.copyOf(current), Set.of("M.E1"), Set.of("M.L1"));
         List<String> skills = List.of("M.C1", "M.C2", "M.C3", "M.C4", "M.C5", "M.E1", "M.L1");
         for (int places = 1; places <= 30; places++) {
-            List<String> picked = BookMix.pick(places, skills, scope, DAY);
+            List<String> picked = BookMix.pick(places, skills, scope, DAY, s -> 99);
             assertThat(picked).hasSize(places);
             assertThat(picked.stream().filter(current::contains).count()).isEqualTo(places == 1 ? 1 : places / 2);
         }
@@ -279,23 +280,22 @@ class BookMixTest {
     void earlierChaptersComeBeforeLowerGrades() {
         Scope scope = new Scope(Set.of("M.C1"), Set.of("M.E1", "M.E2", "M.E3"), Set.of("M.L1", "M.L2"));
         List<String> skills = List.of("M.C1", "M.E1", "M.E2", "M.E3", "M.L1", "M.L2");
-        assertThat(BookMix.pick(6, skills, scope, DAY)).containsOnlyOnce("M.E1", "M.E2", "M.E3")
+        assertThat(BookMix.pick(6, skills, scope, DAY, s -> 99)).containsOnlyOnce("M.E1", "M.E2", "M.E3")
             .doesNotContain("M.L1", "M.L2");
-        assertThat(BookMix.pick(8, skills, scope, DAY)).containsOnlyOnce("M.E1", "M.E2", "M.E3", "M.L1", "M.L2");
+        assertThat(BookMix.pick(8, skills, scope, DAY, s -> 99)).containsOnlyOnce("M.E1", "M.E2", "M.E3", "M.L1", "M.L2");
     }
 
     @Test
     void theCurrentChapterFillsTheSubjectOnlyWhenNothingElseIsOpen() {
         Scope scope = new Scope(Set.of("M.C1"), Set.of("M.E1"), Set.of());
-        assertThat(BookMix.pick(4, List.of("M.C1"), scope, DAY)).containsOnly("M.C1").hasSize(4);
-        assertThat(BookMix.pick(4, List.of("M.E1"), scope, DAY)).containsOnly("M.E1").hasSize(4);
+        assertThat(BookMix.pick(4, List.of("M.C1"), scope, DAY, s -> 99)).containsOnly("M.C1").hasSize(4);
+        assertThat(BookMix.pick(4, List.of("M.E1"), scope, DAY, s -> 99)).containsOnly("M.E1").hasSize(4);
     }
 
     @Test
     void aSubjectWithNothingAllowedGivesItsPlacesToTheOthers() {
         Map<String, Scope> scopes = Map.of("MATHS", new Scope(Set.of(), Set.of(), Set.of()));
-        assertThat(BookMix.fill(5, List.of("E.A"), List.of("E.A", "M.X", "M.Y"), scopes, DAY)).hasSize(5)
-            .containsOnly("E.A");
-        assertThat(BookMix.fill(0, List.of("E.A"), List.of("E.A"), scopes, DAY)).isEmpty();
+        assertThat(BookMix.fill(5, List.of("E.A"), scopes, MixSharesTest.DEFAULT, DAY, s -> 99)).hasSize(5).containsOnly("E.A");
+        assertThat(BookMix.fill(0, List.of("E.A"), scopes, MixSharesTest.DEFAULT, DAY, s -> 99)).isEmpty();
     }
 }

@@ -35,6 +35,8 @@ import org.springframework.web.server.ResponseStatusException;
  *       Relearning (all of them when none is left). Sorted by code, then rotated to start at a different skill
  *       each Asia/Qatar day (docs#76), so a list longer than the Mix still gives every skill turns; they take
  *       turns.</li>
+ *   <li>Subjects (docs#172): with more than one subject to ask, that share is split between them first
+ *       ({@link MixShares}), and the skills of each subject take turns.</li>
  *   <li>Textbooks (docs#122): in a subject with a book, that share follows the book instead ({@link BookMix}).</li>
  *   <li>Reviews (30%, {@value #REVIEW_SHARE_PERCENT}% of the items, when any skill needs one): a Rusty (or
  *       Relearning) skill gets a refresher block first, {@value #REFRESHER_ITEMS} items in a row, the first with
@@ -74,10 +76,12 @@ class DailyMix {
     private final PowerUps powerUps;
     private final ExamSeasons exams;
     private final BookMix books;
+    private final MixShares shares;
 
     DailyMix(JdbcClient jdbc, PracticeItems items, Mastery mastery, PowerUps powerUps, ExamSeasons exams,
-             BookMix books) {
+             BookMix books, MixShares shares) {
         this.books = books;
+        this.shares = shares;
         this.exams = exams;
         this.jdbc = jdbc;
         this.items = items;
@@ -163,9 +167,11 @@ class DailyMix {
                 plan.set(at, new SlotPlan.Planned(SlotPlan.Role.POWER_UP, POWER_UP_SKILL, false).encode());
             }
         }
-        if (!scopes.isEmpty()) {
-            List<String> turns = BookMix.fill((int) plan.stream().filter(String::isEmpty).count(), pool,
-                open.isEmpty() ? inGrade : open, scopes, today);
+        boolean moreSubjects = pool.stream().map(SkillCatalog::subject).distinct().count() > 1;
+        if (!scopes.isEmpty() || focus.isEmpty() && moreSubjects) {
+            Map<String, Integer> capacity = new HashMap<>();
+            List<String> turns = BookMix.fill((int) plan.stream().filter(String::isEmpty).count(), pool, scopes, shares,
+                today, s -> capacity.computeIfAbsent(s, c -> items.sessionCapacity(c).orElse(Integer.MAX_VALUE)));
             int next = 0;
             for (int i = 0; i < itemCount; i++) {
                 if (plan.get(i).isEmpty()) {

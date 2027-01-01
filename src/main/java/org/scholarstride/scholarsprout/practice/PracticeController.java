@@ -53,7 +53,16 @@ class PracticeController {
         if (body.wantsAdvanced() && body.kind() != Kind.BOOK) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only a book session can be advanced");
         }
-        if (body.kind() == Kind.BOOK) {
+        if ((body.passageCode() != null || body.part() != null) && body.kind() != Kind.PASSAGE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only a passage session takes a passageCode and part");
+        }
+        if (body.kind() == Kind.PASSAGE) {
+            if (body.passageCode() == null || body.passageCode().isBlank() || body.part() == null || body.part() < 1
+                    || body.skillCode() != null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A passage session takes a passageCode and part only");
+            }
+            started = practice.startPassage(jwt.getSubject(), body.passageCode(), body.part());
+        } else if (body.kind() == Kind.BOOK) {
             if (body.chapterCode() == null || body.chapterCode().isBlank() || body.skillCode() != null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A book session takes a chapterCode only");
             }

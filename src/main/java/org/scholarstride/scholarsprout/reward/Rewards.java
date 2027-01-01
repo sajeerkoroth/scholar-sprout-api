@@ -361,15 +361,15 @@ public class Rewards {
     }
 
     /**
-     * Whether practice, not only lessons, earned points that week. A lesson can ask about a skill that has no practice
-     * questions, and which skills have some changes with the content, but a week that is over must not change with it.
+     * Whether practice, not only lessons or stories, earned points that week. Those can ask about a skill that has no
+     * practice questions, and which skills have some changes with the content, but a week that is over must not change with it.
      */
     private boolean practised(String childSub, LocalDate week) {
         return jdbc.sql("""
                 SELECT EXISTS (SELECT 1 FROM learner.points_ledger l
                 JOIN learner.attempt a ON a.id = l.attempt_id
                 JOIN learner.practice_session s ON s.id = a.session_id
-                WHERE l.child_sub = ? AND l.awarded_at >= ? AND l.awarded_at < ? AND NOT a.advanced AND s.kind <> 'MISSION')
+                WHERE l.child_sub = ? AND l.awarded_at >= ? AND l.awarded_at < ? AND NOT a.advanced AND s.kind NOT IN ('MISSION', 'PASSAGE'))
                 """).params(childSub, start(week), start(week.plusWeeks(1))).query(Boolean.class).single();
     }
 

@@ -10,18 +10,21 @@ import java.util.SplittableRandom;
 import java.util.function.Function;
 
 import org.scholarstride.scholarsprout.content.generator.GeneratedItem.Dictation;
+import org.scholarstride.scholarsprout.content.generator.GeneratedItem.FillBlank;
 import org.scholarstride.scholarsprout.content.generator.GeneratedItem.GeneratorRef;
 import org.scholarstride.scholarsprout.content.generator.GeneratedItem.Mcq;
 import org.scholarstride.scholarsprout.content.generator.GeneratedItem.Option;
 
 /**
- * Spelling questions from a word list of the content repo, for the eight skills of docs#173. {@link SpellingRules} says
- * what a list entry means and which mistakes children make with it; this class turns that into items:
+ * Questions from a word list of the content repo, for the eight spelling skills of docs#173 ({@link SpellingRules}) and the
+ * five grammar skills of docs#174 ({@link GrammarRules}). The rules say what a list entry means and which mistakes children
+ * make with it; this class turns that into items:
  * <ul>
  *   <li>1: choose, 3 options, easier words (Double letters may have 2 options)</li>
  *   <li>2: choose, 3 options, any word</li>
  *   <li>3: choose, up to 4 options</li>
- *   <li>4-5: dictation (hear the word, type it); Homophones, which nobody can tell apart by ear, stays choose-only</li>
+ *   <li>4-5: dictation (hear the word, type it); Homophones, which nobody can tell apart by ear, stays choose-only;
+ *       grammar never uses dictation, and some of its skills ask the child to type the missing word instead</li>
  * </ul>
  * An import replaces the word lists, so {@link #pinned} names every entry an item uses and the item rebuilt for grading
  * is the one served.
@@ -71,6 +74,11 @@ public final class SpellingGenerator implements ItemGenerator {
             return true;
         }
 
+        /** Whether the child types the word missing from {@link #ask}'s stem instead of choosing it. */
+        default boolean typed(Word word, int difficulty) {
+            return false;
+        }
+
         /** Whether the entry suits this difficulty. */
         default boolean suits(Word word, int difficulty) {
             return difficulty > 1 || word.easy();
@@ -101,7 +109,7 @@ public final class SpellingGenerator implements ItemGenerator {
         }
     }
 
-    /** The generators of docs#173 by skill: the word list's name and how to build the generator from it. */
+    /** The generators of docs#173 and docs#174 by skill: the word list's name and how to build the generator from it. */
     record Source(String list, Function<List<String>, ItemGenerator> build) {
     }
 
@@ -109,8 +117,10 @@ public final class SpellingGenerator implements ItemGenerator {
 
     private static Map<String, Source> sources() {
         Map<String, Source> map = new HashMap<>();
-        SpellingRules.ALL.forEach((list, rule) ->
-            map.put(rule.skill(), new Source(list, words -> new SpellingGenerator(rule, words))));
+        for (Map<String, Rule> rules : List.of(SpellingRules.ALL, GrammarRules.ALL)) {
+            rules.forEach((list, rule) ->
+                map.put(rule.skill(), new Source(list, words -> new SpellingGenerator(rule, words))));
+        }
         return Map.copyOf(map);
     }
 
@@ -189,6 +199,11 @@ public final class SpellingGenerator implements ItemGenerator {
                 new Dictation(word.answer(), word.answer(), Map.copyOf(word.wrong())), word.hint(), word.explanation(), ref, word.answer());
         }
         Ask ask = rule.ask(word, plan.others(), req.difficulty(), plan.roll(), plan.rng());
+        String spoken = ask.spoken() == null ? null : "tts:" + ask.spoken();
+        if (rule.typed(word, req.difficulty())) {
+            return new GeneratedItem("FILL_BLANK", req.skill(), req.difficulty(), ask.stem(), spoken,
+                new FillBlank(word.answer(), Map.copyOf(word.wrong())), ask.hint(), ask.explanation(), ref, word.answer());
+        }
         List<Option> pool = new ArrayList<>(ask.wrong());
         MulFacts69Generator.shuffle(pool, plan.rng());
         List<Option> options = new ArrayList<>();
@@ -196,7 +211,7 @@ public final class SpellingGenerator implements ItemGenerator {
         options.addAll(pool.subList(0, Math.min(pool.size(), req.difficulty() < 3 ? 2 : 3)));
         MulFacts69Generator.shuffle(options, plan.rng());
         return new GeneratedItem("MCQ", req.skill(), req.difficulty(), ask.stem(),
-            ask.spoken() == null ? null : "tts:" + ask.spoken(), new Mcq(List.copyOf(options)), ask.hint(),
+            spoken, new Mcq(List.copyOf(options)), ask.hint(),
             ask.explanation(), ref, word.answer());
     }
 

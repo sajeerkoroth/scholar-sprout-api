@@ -44,12 +44,13 @@ final class PackFormat {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Content(int format, String version, List<Skill> skills, List<ErrorTag> errorTags, List<JsonNode> items,
-                   Map<String, Wordlist> wordlists, List<Chapter> chapters, List<Mission> missions) {
+                   Map<String, Wordlist> wordlists, List<Chapter> chapters, List<Mission> missions, List<Passage> passages) {
 
-        /** Packs before content-v0.4.0 have no chapters, and those before missions (docs#106) no missions. */
+        /** Packs before content-v0.4.0 have no chapters, those before docs#106 no missions and before docs#179 no passages. */
         Content {
             chapters = chapters == null ? List.of() : chapters;
             missions = missions == null ? List.of() : missions;
+            passages = passages == null ? List.of() : passages;
         }
     }
 
@@ -101,6 +102,30 @@ final class PackFormat {
     /** One question of a mission's quick check: an atom, or the id of a written question (docs#184). */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Check(String skill, String atom, String item) {
+    }
+
+    /** A reading story (docs#179, content schemas/passage.schema.json); its pictures are stored as a mission's are. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Passage(String code, String title, String level, int grade, JsonNode cover, List<PassagePart> parts,
+                   List<Word> words, Credit credit, Boolean retired) {
+
+        boolean isRetired() {
+            return Boolean.TRUE.equals(retired);
+        }
+    }
+
+    /** {@code pages}: picture and text, paragraphs of sentences. {@code questions}: written questions, in story order. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record PassagePart(JsonNode pages, List<Check> questions) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Word(String word, String meaning) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Credit(String text, String licence, String sourceUrl, String changes) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

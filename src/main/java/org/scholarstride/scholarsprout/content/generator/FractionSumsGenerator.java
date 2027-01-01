@@ -75,7 +75,7 @@ final class FractionSumsGenerator extends ChapterGenerator {
     }
 
     /** The biggest denominator to pick: 12 or less half the time at every level, so simple fractions never go away. */
-    private static int biggest(int top, SplittableRandom rng) {
+    static int biggest(int top, SplittableRandom rng) {
         return rng.nextBoolean() ? Math.min(top, SIMPLE) : top;
     }
 
@@ -87,7 +87,7 @@ final class FractionSumsGenerator extends ChapterGenerator {
     }
 
     /** The options of one question: the answer in simplest form and wrong ones with their tags. */
-    private static final class Options {
+    static final class Options {
 
         private final F right;
         private final Map<String, String> wrong = new LinkedHashMap<>();
@@ -119,15 +119,20 @@ final class FractionSumsGenerator extends ChapterGenerator {
             F s = simplest(right);
             add(s.n() + 1, s.d(), ErrorTags.OFF_BY_ONE);
             add(s.n() - 1, s.d(), ErrorTags.OFF_BY_ONE);
-            String rewrite = right.text().equals(answer()) ? ""
-                : right.n() > right.d() ? " Then write the answer as a mixed number in simplest form."
+            String rewrite = simple() ? ""
+                : right.n() > right.d() && right.n() % right.d() != 0 ? " Then write the answer as a mixed number in simplest form."
                 : " Then write the answer in simplest form.";
             return Question.choice(atom, stem, answer(), wrong, hint + rewrite, explanation);
         }
 
+        /** Nothing left to rewrite: already in simplest form, or a whole number (kept as 12/1). */
+        private boolean simple() {
+            return right.d() == 1 || right.text().equals(answer());
+        }
+
         /** {@code 10/12}, then its simplest form when that is written differently. */
         String result() {
-            return right.text() + (right.text().equals(answer()) ? "." : ", which is the same as " + answer() + ".");
+            return simple() ? answer() + "." : right.text() + (", which is the same as " + answer() + ".");
         }
     }
 
@@ -158,7 +163,7 @@ final class FractionSumsGenerator extends ChapterGenerator {
     }
 
     /** A fraction below 1 in simplest form; a unit fraction at difficulty 1. */
-    private static F proper(int den, int d, SplittableRandom rng) {
+    static F proper(int den, int d, SplittableRandom rng) {
         int n;
         do {
             n = d == 1 ? 1 : between(rng, 1, den - 1);
@@ -277,7 +282,7 @@ final class FractionSumsGenerator extends ChapterGenerator {
     // Mixed numbers: change them to improper fractions, then multiply.
 
     /** A mixed number kept in its two parts. */
-    private record Mixed(int whole, F part) {
+    record Mixed(int whole, F part) {
 
         String text() {
             return Fractions.mixed(whole, part.n(), part.d());
@@ -292,7 +297,7 @@ final class FractionSumsGenerator extends ChapterGenerator {
         }
     }
 
-    private static Mixed mixed(int d, SplittableRandom rng) {
+    static Mixed mixed(int d, SplittableRandom rng) {
         return new Mixed(between(rng, 1, d <= 3 ? 3 : 5), proper(between(rng, 2, List.of(4, 5, 6, 8, 12).get(d - 1)), d, rng));
     }
 

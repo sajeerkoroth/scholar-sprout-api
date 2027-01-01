@@ -52,12 +52,12 @@ ALTER TABLE learner.practice_session
     ADD COLUMN proof_week DATE;                                   -- PROOF: the week it checks, a Sunday
 ALTER TABLE learner.practice_session DROP CONSTRAINT practice_session_kind_check;
 ALTER TABLE learner.practice_session ADD CONSTRAINT practice_session_kind_check
-    CHECK (kind IN ('SKILL', 'DAILY_MIX', 'PLACEMENT', 'EXAM', 'MISSION', 'BOOK', 'PROOF')); -- PROOF: the week's Proof Round
+    CHECK (kind IN ('SKILL', 'DAILY_MIX', 'PLACEMENT', 'EXAM', 'MISSION', 'BOOK', 'PASSAGE', 'PROOF')); -- PROOF: the week's Proof Round
 ALTER TABLE learner.practice_session DROP CONSTRAINT practice_session_kind_shape;
 ALTER TABLE learner.practice_session ADD CONSTRAINT practice_session_kind_shape CHECK (
     (kind = 'SKILL' AND skill_code IS NOT NULL AND mix_skills IS NULL AND item_count IS NULL)
     OR (kind = 'PLACEMENT' AND skill_code IS NULL AND mix_skills IS NULL AND item_count IS NULL)
-    OR (kind IN ('DAILY_MIX', 'EXAM', 'MISSION', 'BOOK', 'PROOF')
+    OR (kind IN ('DAILY_MIX', 'EXAM', 'MISSION', 'BOOK', 'PASSAGE', 'PROOF')
         AND skill_code IS NULL AND cardinality(mix_skills) > 0 AND item_count IS NOT NULL));
 ALTER TABLE learner.practice_session ADD CONSTRAINT practice_session_proof_shape
     CHECK ((kind = 'PROOF') = (proof_week IS NOT NULL));

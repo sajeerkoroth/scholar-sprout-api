@@ -233,6 +233,10 @@ public final class ErrorTags {
     // Order of operations (chapter CORDOVA.MME5.C03, docs#117)
     public static final String ORDER_NOT_FOLLOWED = "ORDER_NOT_FOLLOWED";
 
+    // Reciprocals and dividing fractions (chapter CORDOVA.MME5.C05, docs#117)
+    public static final String FRAC_NOT_INVERTED = "FRAC_NOT_INVERTED";
+    public static final String FRAC_WRONG_PART_INVERTED = "FRAC_WRONG_PART_INVERTED";
+
     // English spelling (docs#173)
     public static final String CK_K_SWAP = "CK_K_SWAP";
     public static final String Y_END_SPELLING = "Y_END_SPELLING";
@@ -251,6 +255,23 @@ public final class ErrorTags {
     public static final String SILENT_DROPPED = "SILENT_DROPPED";
     public static final String SILENT_LETTER_MIXED = "SILENT_LETTER_MIXED";
     public static final String PREFIX_MIXED = "PREFIX_MIXED";
+
+    // English grammar (docs#174)
+    public static final String ARTICLE_A_AN = "ARTICLE_A_AN";
+    public static final String ARTICLE_BY_LETTER = "ARTICLE_BY_LETTER";
+    public static final String ARTICLE_THE_MISSED = "ARTICLE_THE_MISSED";
+    public static final String PLURAL_REGULAR = "PLURAL_REGULAR";
+    public static final String PLURAL_DOUBLE = "PLURAL_DOUBLE";
+    public static final String PLURAL_F_VES = "PLURAL_F_VES";
+    public static final String PLURAL_O_ES = "PLURAL_O_ES";
+    public static final String PRONOUN_WHO = "PRONOUN_WHO";
+    public static final String PRONOUN_NUMBER = "PRONOUN_NUMBER";
+    public static final String PRONOUN_FORM = "PRONOUN_FORM";
+    public static final String TENSE_REGULAR_PAST = "TENSE_REGULAR_PAST";
+    public static final String TENSE_TIME_WORD = "TENSE_TIME_WORD";
+    public static final String TENSE_FORM = "TENSE_FORM";
+    public static final String AGREEMENT_NUMBER = "AGREEMENT_NUMBER";
+    public static final String AGREEMENT_NEAREST_WORD = "AGREEMENT_NEAREST_WORD";
 
     public static final Set<String> ALL = Set.of(NEIGHBOUR_FACT, ADD_NOT_MULTIPLY, SWAPPED_DIGITS,
         OFF_BY_ONE_GROUP, AI_AY_SWAP, LONG_A_A_E, VOWEL_DROPPED, VOWEL_TEAM_SWAP, MAGIC_E_FOR_TEAM,
@@ -295,10 +316,13 @@ public final class ErrorTags {
         HCF_LCM_MIXED, COMMON_FACTOR_NOT_HIGHEST, COMMON_MULTIPLE_NOT_LOWEST,
         FRAC_DENOMINATORS_DIFFERENT, FRAC_SUBTRACTED_DENOMINATORS, FRAC_WHOLE_TIMES_BOTH,
         FRAC_TIMES_WRONG_PART, FRAC_DENOMINATOR_NOT_MULTIPLIED, FRAC_MIXED_PART_NOT_MULTIPLIED,
-        ORDER_NOT_FOLLOWED,
+        ORDER_NOT_FOLLOWED, FRAC_NOT_INVERTED, FRAC_WRONG_PART_INVERTED,
         CK_K_SWAP, Y_END_SPELLING, Y_SOUND_MIXED, SOFT_C_AS_S, SOFT_C_LETTER_AFTER, DOUBLE_MISSED,
         SUFFIX_NOT_DOUBLED, SUFFIX_KEPT_E, SUFFIX_KEPT_Y, SUFFIX_Y_CHANGED, SUFFIX_S_ES, SUFFIX_EXTRA_DOUBLE,
-        SUFFIX_ED_BY_SOUND, HOMOPHONE_MIXED, SILENT_DROPPED, SILENT_LETTER_MIXED, PREFIX_MIXED);
+        SUFFIX_ED_BY_SOUND, HOMOPHONE_MIXED, SILENT_DROPPED, SILENT_LETTER_MIXED, PREFIX_MIXED,
+        ARTICLE_A_AN, ARTICLE_BY_LETTER, ARTICLE_THE_MISSED, PLURAL_REGULAR, PLURAL_DOUBLE, PLURAL_F_VES,
+        PLURAL_O_ES, PRONOUN_WHO, PRONOUN_NUMBER, PRONOUN_FORM, TENSE_REGULAR_PAST, TENSE_TIME_WORD, TENSE_FORM,
+        AGREEMENT_NUMBER, AGREEMENT_NEAREST_WORD);
 
     private ErrorTags() {
     }

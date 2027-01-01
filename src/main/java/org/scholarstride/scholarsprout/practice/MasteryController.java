@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -43,7 +44,7 @@ class MasteryController {
     /** Matches {@code SkillMastery}. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record SkillMastery(String skillCode, int mastery, Forgetting.State state, Instant nextReviewAt,
-                        List<AtomMastery> atoms) {
+                        boolean playable, List<AtomMastery> atoms) {
     }
 
     /** Matches {@code MasteryOverview}. */
@@ -82,14 +83,15 @@ class MasteryController {
         Instant now = mastery.now();
         TreeSet<String> codes = new TreeSet<>(items.playableAmong(inGrade));
         codes.addAll(rated.keySet());
+        Set<String> playable = Set.copyOf(items.playableAmong(List.copyOf(codes)));
         List<SkillMastery> skills = codes.stream().map(code -> {
             Mastery.Rating r = rated.get(code);
             if (r == null || r.attempts() == 0) {
                 return new SkillMastery(code, r == null ? EloRule.display(EloRule.START) : r.display(),
-                    Forgetting.State.NEW, null, atoms.getOrDefault(code, List.of()));
+                    Forgetting.State.NEW, null, playable.contains(code), atoms.getOrDefault(code, List.of()));
             }
             return new SkillMastery(code, r.display(), r.state(now), r.memory().dueAt(),
-                atoms.getOrDefault(code, List.of()));
+                playable.contains(code), atoms.getOrDefault(code, List.of()));
         }).toList();
         return new MasteryOverview(skills);
     }
