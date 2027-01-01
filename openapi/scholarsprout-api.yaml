@@ -2054,6 +2054,11 @@ components:
         - $ref: "#/components/schemas/MissionWhyStep"
         - $ref: "#/components/schemas/MissionMeetStep"
         - $ref: "#/components/schemas/MissionSortStep"
+        - $ref: "#/components/schemas/MissionRaceStep"
+        - $ref: "#/components/schemas/MissionHalvesStep"
+        - $ref: "#/components/schemas/MissionSidesStep"
+        - $ref: "#/components/schemas/MissionHopStep"
+        - $ref: "#/components/schemas/MissionLandStep"
     MissionTalkStep:
       type: object
       required: [kind, say]
@@ -2531,6 +2536,144 @@ components:
         picture:
           type: boolean
           description: False asks for the answer first and shows the rows only when the child needs help. True when absent.
+    MissionRaceStep:
+      type: object
+      required: [kind, say, ask, races, done]
+      description: >-
+        Two robots each run a fraction of the same track (docs#157). The app says what the race shows, then done.
+      properties:
+        kind:
+          type: string
+          enum: [race]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        ask:
+          type: string
+          enum: [where, who]
+          description: >-
+            where: the child puts a flag where each robot will stop, any guess is fine, and then they run. who: the child
+            picks who goes further, with the half line on the track, and then they run
+        races:
+          type: array
+          description: The first is played. After a wrong pick (who) the next one is, and after the last the first again
+          items:
+            type: object
+            required: [blue, yellow]
+            properties:
+              blue:
+                $ref: "#/components/schemas/MissionFraction"
+              yellow:
+                $ref: "#/components/schemas/MissionFraction"
+    MissionHalvesStep:
+      type: object
+      required: [kind, say, find, done]
+      description: >-
+        Build different fractions that stop exactly on the half line (docs#157); every run shows where the fraction ends.
+      properties:
+        kind:
+          type: string
+          enum: [halves]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        find:
+          type: integer
+          description: How many different fractions to find, with at most 12 parts
+    MissionSidesStep:
+      type: object
+      required: [kind, say, fractions, done]
+      description: >-
+        Say of each fraction whether it is before the half or past it, then see the robot run it (docs#157).
+      properties:
+        kind:
+          type: string
+          enum: [sides]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        fractions:
+          type: array
+          description: Asked in this order; none is equal to one half
+          items:
+            $ref: "#/components/schemas/MissionFraction"
+    MissionHopStep:
+      type: object
+      required: [kind, say, from, to, done]
+      description: >-
+        Hop a frog along the number line to a fly, in tens and ones, any way the child likes (docs#157).
+      properties:
+        kind:
+          type: string
+          enum: [hop]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        from:
+          type: integer
+          description: Where the frog starts
+        to:
+          type: integer
+          description: Where the fly is, further on
+        late:
+          type: boolean
+          description: The hop of 10 comes only after five hops of 1, so the child sees why it helps. False when absent
+        back:
+          type: boolean
+          description: The child may also hop back 1. False when absent
+        fewest:
+          type: boolean
+          description: Only the way with the fewest hops finishes the step; any way does when absent or false
+    MissionLandStep:
+      type: object
+      required: [kind, say, sums, done]
+      description: >-
+        Say where the frog will land, then see it hop the tens and the ones (docs#157).
+      properties:
+        kind:
+          type: string
+          enum: [land]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        sums:
+          type: array
+          description: The first is asked. After a mistake the next one is, and after the last the first again
+          items:
+            type: object
+            required: [from, change]
+            properties:
+              from:
+                type: integer
+              change:
+                type: integer
+                description: How many it hops on
+    MissionFraction:
+      type: object
+      required: [run, parts]
+      description: A part of the track, run/parts
+      properties:
+        run:
+          type: integer
+          description: Parts to run, the top number
+        parts:
+          type: integer
+          description: Equal parts of the whole track, the bottom number
     MissionOption:
       type: object
       required: [text, right, reply]
