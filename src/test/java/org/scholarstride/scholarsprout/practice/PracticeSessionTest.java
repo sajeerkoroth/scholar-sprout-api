@@ -172,7 +172,7 @@ class PracticeSessionTest {
         return switch (item.type()) {
             case "MCQ" -> item.choices().stream().filter(PracticeItem.Choice::correct).findFirst().orElseThrow().id();
             case "NUMBER" -> " " + item.numberAnswer() + " "; // spaces are trimmed
-            case "DICTATION" -> item.word().toUpperCase(); // spelling is case-insensitive
+            case "DICTATION", "FILL_BLANK" -> item.word().toUpperCase(); // spelling is case-insensitive
             default -> throw new IllegalStateException(item.type());
         };
     }
@@ -187,8 +187,9 @@ class PracticeSessionTest {
     }
 
     static void assertNoAnswers(String servedJson) {
-        assertThat(servedJson).doesNotContain("\"correct\"", "\"errorTag\"", "\"errorTags\"", "\"answer\"",
-            "\"word\"", "\"explanation\"", "\"hint\"", "\"generator\"", "\"seed\"");
+        // Field names, with their colon: "answer" is also a word children spell (docs#173).
+        assertThat(servedJson).doesNotContain("\"correct\":", "\"errorTag\":", "\"errorTags\":", "\"answer\":",
+            "\"word\":", "\"explanation\":", "\"hint\":", "\"generator\":", "\"seed\":");
     }
 
     /** Answers every item right until {@code count} items were served; returns the item types seen. */
@@ -563,6 +564,45 @@ class PracticeSessionTest {
             }
             assertThat(jdbc.sql("SELECT count(DISTINCT skill_code) FROM learner.attempt").query(Long.class).single())
                 .isEqualTo(8);
+        } finally {
+            skills.keySet().forEach(list -> jdbc.sql("DELETE FROM content.wordlist WHERE name = ?").param(list).update());
+            events.publishEvent(new ContentPackImported("content-v0.2.0"));
+        }
+    }
+
+    /** The five grammar skills of docs#174 with their real lists: a whole session of each, right and wrong. */
+    @Test
+    void grammarSkillsPlayAWholeSession() throws Exception {
+        Map<String, String> skills = Map.of("articles", "E.GRAM.ARTICLES", "plurals", "E.GRAM.PLURALS",
+            "pronouns", "E.GRAM.PRONOUNS", "tenses", "E.GRAM.TENSES", "agreement", "E.GRAM.AGREEMENT");
+        JsonNode lists;
+        try (InputStream in = getClass().getResourceAsStream("/grammar/wordlists.json")) {
+            lists = json.readTree(in.readAllBytes());
+        }
+        try {
+            skills.forEach((list, skill) -> jdbc.sql("INSERT INTO content.wordlist (name, skill_code, words) "
+                + "VALUES (?, ?, CAST(? AS jsonb))").params(list, skill, lists.path(list).toString()).update());
+            events.publishEvent(new ContentPackImported("grammar lists"));
+            Set<String> typed = new HashSet<>();
+            for (String skill : skills.values()) {
+                String id = start("child-g5", skill);
+                for (int slot = 0; slot < 16; slot++) {
+                    String served = next("child-g5", id);
+                    PracticeItem item = current(id);
+                    assertNoAnswers(served);
+                    JsonNode q = json.readTree(served);
+                    assertThat(q.path("speak").asString("")).as(served).contains("blank");
+                    if (item.type().equals("FILL_BLANK")) {
+                        typed.add(skill);
+                        assertThat(q.has("options")).as(served).isFalse();
+                    }
+                    answer("child-g5", id, UUID.randomUUID(), slot, slot % 7 == 6 ? knownWrong(item).getKey()
+                        : rightResponse(item)).andExpect(status().isOk());
+                }
+            }
+            assertThat(typed).containsExactlyInAnyOrder("E.GRAM.PLURALS", "E.GRAM.TENSES");
+            assertThat(jdbc.sql("SELECT count(DISTINCT skill_code) FROM learner.attempt").query(Long.class).single())
+                .isEqualTo(5);
         } finally {
             skills.keySet().forEach(list -> jdbc.sql("DELETE FROM content.wordlist WHERE name = ?").param(list).update());
             events.publishEvent(new ContentPackImported("content-v0.2.0"));

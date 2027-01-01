@@ -36,7 +36,7 @@ public record GeneratedItem(
     }
 
     /** Type-specific body. Only the shapes the pilot generators need. */
-    public sealed interface Body permits Mcq, NumberAnswer, Dictation {
+    public sealed interface Body permits Mcq, NumberAnswer, Dictation, FillBlank {
     }
 
     /** MCQ: exactly one correct option; every other option carries an error tag. */
@@ -52,5 +52,9 @@ public record GeneratedItem(
 
     /** DICTATION: hear a word, type it; known misspellings map to error tags. */
     public record Dictation(String word, String tts, Map<String, String> errorTags) implements Body {
+    }
+
+    /** FILL_BLANK: read a sentence with a gap, type the missing word; known mistakes map to error tags. */
+    public record FillBlank(String word, Map<String, String> errorTags) implements Body {
     }
 }

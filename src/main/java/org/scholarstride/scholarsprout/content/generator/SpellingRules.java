@@ -566,7 +566,7 @@ final class SpellingRules {
         }
     }
 
-    private static String cap(String w) {
+    static String cap(String w) {
         return Character.toUpperCase(w.charAt(0)) + w.substring(1);
     }
 }

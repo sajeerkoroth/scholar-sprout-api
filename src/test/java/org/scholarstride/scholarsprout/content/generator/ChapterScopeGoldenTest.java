@@ -76,6 +76,7 @@ class ChapterScopeGoldenTest {
             case Mcq m -> m.options().toString();
             case NumberAnswer n -> n.answer() + new TreeMap<>(n.errorTags()).toString();
             case GeneratedItem.Dictation w -> w.word();
+            case GeneratedItem.FillBlank w -> w.word();
         };
         sha.update(String.join("|", i.type(), i.stem(), i.stemAudio(), body, i.hint(), i.explanation(), i.atom(),
             Integer.toString(i.generator().version()), String.valueOf(i.diagram())).getBytes(StandardCharsets.UTF_8));

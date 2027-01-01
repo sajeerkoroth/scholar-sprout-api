@@ -58,7 +58,7 @@ record PracticeItem(ItemRef ref, String type, String skillCode, int difficulty, 
         return switch (type) {
             case "MCQ" -> choices.stream().filter(Choice::correct).map(Choice::words).findFirst().orElseThrow();
             case "NUMBER" -> numberAnswer;
-            case "DICTATION" -> word;
+            case "DICTATION", "FILL_BLANK" -> word;
             default -> throw new IllegalStateException("unsupported item type " + type);
         };
     }

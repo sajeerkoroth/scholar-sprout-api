@@ -81,6 +81,7 @@ class GeneratorSelfTest {
                     assertThat(num.errorTags()).as(where).doesNotContainKey(answer);
                     assertThat(ErrorTags.ALL).as(where).containsAll(num.errorTags().values());
                 }
+                case GeneratedItem.FillBlank f -> throw new AssertionError("GrammarGeneratorTest covers these: " + where);
                 case Dictation dict -> {
                     assertThat(dict.word()).as(where).isEqualTo(answer);
                     assertThat(dict.errorTags()).as(where).doesNotContainKey(answer).isNotEmpty();
