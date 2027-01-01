@@ -525,6 +525,21 @@ class RewardTest {
     }
 
     @Test
+    void storyAnswersDoNotRaiseThePracticeTheProofRoundIsComparedWith() throws Exception {
+        set(TEN_QAR);
+        practise(10, 0);
+        jdbc.sql("""
+                UPDATE learner.practice_session SET kind = 'PASSAGE', passage_code = 'E.PASSAGE.TEST', passage_part = 1,
+                  mix_skills = ARRAY[skill_code], item_count = 10, skill_code = NULL
+                """).update();
+        practise(5, 5);
+        clock.now = SUNDAY_AFTER;
+        proof(8, 15);
+        overview().andExpect(jsonPath("$.weeks[1].proof.practicePercent").value(50))
+            .andExpect(jsonPath("$.weeks[1].proof.factor").value(1.0));
+    }
+
+    @Test
     void withoutARewardThereIsNoProofRound() throws Exception {
         practise(10, 0);
         clock.now = SUNDAY_AFTER;

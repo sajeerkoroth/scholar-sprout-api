@@ -348,11 +348,12 @@ public class Rewards {
         if (!done && open) {
             return new ProofResult(ProofStatus.OPEN, RewardRules.FULL, null, null, null, null);
         }
+        // A story read again asks the same questions, so its right answers would make practice look better than it was.
         Practice p = jdbc.sql("""
                 SELECT count(*) AS answers, count(*) FILTER (WHERE a.correct AND NOT a.hint_used) AS unaided
                 FROM learner.attempt a JOIN learner.practice_session s ON s.id = a.session_id
                 WHERE a.child_sub = ? AND a.answered_at >= ? AND a.answered_at < ? AND NOT a.advanced
-                  AND s.kind NOT IN ('PROOF', 'PLACEMENT')
+                  AND s.kind NOT IN ('PROOF', 'PLACEMENT', 'PASSAGE')
                 """).params(childSub, start(week), start(week.plusWeeks(1))).query(Practice.class).single();
         return new ProofResult(done ? ProofStatus.DONE : ProofStatus.MISSED,
             RewardRules.factor(t.inTimeAndRight(), t.questions(), p.unaided(), p.answers()), t.questions(),
