@@ -2315,6 +2315,9 @@ components:
         - $ref: "#/components/schemas/MissionSidesStep"
         - $ref: "#/components/schemas/MissionHopStep"
         - $ref: "#/components/schemas/MissionLandStep"
+        - $ref: "#/components/schemas/MissionBuildStep"
+        - $ref: "#/components/schemas/MissionSpotStep"
+        - $ref: "#/components/schemas/MissionChangeStep"
     MissionTalkStep:
       type: object
       required: [kind, say]
@@ -2525,6 +2528,9 @@ components:
         done:
           type: string
           description: What the robot says when the child has done it
+        readCards:
+          type: boolean
+          description: Whether the cards may be read aloud too; true when absent, false where reading them is the task (docs#210)
         items:
           type: array
           description: In the right order; the client mixes them
@@ -2697,6 +2703,9 @@ components:
         done:
           type: string
           description: What the robot says when the child has done it
+        readCards:
+          type: boolean
+          description: Whether the cards may be read aloud too; true when absent, false where reading them is the task (docs#210)
         groups:
           type: array
           description: Two or three
@@ -2715,7 +2724,8 @@ components:
           description: In the order asked
           items:
             type: object
-            required: [text, pic, group, hint]
+            required: [text, group, hint]
+            description: A step has a pic on all its things or, for words and sentences (docs#210), on none
             properties:
               text:
                 type: string
@@ -2727,6 +2737,102 @@ components:
               hint:
                 type: string
                 description: What the robot says after a wrong group
+    MissionBuildStep:
+      type: object
+      required: [kind, say, cards, end, hint, done]
+      description: >-
+        Tap word cards to make a sentence (docs#210)
+      properties:
+        kind:
+          type: string
+          enum: [build]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        readCards:
+          type: boolean
+          description: Whether the cards may be read aloud too; true when absent, false where reading them is the task (docs#210)
+        cards:
+          type: array
+          description: In the right order; the client mixes them. The same word may be there twice
+          items:
+            type: string
+        also:
+          type: array
+          description: Other right orders of the same cards
+          items:
+            type: array
+            items:
+              type: string
+        end:
+          type: string
+          enum: [".", "?", "!"]
+          description: Written after the last word by the client, as it writes the capital of the first
+        hint:
+          type: string
+          description: What the robot says after a wrong sentence
+    MissionSpotStep:
+      type: object
+      required: [kind, say, sentences, done]
+      description: >-
+        Tap the words that fit, in sentences (docs#210)
+      properties:
+        kind:
+          type: string
+          enum: [spot]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        readCards:
+          type: boolean
+          description: Whether the cards may be read aloud too; true when absent, false where reading them is the task (docs#210)
+        sentences:
+          type: array
+          items:
+            type: object
+            required: [text, hint]
+            properties:
+              text:
+                type: string
+                description: "The words to tap are in square brackets: The girl [kicks] the ball."
+              hint:
+                type: string
+                description: What the robot says after a wrong word in this sentence
+    MissionChangeStep:
+      type: object
+      required: [kind, say, words, done]
+      description: >-
+        Tap each word and see it change (docs#210)
+      properties:
+        kind:
+          type: string
+          enum: [change]
+        say:
+          type: string
+          description: What the robot says; read aloud to Junior
+        done:
+          type: string
+          description: What the robot says when the child has done it
+        words:
+          type: array
+          items:
+            type: object
+            required: [from, to, say]
+            properties:
+              from:
+                type: string
+              to:
+                type: string
+                description: "The changed letters are in square brackets: happ[ier]"
+              say:
+                type: string
+                description: What the robot says with the change
     MissionGarlandStep:
       type: object
       required: [kind, say, icon, start, op, change, done]
@@ -2948,7 +3054,7 @@ components:
     MissionOrderItem:
       type: object
       required: [text]
-      description: Has an icon or, in picture lessons (docs#183), a pic
+      description: Has an icon or, in picture lessons (docs#183), a pic; neither for words and sentences (docs#210)
       properties:
         icon:
           type: string
