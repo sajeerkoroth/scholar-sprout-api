@@ -166,8 +166,18 @@ public class Points {
     @Transactional(readOnly = true)
     public Totals totals(String childSub) {
         LocalDate today = LocalDate.now(clock.withZone(ZONE));
-        LocalDate weekStart = today.with(TemporalAdjusters.previousOrSame(WEEK_START));
-        return new Totals(sum(childSub, today, today.plusDays(1)), sum(childSub, weekStart, today.plusDays(1)));
+        return new Totals(sum(childSub, today, today.plusDays(1)), sum(childSub, weekOf(today), today.plusDays(1)));
+    }
+
+    /** The first day, a Sunday, of the week a day is in. */
+    public static LocalDate weekOf(LocalDate day) {
+        return day.with(TemporalAdjusters.previousOrSame(WEEK_START));
+    }
+
+    /** All points earned in the week that starts on this Sunday, before the weekly cap (docs#158). */
+    @Transactional(readOnly = true)
+    public int inWeek(String childSub, LocalDate weekStart) {
+        return sum(childSub, weekStart, weekStart.plusWeeks(1));
     }
 
     /** {@code raw} cut to what is left of today's cap (never below 0). */
