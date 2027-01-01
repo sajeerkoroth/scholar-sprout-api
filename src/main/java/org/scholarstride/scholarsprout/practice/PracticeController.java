@@ -73,12 +73,15 @@ class PracticeController {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A mission session takes a missionCode only");
             }
             started = practice.startMission(jwt.getSubject(), body.missionCode());
-        } else if (body.kind() == Kind.DAILY_MIX || body.kind() == Kind.EXAM) {
+        } else if (body.kind() == Kind.DAILY_MIX || body.kind() == Kind.EXAM || body.kind() == Kind.PROOF) {
             if (body.skillCode() != null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only a skill session takes a skillCode");
             }
-            started = body.kind() == Kind.EXAM ? practice.startQuest(jwt.getSubject())
-                : practice.startMix(jwt.getSubject());
+            started = switch (body.kind()) {
+                case EXAM -> practice.startQuest(jwt.getSubject());
+                case PROOF -> practice.startProof(jwt.getSubject());
+                default -> practice.startMix(jwt.getSubject());
+            };
         } else {
             if (!hasSkill) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "skillCode is required");
