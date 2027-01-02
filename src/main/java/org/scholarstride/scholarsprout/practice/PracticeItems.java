@@ -1,5 +1,6 @@
 package org.scholarstride.scholarsprout.practice;
 
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -10,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.UUID;
+import java.util.function.Function;
 
 import org.scholarstride.scholarsprout.content.catalog.ChapterCatalog;
 import org.scholarstride.scholarsprout.content.generator.AiAyWordGenerator;
@@ -70,7 +72,19 @@ public class PracticeItems {
         ORDER BY i.version DESC LIMIT 1
         """;
 
+    /** How often, and when last, the child answered each written question of a skill, in any kind of session. */
+    private static final String ASKED = """
+        SELECT item_id, count(*) AS times, max(answered_at) AS last
+        FROM learner.attempt
+        WHERE child_sub = ? AND item_kind = 'STATIC' AND skill_code = ?
+        GROUP BY item_id
+        """;
+
     private record StaticRow(UUID id, int version, int difficulty) {
+    }
+
+    private record Asked(UUID itemId, long times, OffsetDateTime last) {
+        static final Asked NEVER = new Asked(null, 0, OffsetDateTime.MIN);
     }
 
     private final JdbcClient jdbc;
@@ -131,6 +145,8 @@ public class PracticeItems {
      * The item for a new slot at the child's working level (docs#14), or empty when the skill has nothing more to
      * serve. An unserved static item at the level comes first, then a generated item at the level. A skill without
      * a generator falls back to the unserved static item nearest the level.
+     * A static item the child has answered before waits until the others of the skill have been asked as often
+     * (docs#213); a new version of an item counts as the same question.
      *
      * @param servedStatic static items this session has already served, as "id/version"
      */
@@ -151,6 +167,7 @@ public class PracticeItems {
         long seed = seed(childSub, sessionId, slot);
         List<StaticRow> unserved = limits.containsKey(CHAPTERS) ? List.of() : staticItems(skill).stream()
             .filter(r -> !servedStatic.contains(r.id() + "/" + r.version())).toList();
+        unserved = leastAsked(childSub, skill, unserved);
         Optional<StaticRow> atLevel = unserved.stream().filter(r -> r.difficulty() == level).findFirst();
         if (atLevel.isPresent()) {
             return Optional.of(ItemRef.ofStatic(atLevel.get().id(), atLevel.get().version(), seed, level));
@@ -163,6 +180,19 @@ public class PracticeItems {
         }
         return unserved.stream().min(Comparator.comparingInt(r -> Math.abs(r.difficulty() - level)))
             .map(r -> ItemRef.ofStatic(r.id(), r.version(), seed, r.difficulty()));
+    }
+
+    /** The items the child has answered the fewest times, the one answered longest ago first. */
+    private List<StaticRow> leastAsked(String childSub, String skill, List<StaticRow> rows) {
+        if (rows.size() < 2) {
+            return rows;
+        }
+        Map<UUID, Asked> asked = new HashMap<>();
+        jdbc.sql(ASKED).params(childSub, skill).query(Asked.class).list().forEach(a -> asked.put(a.itemId(), a));
+        Function<StaticRow, Asked> of = r -> asked.getOrDefault(r.id(), Asked.NEVER);
+        long fewest = rows.stream().mapToLong(r -> of.apply(r).times()).min().orElseThrow();
+        return rows.stream().filter(r -> of.apply(r).times() == fewest)
+            .sorted(Comparator.comparing(r -> of.apply(r).last())).toList();
     }
 
     /**
