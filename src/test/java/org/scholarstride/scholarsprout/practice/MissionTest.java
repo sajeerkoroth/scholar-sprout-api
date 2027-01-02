@@ -566,6 +566,55 @@ class MissionTest {
         }
     }
 
+    /** docs#213: across sessions, lesson checks included, and whatever the level. */
+    @Test
+    void aWrittenQuestionWaitsUntilTheOthersOfItsSkillHaveBeenAsked() throws Exception {
+        jdbc.sql("INSERT INTO content.skill (code, title, grade) VALUES (?, 'Written only', 5)").param(STATIC).update();
+        try {
+            UUID first = UUID.fromString(question(1, "{\"text\":\"A\",\"correct\":true},{\"text\":\"B\",\"correct\":false}"));
+            jdbc.sql("UPDATE content.item SET body = body || '{\"pools\":[\"PRACTICE\"]}' WHERE id = ?").param(first).update();
+            UUID easy = UUID.fromString("00000000-0000-4000-8000-000000000185");
+            UUID hard = UUID.fromString("00000000-0000-4000-8000-000000000186");
+            copy(first, easy, 1, 2);
+            copy(first, hard, 1, 5);
+            lesson(STATIC, 1, 5, false);
+            jdbc.sql("UPDATE content.mission SET checks = ?::jsonb WHERE skill_code = ?")
+                .params("[{\"skill\":\"%s\",\"item\":\"%s\"}]".formatted(STATIC, first), STATIC).update();
+            answer(started(STATIC + ".L1"), 1, true);
+
+            assertThat(List.of(practised(), practised())).containsExactly(easy, hard);
+            List<UUID> again = List.of(practised(), practised(), practised());
+            assertThat(again).containsExactlyInAnyOrder(first, easy, hard);
+            assertThat(again.indexOf(first)).isLessThan(again.indexOf(easy)); // same level: the one asked longest ago
+
+            // A corrected version is the same question, so it does not jump the queue.
+            jdbc.sql("DELETE FROM content.pack_item WHERE item_id = ?").param(again.getLast()).update();
+            copy(first, again.getLast(), 2, 2);
+            assertThat(List.of(practised(), practised(), practised())).containsExactlyInAnyOrder(first, easy, hard);
+        } finally {
+            removeWritten();
+        }
+    }
+
+    /** A copy of a question, in the active pack. */
+    void copy(UUID from, UUID to, int version, int difficulty) {
+        jdbc.sql("""
+                INSERT INTO content.item (id, version, skill_code, type, difficulty, body)
+                SELECT ?, ?, skill_code, type, ?, body FROM content.item WHERE id = ? AND version = 1
+                """).params(to, version, difficulty, from).update();
+        jdbc.sql("INSERT INTO content.pack_item (pack_id, item_id, item_version) SELECT id, ?, ? FROM content.content_pack WHERE active")
+            .params(to, version).update();
+    }
+
+    /** The one question answered in a new practice of the skill. */
+    UUID practised() throws Exception {
+        String session = JsonPath.read(start("{\"skillCode\":\"" + STATIC + "\"}").andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        answer(session, 1, true);
+        return jdbc.sql("SELECT item_id FROM learner.attempt WHERE session_id = ?::uuid").param(session)
+            .query(UUID.class).single();
+    }
+
     /** Nothing but the lesson could ever serve the skill, so a Power-up on it would stay open for good. */
     @Test
     void wrongAnswersOnASkillOnlyALessonAsksOpenNoPowerUp() throws Exception {
